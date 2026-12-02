@@ -8,6 +8,7 @@ import { useLedger } from '@/state';
 import { Button, Card, EmptyState, Icon, PageHeader, ProgressBar, Skeleton, cx, isIconName } from '@/ui';
 import { RequireLedger, type ReadyLedger } from '../../_components';
 import { ExpenseDialog } from '../../history/_expenses/ExpenseDialog';
+import { PasteExpensesPanel } from './PasteExpensesPanel';
 import { TripDailyCard } from './TripDailyCard';
 import { TripDialog } from './TripDialog';
 import { TripPayRow } from './TripPayRow';
@@ -182,6 +183,7 @@ function TripDetail({
   const summaryId = useId();
   const itemsId = useId();
   const listId = useId();
+  const [pasteOpen, setPasteOpen] = useState(false);
   const { today } = ledger;
   const totalState = tripSpendState(s.spent, s.budget);
   const { pool, lines } = tripItemLines(s);
@@ -301,10 +303,26 @@ function TripDetail({
           <h2 id={listId} className="card-title">
             낸 돈 {expenses.length > 0 ? `${expenses.length}건` : ''}
           </h2>
-          <Button variant="ghost" icon="plus" onClick={onAddExpense}>
-            지출 기록
-          </Button>
+          <div className={styles.headActions}>
+            <Button
+              variant="ghost"
+              icon="copy"
+              onClick={() => setPasteOpen((o) => !o)}
+              aria-expanded={pasteOpen}
+              aria-controls={pasteOpen ? `${listId}-paste` : undefined}
+            >
+              여러 건 붙여넣기
+            </Button>
+            <Button variant="ghost" icon="plus" onClick={onAddExpense}>
+              지출 기록
+            </Button>
+          </div>
         </div>
+        {pasteOpen ? (
+          <div id={`${listId}-paste`}>
+            <PasteExpensesPanel ledger={ledger} tripId={s.trip.id} onClose={() => setPasteOpen(false)} />
+          </div>
+        ) : null}
         {expenses.length === 0 ? (
           <p className={styles.muted}>아직 이 여행에 묶은 지출이 없어요. 항공권처럼 미리 낸 돈도 기록할 때 여행을 고르면 여기에 모여요.</p>
         ) : (

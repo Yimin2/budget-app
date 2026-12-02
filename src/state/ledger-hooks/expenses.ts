@@ -68,6 +68,65 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
     [tripFields, stamp, insertRows, requireData, todayRef],
   );
 
+  /**
+   * 여러 건을 한 번에 기록 (붙여넣어 기록). 행마다 부르는 쪽이 정한 id 를 써서, 다시 눌러도(재시도 · 두 번 누름) 이미 저장된 id 는
+   * 건너뛰어요 — 일부만 두 번 들어가지 않아요. 저장은 한 번의 추가(append)예요.
+   * 청구(낸 사람)는 addExpense 와 같은 규칙. 정산일은 앞 줄부터 차례로 셈해 같은 묶음의 앞 청구도 '다른 청구'로 쳐요
+   */
+  const addExpenses = useCallback<LedgerApi['addExpenses']>(
+    async (inputs) => {
+      if (inputs.length === 0) return [];
+      const { data: d } = requireData();
+      const ids = new Set<string>();
+      const s = stamp();
+      const rows: Expense[] = [];
+      let work = d;
+      for (const input of inputs) {
+        const id = input.id.trim();
+        if (!id || ids.has(id)) throw new Error('같은 기록이 두 번 들어 있어요');
+        ids.add(id);
+        if (!(input.amount > 0)) throw new Error('금액을 입력해 주세요');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error('날짜를 확인해 주세요');
+        const amount = Math.round(input.amount);
+        const payer = input.paidBy?.trim() || null;
+        let claim: Pick<Expense, 'paidBy' | 'claimAccountId' | 'claimDue'> = {};
+        if (payer) {
+          if (!canClaimOnAccount(d, input.accountId)) {
+            throw new Error('개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중 하나에 기록해 주세요');
+          }
+          claim = {
+            paidBy: payer,
+            claimAccountId: claimAccountFor(d, payer),
+            claimDue: computeClaimDue(work, { accountId: input.accountId, amount }, todayRef.current),
+          };
+        }
+        const trip = tripFields(input.tripId, input.tripItem);
+        if (trip.tripId && input.eventId) throw new Error('일정과 여행 중 하나만 연결해 주세요');
+        const row: Expense = {
+          id,
+          date: input.date,
+          amount,
+          accountId: input.accountId,
+          categoryId: input.categoryId,
+          memo: input.memo ?? '',
+          eventId: input.eventId ?? null,
+          fixedExpenseId: null,
+          ...s,
+          ...claim,
+          ...trip,
+          ...(input.excluded ? { excluded: true } : {}),
+        };
+        rows.push(row);
+        if (payer) work = { ...work, expenses: [...work.expenses, row] };
+      }
+      // 이미 저장된 id 는 건너뛰어요 (repository.insert 와 같은 규칙)
+      const fresh = rows.filter((r) => !d.expenses.some((e) => e.id === r.id));
+      if (fresh.length > 0) await insertRows('expenses', fresh, '지출을 기록하지 못했어요');
+      return rows;
+    },
+    [requireData, stamp, tripFields, insertRows, todayRef],
+  );
+
   const setExpenseExclusions = useCallback<LedgerApi['setExpenseExclusions']>(
     async (changes) => {
       const { data: d } = requireData();
@@ -183,7 +242,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
   );
 
   return {
-    tripFields, addExpense, setExpenseExclusions, writeExpenseWith, updateExpense,
+    tripFields, addExpense, addExpenses, setExpenseExclusions, writeExpenseWith, updateExpense,
   };
 }
 

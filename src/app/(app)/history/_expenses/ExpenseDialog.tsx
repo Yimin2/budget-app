@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, formatShortDate, formatWon, isAutoFixedRecord,
-  isClaimSettled, linkableTrips, tripItemForCategory, tripPeriodText,
+  TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, formatShortDate, formatWon, guessQuickCategory,
+  isAutoFixedRecord, isClaimSettled, linkableTrips, parseQuickEntry, tripItemForCategory, tripPeriodText,
 } from '@/domain';
+import type { QuickSuggestion } from '@/domain';
 import type { Category, Expense, Id, ISODate, TripItem } from '@/domain/types';
 import { useLedger } from '@/state';
 import {
@@ -17,6 +18,8 @@ import { spenderKeyForAccount } from '@/domain';
 import { accountForCategory, errorText, expenseTitle, isISODate, linkableEvents } from './selectors';
 import styles from './expenses.module.css';
 import { AccountPicker } from '../../_components/AccountPicker';
+import { QuickEntryField } from './QuickEntryField';
+import { readQuickLast, writeQuickLast } from './quickLast';
 
 export interface ExpenseDialogProps {
   /** 고칠 지출. 없으면 새로 기록해요 */
@@ -41,7 +44,10 @@ export function categoryIcon(category: Pick<Category, 'icon'> | null | undefined
 
 /**
  * 지출 기록 · 고치기 창. 금액 → 카테고리(통장 자동 선택) → 날짜 · 통장 · 내용 · 일정 연결.
- * 고칠 때는 아래에 지우기가 있고, 같은 창 안에서 한 번 더 확인해요.
+ * 새 기록은 가볍게: 한 줄 입력('점심 12000', 자동 완성) · 미리 보기 · 추천 카테고리 3개 · [기록하기]만 보이고,
+ * 날짜 · 통장 · 금액 칸 · 내용 칸 · 누가 썼나요 · 개인 돈 · 일정/여행 · 예외는 [더 보기] 안에 그대로 있어요.
+ * 기본값은 오늘 · 나 · 내 생활비 통장(자주 쓰는 지출 칩과 같음). 이 기기에서 지난번에 고른 통장 · 카테고리를 기억해요(시트에는 안 써요).
+ * 고칠 때는 전체 칸을 그대로 보여 주고, 아래에 지우기가 있고, 같은 창 안에서 한 번 더 확인해요.
  * 열 때마다 새로 그려서 값이 초기화되도록 {open ? <ExpenseDialog/> : null} 로 쓰세요.
  */
 export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, kindSwitch }: ExpenseDialogProps) {
@@ -86,6 +92,13 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     [data, ledger.today, expense, initial?.tripId],
   );
 
+  // 새 기록은 한 줄 입력 (여행에서 열면 [더 보기]를 펼친 채로)
+  const slim = !editing;
+  // 이 기기에서 지난번에 고른 통장 · 카테고리 (지금도 있는 것만)
+  const [last] = useState(() => (slim ? readQuickLast() : {}));
+  const lastAccountId = last.accountId && ledger.activeAccounts.some((a) => a.id === last.accountId) ? last.accountId : null;
+  const lastCategoryId = last.categoryId && ledger.activeCategories.some((c) => c.id === last.categoryId) ? last.categoryId : null;
+
   const startCategory = expense ? expense.categoryId : (initial?.categoryId ?? null);
   const [amount, setAmount] = useState<number | null>(expense?.amount ?? null);
   const [date, setDate] = useState<string>(expense?.date ?? initial?.date ?? ledger.today);
@@ -94,10 +107,18 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     () =>
       expense?.accountId ??
       initial?.accountId ??
+      (slim && !startCategory && !initial?.tripId ? lastAccountId : null) ??
       accountForCategory(categories.find((c) => c.id === startCategory), ledger.activeAccounts, livingId) ??
       '',
   );
   const [accountTouched, setAccountTouched] = useState(editing || !!initial?.accountId);
+  /** 통장을 지난번 고른 것으로 채웠는지 (안내 문구) */
+  const fromLast = slim && !accountTouched && !!lastAccountId && accountId === lastAccountId && !startCategory;
+  const [line, setLine] = useState('');
+  /** 카테고리 칩을 직접 눌렀는지 (아니면 한 줄 입력이 고른 것을 따라가요) */
+  const [categoryTouched, setCategoryTouched] = useState(!!startCategory);
+  const [detailsOpen, setDetailsOpen] = useState(editing || !!initial?.tripId);
+  const formRef = useRef<HTMLFormElement>(null);
   const [memo, setMemo] = useState(expense?.memo ?? '');
   const [eventId, setEventId] = useState<string>(expense?.eventId ?? '');
   const [markDone, setMarkDone] = useState(true);
@@ -127,6 +148,26 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
 
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
   const autoAccount = !accountTouched && !!accountId;
+
+  /** 한 줄 입력이 바뀌면: 금액 · 내용을 채우고, 카테고리를 직접 고르지 않았으면 짐작해요 */
+  function applyLine(text: string, picked?: QuickSuggestion) {
+    const prev = parseQuickEntry(line, categories);
+    const next = parseQuickEntry(text, categories);
+    setLine(text);
+    // 금액 칸에 따로 적은 금액은 한 줄에서 금액을 지웠을 때만 비워요
+    if (next.amount !== null || prev.amount !== null) setAmount(next.amount);
+    setMemo(next.memo);
+    if (next.amount !== null && errors.amount) setErrors((x) => ({ ...x, amount: undefined }));
+    if (categoryTouched) return;
+    const guess = picked?.categoryId ?? next.categoryId ?? (data ? guessQuickCategory(data, next.memo, ledger.today) : null);
+    if (guess !== categoryId) pickCategory(guess);
+  }
+
+  /** 자동 완성에서 고르면 내용 · 금액 · 카테고리를 채워요. 이미 적은 금액은 그대로 */
+  function pickSuggestion(s: QuickSuggestion) {
+    const typed = parseQuickEntry(line, categories).amount;
+    applyLine(`${s.memo} ${typed ?? s.amount}`, s);
+  }
 
   function pickCategory(id: Id | null) {
     setCategoryId(id);
@@ -176,6 +217,8 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     else if (claimOnWrongAccount) next.account = '개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중에서 골라 주세요';
     if (effectivePaidBy !== null && !effectivePaidBy) next.payer = '누가 냈는지 골라 주세요';
     setErrors(next);
+    // 접어 둔 칸에 오류가 있으면 펼쳐서 보여 줘요
+    if (next.date || next.account || next.payer) setDetailsOpen(true);
     if (Object.keys(next).length > 0) focusFirstInvalid();
     return Object.keys(next).length === 0;
   }
@@ -218,6 +261,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         tripItem: tripId ? tripItem : null,
         ...(excluded ? { excluded: true } : {}),
       });
+      writeQuickLast({ accountId: accountTouched ? accountId : null, categoryId });
       let completed = false;
       if (eventId && !tripId && markDone) {
         try {
@@ -325,6 +369,200 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     (x): x is string => x !== null,
   );
 
+  const amountField = (
+    <Field label="금액" error={errors.amount} required>
+      <MoneyInput
+        size="lg"
+        value={amount}
+        onChange={(v) => {
+          setAmount(v);
+          if (errors.amount) setErrors((x) => ({ ...x, amount: undefined }));
+        }}
+        data-autofocus={slim ? undefined : ''}
+      />
+    </Field>
+  );
+  const memoGuess = slim && data && memo.trim() ? guessQuickCategory(data, memo, ledger.today) : null;
+  const detailsId = `${uid}-details`;
+  const accountName = accounts.find((a) => a.id === accountId)?.name;
+  const detailsSummary = [date === ledger.today ? '오늘' : formatDateKo(date), accountName].filter(Boolean).join(' · ');
+  // 미리 보기 칩: '점심 · 12,000원 · 식비'
+  const preview =
+    slim && (line.trim() || amount !== null) ? (
+      <p className={styles.quickPreview} role="status" aria-live="polite">
+        <span className="sr-only">미리 보기: </span>
+        {memo.trim() ? <strong>{memo.trim()}</strong> : <span className={styles.quickPreviewMissing}>내용 없음</span>}
+        {' · '}
+        {amount !== null ? <span>{formatWon(amount)}</span> : <span className={styles.quickPreviewMissing}>금액을 적어 주세요</span>}
+        {selectedCategory ? ` · ${selectedCategory.name}` : null}
+      </p>
+    ) : null;
+  const detailFields = (
+    <>
+      <SpenderField
+        value={spender}
+        onChange={(key) => pickSpender(key)}
+        disabled={!!saving}
+      />
+
+      <div className={styles.formGrid}>
+        <Field
+          label="통장 · 어디서 나갔나요"
+          error={errors.account}
+          required
+          hint={autoAccount ? (fromLast ? '이 기기에서 지난번에 고른 통장이에요' : selectedCategory ? `${selectedCategory.name} 카테고리에 맞춰 골랐어요` : '생활비 통장으로 골라 뒀어요') : undefined}
+        >
+          <AccountPicker
+            value={accountId}
+            onChange={(v) => {
+              setAccountId(v);
+              setAccountTouched(true);
+              if (errors.account) setErrors((x) => ({ ...x, account: undefined }));
+            }}
+            accounts={accounts}
+          />
+        </Field>
+        <Field label="날짜" error={errors.date} required>
+          <DateInput
+            value={date}
+            onChange={(v) => {
+              setDate(v);
+              if (errors.date) setErrors((x) => ({ ...x, date: undefined }));
+            }}
+          />
+        </Field>
+      </div>
+
+      <Field label="내용" optional>
+        <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 점심, 운동화" maxLength={100} enterKeyHint="done" />
+      </Field>
+
+      {!expense?.fixedExpenseId ? (
+        <ClaimFields
+          accountId={accountId}
+          amount={amount}
+          paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
+          onChange={(v) => {
+            setPaidBy(v);
+            if (errors.payer || errors.account) setErrors((x) => ({ ...x, payer: undefined, account: undefined }));
+          }}
+          expense={expense}
+          settled={claimSettled}
+          disabled={!!saving}
+          error={errors.payer}
+        />
+      ) : null}
+
+      {moreOpen || moreLabels.length === 0 ? (
+        <>
+
+        {showEventField ? (
+          <Field
+            label="이벤트 일정 연결"
+            optional
+            hint={
+              tripId
+                ? '여행에 묶은 지출은 여행 예산으로 세요. 일정을 고르면 여행 연결이 풀려요.'
+                : editing
+                  ? undefined
+                  : '예정된 일정에 쓴 돈이면 골라 주세요. 금액과 내용을 채워 드려요.'
+            }
+          >
+            <Select
+              value={tripId ? '' : eventId}
+              onChange={pickEvent}
+              options={[
+                { value: '', label: '연결하지 않기' },
+                ...events.map((ev) => ({
+                  value: ev.id,
+                  label: `${formatShortDate(ev.date)} ${ev.name} · ${formatWon(ev.amount)}${ev.status === 'planned' ? '' : ' (완료)'}`,
+                })),
+              ]}
+            />
+          </Field>
+        ) : null}
+
+        {trips.length > 0 ? (
+          <Field
+            label="여행"
+            optional
+            hint={
+              eventId && !tripId
+                ? '여행을 고르면 일정 연결이 풀려요.'
+                : editing || tripId
+                  ? undefined
+                  : '여행에 쓴 돈이면 골라 주세요. 날짜가 달라도 여행 예산에 함께 잡혀요.'
+            }
+          >
+            <Select
+              value={tripId}
+              onChange={pickTrip}
+              options={[
+                { value: '', label: '여행 아님' },
+                ...trips.map((t) => ({
+                  value: t.id,
+                  label: `${t.name} · ${tripPeriodText(t)}${t.deleted ? ' (지운 여행)' : ''}`,
+                })),
+              ]}
+            />
+          </Field>
+        ) : null}
+
+        {tripId ? (
+          <fieldset className={styles.fieldset}>
+            <legend className="label">
+              여행 항목 <span className="opt-text">(선택)</span>
+            </legend>
+            <ChipGroup label="여행 항목">
+              {TRIP_ITEMS.map((item) => (
+                <Chip
+                  key={item}
+                  icon={isIconName(TRIP_ITEM_ICONS[item]) ? TRIP_ITEM_ICONS[item] : 'dots'}
+                  selected={tripItem === item}
+                  onClick={() => {
+                    setTripItem(tripItem === item ? null : item);
+                    setTripItemTouched(true);
+                  }}
+                >
+                  {TRIP_ITEM_LABELS[item]}
+                </Chip>
+              ))}
+            </ChipGroup>
+          </fieldset>
+        ) : null}
+        </>
+      ) : (
+        <Button variant="secondary" icon="plus" className={styles.moreButton} onClick={() => setMoreOpen(true)} aria-expanded={false}>
+          {moreLabels.join(' · ')} <span className="opt-text">(선택)</span>
+        </Button>
+      )}
+
+      {showExcluded ? (
+        <label className={styles.check}>
+          <input type="checkbox" checked={excluded} onChange={(e) => setExcluded(e.target.checked)} disabled={!!saving} />
+          <span>
+            <strong>예외 (평소 지출 아님)</strong>
+            <span className={styles.checkHint}>
+              한 번뿐인 큰 지출이면 켜 주세요. 이벤트 예측의 ‘평소 쓰는 돈’에서 빠지고, 잔액에는 그대로 들어가요
+            </span>
+          </span>
+        </label>
+      ) : null}
+
+      {!editing && !tripId && linkedEvent && linkedEvent.status === 'planned' ? (
+        <label className={styles.check}>
+          <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+          <span>
+            <strong>&lsquo;{linkedEvent.name}&rsquo; 일정을 완료로 바꿔요</strong>
+            <span className={styles.checkHint}>
+              {linkedEvent.repeat === 'none' ? '이벤트 예정 목록에서 빠져요' : '다음 회차 일정이 새로 생겨요'}
+            </span>
+          </span>
+        </label>
+      ) : null}
+    </>
+  );
+
   return (
     <Dialog
       open
@@ -345,7 +583,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         </>
       }
     >
-      <form id={formId} className={styles.form} onSubmit={save} noValidate>
+      <form ref={formRef} id={formId} className={styles.form} onSubmit={save} noValidate>
         {kindSwitch}
         {expense && isAutoFixedRecord(expense) ? (
           <Banner tone="info" title="매달 자동으로 기록된 고정 지출이에요">
@@ -353,17 +591,20 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
           </Banner>
         ) : null}
 
-        <Field label="금액" error={errors.amount} required>
-          <MoneyInput
-            size="lg"
-            value={amount}
-            onChange={(v) => {
-              setAmount(v);
-              if (errors.amount) setErrors((x) => ({ ...x, amount: undefined }));
-            }}
-            data-autofocus=""
+        {slim ? (
+          <QuickEntryField
+            value={line}
+            onChange={(v) => applyLine(v)}
+            onPick={pickSuggestion}
+            onSubmit={() => formRef.current?.requestSubmit()}
+            categories={categories}
+            error={!detailsOpen ? errors.amount : undefined}
+            disabled={!!saving}
+            preview={preview}
           />
-        </Field>
+        ) : (
+          amountField
+        )}
 
         <fieldset className={styles.fieldset}>
           <legend className="label">
@@ -371,174 +612,46 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
           </legend>
           <CategoryPicker
             value={categoryId}
-            onChange={pickCategory}
+            onChange={(id) => {
+              setCategoryTouched(true);
+              pickCategory(id);
+            }}
             accountId={accountId || null}
             extra={expense?.categoryId ? (data?.categories.find((c) => c.id === expense.categoryId) ?? null) : null}
             disabled={!!saving}
+            limit={slim ? 3 : undefined}
+            prefer={slim ? [categoryId, memoGuess, lastCategoryId] : undefined}
           />
+          {slim && line.trim() && !categoryId ? <span className="hint">카테고리를 골라 주세요 (안 골라도 기록돼요)</span> : null}
         </fieldset>
 
-        <SpenderField
-          value={spender}
-          onChange={(key) => pickSpender(key)}
-          disabled={!!saving}
-        />
-
-        <div className={styles.formGrid}>
-          <Field
-            label="통장 · 어디서 나갔나요"
-            error={errors.account}
-            required
-            hint={autoAccount ? (selectedCategory ? `${selectedCategory.name} 카테고리에 맞춰 골랐어요` : '생활비 통장으로 골라 뒀어요') : undefined}
-          >
-            <AccountPicker
-              value={accountId}
-              onChange={(v) => {
-                setAccountId(v);
-                setAccountTouched(true);
-                if (errors.account) setErrors((x) => ({ ...x, account: undefined }));
-              }}
-              accounts={accounts}
-            />
-          </Field>
-          <Field label="날짜" error={errors.date} required>
-            <DateInput
-              value={date}
-              onChange={(v) => {
-                setDate(v);
-                if (errors.date) setErrors((x) => ({ ...x, date: undefined }));
-              }}
-            />
-          </Field>
-        </div>
-
-        <Field label="내용" optional>
-          <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 점심, 운동화" maxLength={100} enterKeyHint="done" />
-        </Field>
-
-        {!expense?.fixedExpenseId ? (
-          <ClaimFields
-            accountId={accountId}
-            amount={amount}
-            paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
-            onChange={(v) => {
-              setPaidBy(v);
-              if (errors.payer || errors.account) setErrors((x) => ({ ...x, payer: undefined, account: undefined }));
-            }}
-            expense={expense}
-            settled={claimSettled}
-            disabled={!!saving}
-            error={errors.payer}
-          />
-        ) : null}
-
-        {moreOpen || moreLabels.length === 0 ? (
+        {slim ? (
           <>
-
-          {showEventField ? (
-            <Field
-              label="이벤트 일정 연결"
-              optional
-              hint={
-                tripId
-                  ? '여행에 묶은 지출은 여행 예산으로 세요. 일정을 고르면 여행 연결이 풀려요.'
-                  : editing
-                    ? undefined
-                    : '예정된 일정에 쓴 돈이면 골라 주세요. 금액과 내용을 채워 드려요.'
-              }
-            >
-              <Select
-                value={tripId ? '' : eventId}
-                onChange={pickEvent}
-                options={[
-                  { value: '', label: '연결하지 않기' },
-                  ...events.map((ev) => ({
-                    value: ev.id,
-                    label: `${formatShortDate(ev.date)} ${ev.name} · ${formatWon(ev.amount)}${ev.status === 'planned' ? '' : ' (완료)'}`,
-                  })),
-                ]}
-              />
-            </Field>
-          ) : null}
-
-          {trips.length > 0 ? (
-            <Field
-              label="여행"
-              optional
-              hint={
-                eventId && !tripId
-                  ? '여행을 고르면 일정 연결이 풀려요.'
-                  : editing || tripId
-                    ? undefined
-                    : '여행에 쓴 돈이면 골라 주세요. 날짜가 달라도 여행 예산에 함께 잡혀요.'
-              }
-            >
-              <Select
-                value={tripId}
-                onChange={pickTrip}
-                options={[
-                  { value: '', label: '여행 아님' },
-                  ...trips.map((t) => ({
-                    value: t.id,
-                    label: `${t.name} · ${tripPeriodText(t)}${t.deleted ? ' (지운 여행)' : ''}`,
-                  })),
-                ]}
-              />
-            </Field>
-          ) : null}
-
-          {tripId ? (
-            <fieldset className={styles.fieldset}>
-              <legend className="label">
-                여행 항목 <span className="opt-text">(선택)</span>
-              </legend>
-              <ChipGroup label="여행 항목">
-                {TRIP_ITEMS.map((item) => (
-                  <Chip
-                    key={item}
-                    icon={isIconName(TRIP_ITEM_ICONS[item]) ? TRIP_ITEM_ICONS[item] : 'dots'}
-                    selected={tripItem === item}
-                    onClick={() => {
-                      setTripItem(tripItem === item ? null : item);
-                      setTripItemTouched(true);
-                    }}
-                  >
-                    {TRIP_ITEM_LABELS[item]}
-                  </Chip>
-                ))}
-              </ChipGroup>
-            </fieldset>
-          ) : null}
+            <div className={styles.detailsRow}>
+              <Button
+                variant="secondary"
+                iconRight="chevron-down"
+                className={styles.detailsToggle}
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                onClick={() => setDetailsOpen((v) => !v)}
+              >
+                {detailsOpen ? '접기' : '더 보기'}
+              </Button>
+              {!detailsOpen ? <span className={styles.detailsSummary}>{detailsSummary}</span> : null}
+            </div>
+            <div id={detailsId} className={styles.details} hidden={!detailsOpen}>
+              {detailsOpen ? (
+                <>
+                  {amountField}
+                  {detailFields}
+                </>
+              ) : null}
+            </div>
           </>
         ) : (
-          <Button variant="secondary" icon="plus" className={styles.moreButton} onClick={() => setMoreOpen(true)} aria-expanded={false}>
-            {moreLabels.join(' · ')} <span className="opt-text">(선택)</span>
-          </Button>
+          detailFields
         )}
-
-        {showExcluded ? (
-          <label className={styles.check}>
-            <input type="checkbox" checked={excluded} onChange={(e) => setExcluded(e.target.checked)} disabled={!!saving} />
-            <span>
-              <strong>예외 (평소 지출 아님)</strong>
-              <span className={styles.checkHint}>
-                한 번뿐인 큰 지출이면 켜 주세요. 이벤트 예측의 ‘평소 쓰는 돈’에서 빠지고, 잔액에는 그대로 들어가요
-              </span>
-            </span>
-          </label>
-        ) : null}
-
-        {!editing && !tripId && linkedEvent && linkedEvent.status === 'planned' ? (
-          <label className={styles.check}>
-            <input type="checkbox" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
-            <span>
-              <strong>&lsquo;{linkedEvent.name}&rsquo; 일정을 완료로 바꿔요</strong>
-              <span className={styles.checkHint}>
-                {linkedEvent.repeat === 'none' ? '이벤트 예정 목록에서 빠져요' : '다음 회차 일정이 새로 생겨요'}
-              </span>
-            </span>
-          </label>
-        ) : null}
 
         {editing ? (
           <div className={styles.dangerRow}>

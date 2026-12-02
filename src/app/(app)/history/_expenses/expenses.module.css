@@ -568,3 +568,100 @@
 .moreButton {
   align-self: flex-start;
 }
+
+/* ───────── 한 줄로 기록 (새 지출) ───────── */
+.quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.quickInput:global(.input) {
+  font-size: 18px;
+  min-height: 52px;
+}
+.quickList {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.quickList[hidden] {
+  display: none;
+}
+.quickOption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text);
+  cursor: pointer;
+}
+.quickOption:hover,
+.quickOption[aria-selected='true'] {
+  background: var(--primary-subtle);
+  color: var(--primary-subtle-text);
+}
+.quickOptionMemo {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quickOptionMeta {
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quickPreview {
+  align-self: flex-start;
+  display: inline-block;
+  margin: 0;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--brand-surface);
+  color: var(--primary-subtle-text);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.quickPreview strong {
+  font-weight: 700;
+}
+.quickPreviewMissing {
+  color: var(--text-muted);
+}
+.detailsRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.detailsSummary {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+.detailsToggle:global(.btn) {
+  min-height: 44px;
+}
+.detailsToggle :global(.icon:last-child) {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.detailsToggle[aria-expanded='true'] :global(.icon:last-child) {
+  transform: rotate(180deg);
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}

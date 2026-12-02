@@ -36,8 +36,14 @@ function list() {
   return screen.getByRole('region', { name: '2026년 11월 지출 목록' });
 }
 
+/** 새 기록은 한 줄 입력만 보여요 — 날짜 · 통장 · 금액 · 내용 · 개인 돈 칸은 [더 보기] 안에 있어요 */
+function openDetails(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
+}
+
 /** 일정 · 여행 칸은 접혀 있어요 — 펼치기 버튼을 눌러요 (개인 돈은 늘 보여요) */
 function openMore(dialog: HTMLElement) {
+  if (within(dialog).queryByRole('button', { name: '더 보기' })) openDetails(dialog);
   const more = within(dialog).queryByRole('button', { name: /^(일정|여행|일정 · 여행) \(선택\)$/ });
   if (more) fireEvent.click(more);
 }
@@ -74,15 +80,16 @@ describe('지출 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
     expect(await within(dialog).findByText('금액을 입력해 주세요')).toBeTruthy();
 
+    openDetails(dialog);
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '230000' } });
     const account = within(dialog).getByLabelText(/^통장/) as HTMLSelectElement;
     expect(account.value).toBe('demo-acc-fixed');
     // 지출 통장은 모든 통장에서 골라요 (청구할 수 없는 통장은 기록할 때 알려 줘요)
     expect(listedAccounts(account)).toHaveLength(current(h).ledger.activeAccounts.length);
     fireEvent.keyDown(within(dialog).getByRole('listbox'), { key: 'Escape' });
-    // 생활비 통장이면 생활비 카테고리 6개가 먼저, 이벤트 카테고리는 [더 보기] 안에
+    // 생활비 통장이면 생활비 카테고리가 먼저(새 기록은 3개), 이벤트 카테고리는 [더 보기 (N)] 안에
     expect(within(dialog).queryByRole('button', { name: '여행' })).toBeNull();
-    const more = within(dialog).getByRole('button', { name: /더 보기/ });
+    const more = within(dialog).getByRole('button', { name: /더 보기 \(/ });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
@@ -111,6 +118,7 @@ describe('지출 화면', () => {
     const h = await open();
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
+    openDetails(dialog);
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '18000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '식비' }));
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '반찬' } });
@@ -157,6 +165,7 @@ describe('지출 화면', () => {
     const before = current(h).ledger.data!.expenses.length;
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
+    openDetails(dialog);
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '18000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '식비' }));
     // 개인 돈은 접지 않고 늘 보여요
@@ -207,6 +216,7 @@ describe('지출 화면', () => {
     const h = await open();
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     let dialog = await screen.findByRole('dialog', { name: '지출 기록' });
+    openDetails(dialog);
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '500000' } });
     // 생활비 통장 지출에는 보이지 않아요
     expect(within(dialog).queryByRole('checkbox', { name: /예외 \(평소 지출 아님\)/ })).toBeNull();
