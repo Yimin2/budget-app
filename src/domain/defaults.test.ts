@@ -12,9 +12,17 @@ const NOW = '2026-11-09T10:00:00.000Z';
 const byRole = (d: LedgerData, role: string) => d.accounts.find((a) => a.role === role)!;
 
 describe('createDefaultLedger', () => {
-  it('shared: 5 accounts and default categories', () => {
+  it('shared: 함께 쓰는 월급 · 이벤트 · 저수지 + 만든 사람의 생활비 · 용돈 (2026-12), 기본 카테고리', () => {
     const d = createDefaultLedger('shared', '우리집', '2026-11-09', NOW, 'a@x', '민지');
-    expect(d.accounts.map((a) => a.role)).toEqual(['income', 'fixed', 'event', 'reservoir', 'savings']);
+    expect(d.accounts.map((a) => [a.name, a.role, a.ownerName, a.ownerEmail, a.payee ?? false])).toEqual([
+      ['월급통장', 'income', null, null, false],
+      ['민지 생활비', 'fixed', '민지', 'a@x', true],
+      ['민지 용돈', 'allowance', '민지', 'a@x', true],
+      ['이벤트통장', 'event', null, null, false],
+      ['저수지통장', 'reservoir', null, null, false],
+    ]);
+    // 함께 쓰는 고정지출통장 · 저축투자통장은 없어요
+    expect(d.accounts.some((a) => a.role === 'savings')).toBe(false);
     expect(d.accounts.every((a) => a.openingBalance === 0 && a.openingDate === '2026-11-09')).toBe(true);
     expect(d.categories.map((c) => c.name)).toEqual([
       '식비', '카페', '교통', '생활', '쇼핑', '의료', '문화', '경조사', '여행', '명절', '선물', '큰 구매', '기타',

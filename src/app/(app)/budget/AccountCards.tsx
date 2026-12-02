@@ -25,7 +25,7 @@ const ROLE_TEXT: Record<AccountRole, string> = {
   allowance: '용돈',
   event: '이벤트',
   reservoir: '저수지',
-  savings: '저축',
+  savings: '저축투자 (예전)',
   other: '기타',
 };
 

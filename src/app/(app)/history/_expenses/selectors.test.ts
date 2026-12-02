@@ -82,11 +82,16 @@ describe('splitTotals', () => {
     expect(splitTotals(data, list, '2026-11')).toMatchObject({ event: 300, other: 400, living: 800, fixed: 0, total: 1500 });
   });
 
-  it('개인 가계부: 용돈 통장 지출은 생활비', () => {
+  it('용돈 통장 지출은 생활비가 아니라 용돈으로 따로 세요 (2026-12)', () => {
     const data = createDefaultLedger('personal', '내 가계부', TODAY, NOW, 'me@x.com', '나');
     const acc = data.accounts[0]!;
     const t = splitTotals(data, [expense({ accountId: acc.id, amount: 5000 })], '2026-11');
-    expect(t.living).toBe(5000);
+    expect(t).toMatchObject({ allowance: 5000, living: 0 });
+    const shared = createDefaultLedger('shared', '우리', TODAY, NOW, 'me@x.com', '나');
+    const living = shared.accounts.find((a) => a.role === 'fixed')!;
+    const wallet = shared.accounts.find((a) => a.role === 'allowance')!;
+    const u = splitTotals(shared, [expense({ accountId: living.id, amount: 3000 }), expense({ id: 'w', accountId: wallet.id, amount: 2000 })], '2026-11');
+    expect(u).toMatchObject({ living: 3000, allowance: 2000, total: 5000 });
   });
 });
 

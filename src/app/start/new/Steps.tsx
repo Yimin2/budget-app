@@ -33,7 +33,7 @@ export function StepBasics(props: {
           <input type="radio" name="wz-kind" value="shared" checked={kind === 'shared'} onChange={() => onKind('shared')} />
           <span className="txt">
             <strong>공용 가계부</strong>
-            <span className="s">가족·연인과 함께 써요. 수입·고정지출·이벤트·저수지·저축투자 통장 5개로 시작해요.</span>
+            <span className="s">가족·연인과 함께 써요. 함께 쓰는 월급·이벤트·저수지 통장과 사람마다 생활비·용돈으로 시작해요.</span>
           </span>
         </label>
         <label className="wz-opt">
@@ -62,11 +62,10 @@ export function StepBasics(props: {
 /* ───────── ② 통장 시작 잔액 ───────── */
 
 const ROLE_HINT: Partial<Record<Account['role'], string>> = {
-  income: '월급이 처음 들어오는 통장. 두 사람 월급이 모두 이 통장으로 들어와요 (다음 단계에서 이름이 월급통장이 돼요)',
-  fixed: '월세·통신비 같은 고정비와 생활비가 나가는 통장',
-  event: '경조사·여행·명절·큰 구매에 쓰는 통장',
-  reservoir: '목돈·비상금',
-  savings: '적금·투자',
+  income: '두 사람 월급이 모두 들어오는 통장. 월급날 여기서 각자 생활비 · 용돈과 이벤트 · 저수지로 보내요',
+  fixed: '내 생활비 항목과 내가 내는 고정비가 나가는 돈',
+  event: '경조사·여행·명절·큰 구매에 쓰는 통장. 개인 돈으로 낸 돈도 여기서 돌려줘요',
+  reservoir: '목돈·비상금·저축',
   allowance: '용돈을 받고 쓰는 통장',
 };
 
@@ -180,7 +179,7 @@ export function StepAllocation(props: {
                       </Field>
                     );
                   })}
-                  <Field label="용돈" hint={`'${allowanceAccountName(e.name)}' 통장을 만들어 월급날 보내요. 용돈 통장에서 나가는 돈은 예산의 고정비로 넣어요`}>
+                  <Field label="용돈" hint={`'${allowanceAccountName(e.name)}'로 월급날 보내요. 내 마음대로 쓰는 돈이에요`}>
                     <MoneyInput value={e.allowance} onChange={(v) => patch(e.key, { allowance: v })} />
                   </Field>
                 </div>
@@ -267,8 +266,12 @@ export function StepLiving(props: {
   setRows: (update: (rows: LivingDraft[]) => LivingDraft[]) => void;
   categories: Category[];
   accountName: string | null;
+  /** 생활비가 있는 사람들 (둘 이상이면 누구 생활비인지 골라요) */
+  owners?: { key: string; name: string }[];
+  owner?: string;
+  onOwner?: (key: string) => void;
 }) {
-  const { rows, setRows, categories, accountName } = props;
+  const { rows, setRows, categories, accountName, owners = [], owner, onOwner } = props;
   const used = new Set(rows.map((r) => r.categoryId));
   const addable = categories.filter((c) => !used.has(c.id) && c.defaultAccountRole !== 'event');
   const patch = (key: string, p: Partial<LivingDraft>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...p } : r)));
@@ -277,10 +280,19 @@ export function StepLiving(props: {
 
   return (
     <>
+      {owners.length > 1 && onOwner ? (
+        <ChipGroup label="누구 생활비인가요">
+          {owners.map((o) => (
+            <Chip key={o.key} selected={o.key === owner} onClick={() => onOwner(o.key)}>
+              {o.name}
+            </Chip>
+          ))}
+        </ChipGroup>
+      ) : null}
       <p className="sp-note">
         <Icon name="info" size={16} />
         <span>
-          {accountName ?? '고정지출통장'}에서 써요. 하루에 나눠 쓰는 항목은 홈에 &lsquo;오늘 써도 되는 돈&rsquo;으로, 한 달 한도만 보는 항목은
+          {accountName ?? '내 생활비'}에서 써요. 하루에 나눠 쓰는 항목은 홈에 &lsquo;오늘 써도 되는 돈&rsquo;으로, 한 달 한도만 보는 항목은
           이번 달 남은 돈으로 보여요. 평일에만 쓰는 식비나 주 2회 외식은 시작한 뒤 예산에서 쓰는 날을 정할 수 있어요.
         </span>
       </p>
@@ -321,7 +333,7 @@ export function StepLiving(props: {
       {addable.length > 0 ? (
         <ChipGroup label="생활비 항목 추가">
           {addable.map((c) => (
-            <Chip key={c.id} icon="plus" onClick={() => setRows((list) => [...list, livingDraftFor(c)])}>
+            <Chip key={c.id} icon="plus" onClick={() => setRows((list) => [...list, livingDraftFor(c, owner)])}>
               {c.name}
             </Chip>
           ))}
@@ -355,8 +367,10 @@ export function StepFixed(props: {
   bills: BillDraft[];
   setBills: Dispatch<SetStateAction<BillDraft[]>>;
   billErrors: DraftErrors;
+  /** 내는 사람으로 고를 수 있는 사람 (둘 이상일 때만 고르기를 보여요) */
+  owners?: { key: string; name: string }[];
 }) {
-  const { bills, setBills, billErrors } = props;
+  const { bills, setBills, billErrors, owners = [] } = props;
   const used = new Set(bills.map((b) => b.name.trim()));
   const suggestions = BILL_SUGGESTIONS.filter((s) => !used.has(s));
 
@@ -367,7 +381,7 @@ export function StepFixed(props: {
     <>
       <section className="wz-section" aria-labelledby="wz-bills-title">
         <h2 id="wz-bills-title">고정 지출</h2>
-        <p>월세·통신비처럼 매달 나가는 돈이에요. 결제일에 고정지출통장에서 나간 걸로 자동 기록돼요.</p>
+        <p>월세·통신비·보험·구독처럼 매달 나가는 돈이에요. 결제일에 내는 사람의 생활비에서 나간 걸로 자동 기록돼요.</p>
         {bills.length > 0 ? (
           <ul className="wz-items">
             {bills.map((b, i) => {
@@ -396,6 +410,15 @@ export function StepFixed(props: {
                         <Select value={String(b.day)} onChange={(v) => patchBill(b.key, { day: Number(v) })} options={DAY_OPTIONS} />
                       </Field>
                     </div>
+                    {owners.length > 1 ? (
+                      <Field label="누가 내나요?" hint="그 사람 생활비에서 나가요">
+                        <Select
+                          value={b.owner && owners.some((o) => o.key === b.owner) ? b.owner : owners[0]!.key}
+                          onChange={(v) => patchBill(b.key, { owner: v })}
+                          options={owners.map((o) => ({ value: o.key, label: `${o.name} 생활비` }))}
+                        />
+                      </Field>
+                    ) : null}
                   </div>
                 </li>
               );

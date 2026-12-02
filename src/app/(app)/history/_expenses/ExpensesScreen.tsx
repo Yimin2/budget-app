@@ -140,7 +140,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
     if (m !== month) setMonth(m);
   }
 
-  const splitKeys = SPLIT_KEYS.filter((k) => k !== 'other' || totals.other > 0);
+  const splitKeys = SPLIT_KEYS.filter((k) => (k !== 'other' && k !== 'allowance') || totals[k] > 0);
   const label = monthLabel(month);
 
   return (

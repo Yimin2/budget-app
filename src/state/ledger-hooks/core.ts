@@ -4,13 +4,14 @@ import {
   mergeMembers, type MemberSelf, type SharingList, 
   monthOf, pendingAllowanceIncome, pendingAutoRecords,
   projectEventAccount, pendingSnapshot, toISODate,
-  accountsToPayee, incomeAccountsToMerge, autoMonthEnds, duplicateAutoIncome,
+  accountsToPayee, incomeAccountsToMerge, autoMonthEnds, duplicateAutoIncome, migrateAccountModel, applyAccountModelMigration,
 } from '@/domain';
 import type { ISODate, LedgerData } from '@/domain/types';
 import { isConflict } from '@/storage/sheets';
 import type { LedgerRef, LedgerRepository, TableName, TableRows } from '@/storage/types';
 import { isRefreshHeld, onRefreshGateChange } from '@/ui/refreshGate';
 import { useSession, useSessionInternals } from '../session';
+import { DEMO_LEDGER_ID } from '../storageKeys';
 import type { LedgerApi } from '../types';
 import {
   koreanMessage, isReconnectError, RECONNECT_MESSAGE, OWNER_LINK_NOTICE, OFFLINE_MESSAGE, OFFLINE_WRITE_MESSAGE, AUTO_REFRESH_MS,
@@ -279,6 +280,35 @@ export function useLedgerCore() {
   );
 
   /**
+   * 통장 구성 정리 (2026-12, PLAN 1~2장): 함께 쓰는 고정지출통장의 고정비 · 생활비 항목을 주인의 생활비 통장으로 옮기고 닫아요.
+   * 저축투자통장도 닫고 그 배분은 저수지로. 지난 기록은 그대로 · 행은 지우지 않아요 · 다시 해도 같음 (migrateAccountModel).
+   * 체험 가계부는 건너뛰어요 (예시 데이터 — 다시 시작하면 지금 구성으로 만들어요). 다 썼을 때만 한 번 알려요
+   */
+  const migrateAccounts = useCallback(
+    async (repo: LedgerRepository, loaded: LedgerData): Promise<LedgerData> => {
+      if (repo.ref.id === DEMO_LEDGER_ID) return loaded;
+      const m = migrateAccountModel(loaded, { today: todayRef.current, selfEmail: selfRef.current?.email ?? authorRef.current });
+      if (m.accounts.length === 0) return loaded;
+      const created = m.accounts.filter((a) => !loaded.accounts.some((x) => x.id === a.id));
+      const changed = m.accounts.filter((a) => !created.includes(a));
+      try {
+        // 새 생활비 통장 → 옮긴 행 · 배분 · 즐겨찾기 → 닫는 통장 순서로 (중간에 멈춰도 다음에 열 때 이어서 해요)
+        if (created.length > 0) await repo.upsertMany('accounts', created);
+        if (m.fixedExpenses.length > 0) await repo.upsertMany('fixedExpenses', m.fixedExpenses);
+        if (m.rules.length > 0) await repo.upsertMany('rules', m.rules);
+        if (m.favorites.length > 0) await repo.upsertMany('favorites', m.favorites);
+        if (changed.length > 0) await repo.upsertMany('accounts', changed);
+      } catch {
+        // 보기 권한 등: 그대로 두고 다음에 열 때 다시 해 봐요
+        return loaded;
+      }
+      if (m.notice) setNotice(m.notice);
+      return applyAccountModelMigration(loaded, m);
+    },
+    [setNotice],
+  );
+
+  /**
    * 통장은 월급 · 이벤트 · 저수지만 관리해요 (2026-11): 각자 생활비 · 용돈 통장은 '보낼 곳'으로 표시해요 (다시 해도 같음).
    * 지우는 기록은 없어요 — 그 사람 생활비 기록을 묶는 이름표로 계속 쓰고, 잔액만 안 보여요
    */
@@ -426,7 +456,8 @@ export function useLedgerCore() {
       const moved = await migrateAllowances(repo, members);
       const repaired = await repairAllowanceRules(repo, moved, todayRef.current);
       const kinds = await migrateRuleKinds(repo, repaired, todayRef.current);
-      const payees = await migratePayees(repo, kinds);
+      const model = await migrateAccounts(repo, kinds);
+      const payees = await migratePayees(repo, model);
       const deduped = await removeDuplicateIncome(repo, payees);
       const fresh = await recordOverspentMonths(repo, deduped);
       const synced = await syncAutoRecords(repo, fresh, todayRef.current);
@@ -457,7 +488,7 @@ export function useLedgerCore() {
     } finally {
       setLoadingCount((n) => n - 1);
     }
-  }, [deps, nowIso, saveCache, setDataBoth, syncMembers, migrateAllowances, repairAllowanceRules, migrateRuleKinds, migratePayees, removeDuplicateIncome, recordOverspentMonths, syncAutoRecords, withPendingWrites, saveForecastSnapshot]);
+  }, [deps, nowIso, saveCache, setDataBoth, syncMembers, migrateAllowances, repairAllowanceRules, migrateRuleKinds, migrateAccounts, migratePayees, removeDuplicateIncome, recordOverspentMonths, syncAutoRecords, withPendingWrites, saveForecastSnapshot]);
   const loadAllRef = useRef(loadAll);
   useEffect(() => {
     loadAllRef.current = loadAll;

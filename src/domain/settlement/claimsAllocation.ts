@@ -1,5 +1,5 @@
 /**
- * 이번 달 정산 — 청구를 이벤트통장 · 고정지출통장 · 저수지 몫으로 나누고, 지급할 수 있는 돈 안에서 오래된 순 first-fit 으로 나눈다.
+ * 이번 달 정산 — 청구를 이벤트통장 · 저수지 몫으로 나누고, 지급할 수 있는 돈 안에서 오래된 순 first-fit 으로 나눈다.
  * 고른 청구 다시 보기 · 지급 나누기 · 지급한 청구 목록. 규칙 전체는 settlement/index.ts 머리말
  */
 import { accountBalance } from '../balances';
@@ -137,7 +137,7 @@ export interface Settlement {
   payable: Won;
   /** 밀린 청구를 먼저 돌려주면 이번 달 일정에 모자라는 돈 (없으면 null) */
   plannedShort: { month: YearMonth; amount: Won } | null;
-  /** 이번 달 지급 (사람별) — 이벤트통장 몫(한도 안) + 고정지출통장 몫 */
+  /** 이번 달 지급 (사람별) — 이벤트통장 몫(한도 안) */
   pay: PersonClaims[];
   payTotal: Won;
   /** 이벤트통장 몫으로 이번 달 지급하는 합 */
@@ -151,7 +151,7 @@ export interface Settlement {
   /** 저수지에서 빌려 지급할 청구 (저수지통장의 이벤트 청구, 돌려줄 날 상관없이 모두). 사람에게 줄 돈이고, 지급하면 저수지에 갚을 돈이 된다 */
   reservoirLoan: PersonClaims[];
   reservoirLoanTotal: Won;
-  /** 아직 돌려줄 날이 안 된 이벤트 · 고정지출통장 청구 */
+  /** 아직 돌려줄 날이 안 된 청구 */
   upcoming: UpcomingPerson[];
   /** 지급하고 남는 돈 = payable − eventPayTotal */
   spare: Won;
@@ -266,14 +266,13 @@ export function computeSettlement(data: LedgerData, today: ISODate, projection?:
   const reservoirClaims: PendingClaim[] = [];
   const reservoirLoanClaims: PendingClaim[] = [];
   const eventDue: PendingClaim[] = [];
-  const otherDue: PendingClaim[] = [];
   const later: PendingClaim[] = [];
+  // 청구는 이벤트통장에서 돌려줘요 (claimPayAccountId, 2026-12). 저수지 몫은 이벤트통장이 없는 예전 가계부에서만 생겨요
   for (const c of pending) {
     const src = claimSource(data, c.accountId);
     if (src === 'reservoir') (isReservoirEventExpense(data, c.expense) ? reservoirLoanClaims : reservoirClaims).push(c);
     else if (c.due > asOf) later.push(c);
-    else if (src === 'event') eventDue.push(c);
-    else otherDue.push(c);
+    else eventDue.push(c);
   }
   // 밀린 청구(돌려줄 날이 정산 기준일까지 된 것)를 오래된 순으로 먼저 줘요 — 이번 달 일정 · 여행 · 할부보다도 먼저 (2026-11).
   // 일정에 쓸 돈이 모자라게 되면 plannedShort 로 알려요
@@ -285,7 +284,7 @@ export function computeSettlement(data: LedgerData, today: ISODate, projection?:
   const afterOld = available - oldPay;
   const plannedShort = oldPay > 0 && reserved > afterOld ? { month: monthOf(today), amount: reserved - afterOld } : null;
   const eventPayTotal = sumOf(alloc.paid);
-  const pay = groupByPerson([...alloc.paid, ...otherDue].sort(oldestFirst));
+  const pay = groupByPerson([...alloc.paid].sort(oldestFirst));
   const estimates = estimateCarry(data, today, alloc.carried);
   const carry: CarryPerson[] = groupByPerson(alloc.carried).map((g) => {
     let estimate: YearMonth | null = null;
@@ -314,7 +313,7 @@ export function computeSettlement(data: LedgerData, today: ISODate, projection?:
     if (amount > 0) repay = { amount, month: monthOf(today) };
   }
 
-  const roundClaims = [...eventDue, ...otherDue];
+  const roundClaims = eventDue;
   const dueNow =
     (roundClaims.length > 0 && (today >= date || roundClaims.some((c) => c.due <= today))) ||
     reservoirClaims.some((c) => c.due <= today) ||
@@ -399,7 +398,7 @@ export interface SelectionCheck {
 }
 
 /**
- * 고른 청구가 지급할 수 있는 돈 안에 드는지 다시 본다. 이벤트통장 청구만 한도와 견주고(고정지출 · 저수지 청구는 한도 없음),
+ * 고른 청구가 지급할 수 있는 돈 안에 드는지 다시 본다. 이벤트통장 청구만 한도와 견주고(저수지 청구는 한도 없음),
  * 지난달부터 못 준 청구는 쓸 수 있는 돈 전체 안에서 먼저, 이번 달 청구는 이번 달 일정을 뺀 남은 돈 안에서
  * 오래된 순 first-fit 으로 안에 드는 것과 넘는 것을 나눈다. 지난달 청구 몫으로 먼저 잡아 둔 돈(oldPay)은 이번 달 청구에 쓰지 않는다
  */
@@ -448,7 +447,7 @@ export interface SettlePlan {
   /** 고른 청구 (오래된 순) */
   claims: PendingClaim[];
   total: Won;
-  /** 그냥 지급 (이벤트통장 몫 중 한도 안 + 고정지출통장 + 저수지에서 지급) */
+  /** 그냥 지급 (이벤트통장 몫 중 한도 안 + 저수지에서 지급) */
   settle: Id[];
   /** 저수지에서 빌려 지급하는 이벤트통장 청구 (지급할 수 있는 돈을 넘는 것) */
   over: Id[];

@@ -8,7 +8,7 @@ import { Field, Icon, Select, TextInput } from '@/ui';
 import styles from './claims.module.css';
 
 export interface ClaimFieldsProps {
-  /** 지출이 기록될 통장 */
+  /** 지출이 기록될 통장 (청구는 이벤트통장 — 켜면 부르는 쪽이 이벤트로 바꿔요) */
   accountId: Id;
   /** 금액 (없으면 null) */
   amount: number | null;
@@ -26,7 +26,8 @@ export interface ClaimFieldsProps {
 
 /**
  * '개인 돈으로 냈어요' 선택 + 낸 사람 + 언제 돌려주는지 미리보기 (PLAN 4-9).
- * 이벤트통장 · 고정지출통장 · 저수지통장에 기록할 때만 보여요. 이미 낸 사람이 있는 지출은 다른 통장이어도 보여서 끌 수 있어요
+ * 개인 돈으로 낸 지출은 늘 이벤트통장 지출이고 이벤트통장에서 돌려줘요 (2026-12): 켜면 부르는 쪽이 통장을 이벤트로 잠가요.
+ * 이벤트통장이 없으면 보이지 않아요. 이미 낸 사람이 있는 지출(예전 생활비 · 저수지 청구)은 보여서 끌 수 있어요
  */
 export function ClaimFields({ accountId, amount, paidBy, onChange, expense, settled, disabled, error }: ClaimFieldsProps) {
   const ledger = useLedger();
@@ -67,7 +68,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
         <span>
           <strong>개인 돈으로 냈어요</strong>
           <span id={`${uid}-hint`} className={styles.checkHint}>
-            {settled ? '이미 돌려줬어요' : '나중에 정산일에 돌려받아요'}
+            {settled ? '이미 돌려줬어요' : '이벤트통장 지출로 적고, 정산일에 이벤트통장에서 돌려받아요'}
           </span>
         </span>
       </label>
@@ -97,7 +98,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
           {due === null ? (
             <p className={styles.notice}>
               <Icon name="info" size={20} />
-              <span>개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중에서 골라 주세요.</span>
+              <span>개인 돈으로 낸 지출은 이벤트통장에서 돌려줘요. 이벤트통장이 없어 돌려줄 날을 정하지 못했어요.</span>
             </p>
           ) : null}
         </>

@@ -1,16 +1,17 @@
 'use client';
 
 import { useId, useState, type FormEvent } from 'react';
-import { canClaimOnAccount, formatWon, tripItemForCategory } from '@/domain';
+import { CLAIM_ACCOUNT_ERROR, canClaimOnAccount, formatWon, tripItemForCategory } from '@/domain';
 import type { Expense, Id } from '@/domain';
 import { useLedger } from '@/state';
 import { Badge, Button, DateInput, Dialog, Field, TextInput, useToast, focusFirstInvalid } from '@/ui';
 import { ClaimFields } from '../_components/ClaimFields';
 import { SpenderField } from '../_components/SpenderField';
 import { CategoryPicker } from '../_components/CategoryPicker';
-import { accountIdForCategory, accountIdForSource, errorMessage, expenseTitle, type Source } from './selectors';
+import { errorMessage, expenseTitle, type Source } from './selectors';
 import styles from './home.module.css';
-import { AccountPicker } from '../_components/AccountPicker';
+import { RecordAccountField, recordChoices } from '../_components/RecordAccountField';
+import { useRecordChoice } from '../_components/useRecordChoice';
 
 export interface RecordSheetProps {
   amount: number;
@@ -28,7 +29,8 @@ export interface RecordSheetProps {
 const SOURCE_LABEL: Record<Source, string> = { living: '생활비로', event: '이벤트통장으로' };
 
 /**
- * [샀어요] 확인 시트. 날짜(기본 오늘) · 카테고리 · 내용 · 통장(어느 돈인지에 따라 자동, 바꿀 수 있음).
+ * [샀어요] 확인 시트. 날짜(기본 오늘) · 카테고리 · 내용 · 어느 돈으로 썼나요 [생활비 · 용돈 · 이벤트] (자동, 바꿀 수 있음).
+ * 개인 돈으로 냈어요를 켜면 이벤트로 잠가요.
  * 열 때마다 새로 그려서 값이 초기화되도록 {open ? <RecordSheet/> : null} 로 쓰세요.
  */
 export function RecordSheet({ amount, source, categoryId, tripId = null, spenderKey = null, onClose, onRecorded }: RecordSheetProps) {
@@ -48,10 +50,6 @@ export function RecordSheet({ amount, source, categoryId, tripId = null, spender
   const [date, setDate] = useState(ledger.today);
   const [category, setCategory] = useState<string>(categoryId ?? '');
   const [memo, setMemo] = useState('');
-  const [accountId, setAccountId] = useState<string>(
-    () => accountIdForSource(source, livingAccountId, ledger.accountByRole) ?? ledger.activeAccounts[0]?.id ?? '',
-  );
-  const [accountTouched, setAccountTouched] = useState(false);
   const [paidBy, setPaidBy] = useState<string | null>(null);
   const [payerError, setPayerError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
@@ -60,22 +58,24 @@ export function RecordSheet({ amount, source, categoryId, tripId = null, spender
 
   const categories = ledger.activeCategories;
   const tripName = tripId ? (ledger.data?.trips.find((t) => t.id === tripId)?.name ?? null) : null;
+  // 어느 돈으로 썼나요? [생활비 · 용돈 · 이벤트] (2026-12): 이벤트로 판단했거나 여행이면 이벤트, 생활비 항목이면 그 사람 생활비, 아니면 용돈
+  const rc = useRecordChoice({
+    spenderKey: spender,
+    livingId: livingAccountId,
+    category: categories.find((c) => c.id === category) ?? null,
+    date,
+    claim: paidBy !== null,
+    trip: source === 'event' || !!tripId,
+    whenNoCategory: 'living',
+  });
+  const accountId = rc.accountId ?? (recordChoices(rc.accounts).length === 0 ? (ledger.activeAccounts[0]?.id ?? '') : '');
 
   function changeCategory(id: string) {
     setCategory(id);
-    if (accountTouched) return;
-    const cat = categories.find((c) => c.id === id);
-    const next = cat ? accountIdForCategory(cat, livingAccountId, ledger.accountByRole) : null;
-    if (next) setAccountId(next);
   }
 
   function changeSpender(key: string) {
     setSpender(key);
-    if (accountTouched) return;
-    const living = spenderLiving(key);
-    const cat = categories.find((c) => c.id === category);
-    const next = cat ? accountIdForCategory(cat, living, ledger.accountByRole) : accountIdForSource(source, living, ledger.accountByRole);
-    if (next) setAccountId(next);
   }
 
   async function submit(e: FormEvent) {
@@ -86,9 +86,7 @@ export function RecordSheet({ amount, source, categoryId, tripId = null, spender
     // 개인 돈으로 냈다고 골랐는데 청구할 수 없는 통장이면 막아요 (조용히 보통 지출로 기록하지 않게)
     const payer = paidBy !== null ? paidBy.trim() : null;
     const wrongAccount = payer !== null && !!accountId && !!ledger.data && !canClaimOnAccount(ledger.data, accountId);
-    setAccountError(
-      !accountId ? '기록할 통장을 골라 주세요' : wrongAccount ? '개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중에서 골라 주세요' : null,
-    );
+    setAccountError(!accountId ? '어느 돈으로 썼는지 골라 주세요' : wrongAccount ? CLAIM_ACCOUNT_ERROR : null);
     setPayerError(payer === '' ? '누가 냈는지 골라 주세요' : undefined);
     if (badDate || !accountId || wrongAccount || payer === '') {
       focusFirstInvalid();
@@ -160,18 +158,18 @@ export function RecordSheet({ amount, source, categoryId, tripId = null, spender
         <Field label="내용" optional>
           <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 운동화" maxLength={100} enterKeyHint="done" />
         </Field>
-        <Field label="통장 · 어디서 나갔나요" error={accountError} hint="내 생활비 · 이벤트통장 · 저수지 중 어느 돈으로 썼는지 골라 뒀어요" required>
-          <AccountPicker
-            value={accountId}
-            onChange={(v) => {
-              setAccountId(v);
-              setAccountTouched(true);
-              setAccountError(null);
-            }}
-            accounts={ledger.activeAccounts}
-            disabled={saving}
-          />
-        </Field>
+        <RecordAccountField
+          value={rc.choice}
+          onChange={(c) => {
+            rc.pick(c);
+            setAccountError(null);
+          }}
+          accounts={rc.accounts}
+          lockedToEvent={paidBy !== null}
+          hint={rc.hint}
+          error={accountError ?? undefined}
+          disabled={saving}
+        />
         <ClaimFields
           accountId={accountId}
           amount={amount}

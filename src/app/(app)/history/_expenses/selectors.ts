@@ -138,16 +138,17 @@ export function expenseBadgeReader(data: LedgerData): (expense: Expense) => Expe
 
 /* ───────── 생활비 / 이벤트 / 고정비 나누기 ───────── */
 
-export type SplitKey = 'living' | 'event' | 'fixed' | 'other';
+export type SplitKey = 'living' | 'allowance' | 'event' | 'fixed' | 'other';
 
 export const SPLIT_LABEL: Record<SplitKey, string> = {
   living: '생활비',
+  allowance: '용돈',
   event: '이벤트',
   fixed: '고정비',
   other: '기타',
 };
 
-export const SPLIT_KEYS: SplitKey[] = ['living', 'event', 'fixed', 'other'];
+export const SPLIT_KEYS: SplitKey[] = ['living', 'allowance', 'event', 'fixed', 'other'];
 
 /** 그달 생활비 통장 (domain 과 같은 규칙: 그달 생활비 고정지출의 통장 → 아무 생활비 고정지출 → 고정지출 역할 첫 통장) */
 export function livingAccountIdFor(data: LedgerData, month: YearMonth): Id | null {
@@ -163,13 +164,14 @@ export function livingAccountIdFor(data: LedgerData, month: YearMonth): Id | nul
 /**
  * 지출 하나가 어디에 드는지.
  * 고정비: 고정 지출 자동 기록 · 이벤트: 일정에 연결됐거나 이벤트 역할 통장 ·
- * 생활비: 생활비 통장이거나 고정지출 · 용돈 역할 통장 · 기타: 그 밖 (저수지 · 저축투자 등)
+ * 생활비: 생활비 통장(역할 생활비) · 용돈: 용돈 통장 (개인 지출, 생활비와 따로) · 기타: 그 밖 (저수지 등)
  */
 export function splitOf(expense: Expense, roleOf: (accountId: Id) => AccountRole | null, livingAccountId: Id | null): SplitKey {
   if (expense.fixedExpenseId !== null) return 'fixed';
   const role = roleOf(expense.accountId);
   if (expense.eventId !== null || role === 'event') return 'event';
-  if (expense.accountId === livingAccountId || role === 'fixed' || role === 'allowance') return 'living';
+  if (role === 'allowance') return 'allowance';
+  if (expense.accountId === livingAccountId || role === 'fixed') return 'living';
   return 'other';
 }
 
@@ -179,7 +181,7 @@ export function splitTotals(data: LedgerData, list: Expense[], month: YearMonth)
   const roles = new Map(data.accounts.map((a) => [a.id, a.role] as const));
   const roleOf = (id: Id) => roles.get(id) ?? null;
   const livingId = livingAccountIdFor(data, month);
-  const out: SplitTotals = { living: 0, event: 0, fixed: 0, other: 0, total: 0, count: list.length };
+  const out: SplitTotals = { living: 0, allowance: 0, event: 0, fixed: 0, other: 0, total: 0, count: list.length };
   for (const e of list) {
     out[splitOf(e, roleOf, livingId)] += e.amount;
     out.total += e.amount;

@@ -27,7 +27,7 @@ describe('통장 묶기 (accountGroups)', () => {
     const asJunho = groupAccounts(data, active, { meKey: 'junho@demo' });
     expect(asJunho.map((g) => g.label)).toEqual(['나 · 준호', '민지', '함께']);
     expect(asJunho[0]!.accounts.map((a) => a.id)).toEqual(['demo-acc-living-junho', 'demo-acc-allowance-junho']);
-    expect(asJunho[2]!.accounts.map((a) => a.id)).toEqual(['demo-acc-income', 'demo-acc-event', 'demo-acc-reservoir', 'demo-acc-savings']);
+    expect(asJunho[2]!.accounts.map((a) => a.id)).toEqual(['demo-acc-income', 'demo-acc-event', 'demo-acc-reservoir']);
 
     const asMinji = groupAccounts(data, active, { meKey: meKeyOf(data, 'minji@demo', 'demo-acc-living-minji') });
     expect(asMinji.map((g) => g.label)).toEqual(['나 · 민지', '준호', '함께']);
@@ -48,10 +48,10 @@ describe('통장 묶기 (accountGroups)', () => {
 
   it('최근 고른 통장이 묶음 안에서 위로 올라가요 (묶음 순서는 그대로)', () => {
     const data = couple();
-    const groups = groupAccounts(data, data.accounts, { meKey: 'minji@demo', recent: ['demo-acc-savings', 'demo-acc-allowance-minji', 'demo-acc-event'] });
+    const groups = groupAccounts(data, data.accounts, { meKey: 'minji@demo', recent: ['demo-acc-reservoir', 'demo-acc-allowance-minji', 'demo-acc-event'] });
     expect(groups.map((g) => g.label)).toEqual(['나 · 민지', '준호', '함께']);
     expect(groups[0]!.accounts.map((a) => a.id)).toEqual(['demo-acc-allowance-minji', 'demo-acc-living-minji']);
-    expect(groups[2]!.accounts.map((a) => a.id)).toEqual(['demo-acc-savings', 'demo-acc-event', 'demo-acc-income', 'demo-acc-reservoir']);
+    expect(groups[2]!.accounts.map((a) => a.id)).toEqual(['demo-acc-reservoir', 'demo-acc-event', 'demo-acc-income']);
   });
 
   it('앞에 둘 통장(prefer)은 최근 순서보다 먼저예요', () => {
@@ -160,9 +160,9 @@ describe('AccountPicker', () => {
     fireEvent.keyDown(list, { key: 'ArrowUp' });
     expect(activeId()).toBe(idOf('demo-acc-allowance-minji'));
     fireEvent.keyDown(list, { key: 'End' });
-    expect(activeId()).toBe(idOf('demo-acc-savings'));
+    expect(activeId()).toBe(idOf('demo-acc-reservoir'));
     fireEvent.keyDown(list, { key: 'ArrowDown' });
-    expect(activeId()).toBe(idOf('demo-acc-savings'));
+    expect(activeId()).toBe(idOf('demo-acc-reservoir'));
     fireEvent.keyDown(list, { key: 'Home' });
     fireEvent.keyDown(list, { key: 'ArrowDown' });
     fireEvent.keyDown(list, { key: 'Enter' });
@@ -184,10 +184,10 @@ describe('AccountPicker', () => {
 
   it('고른 통장은 기기에 남아 다음에 묶음 안에서 위로 올라가요', async () => {
     await openPicker();
-    expect(listedAccounts(trigger()).slice(4)).toEqual(['demo-acc-income', 'demo-acc-event', 'demo-acc-reservoir', 'demo-acc-savings']);
+    expect(listedAccounts(trigger()).slice(4)).toEqual(['demo-acc-income', 'demo-acc-event', 'demo-acc-reservoir']);
     fireEvent.click(screen.getByRole('listbox').querySelector('[data-value="demo-acc-reservoir"]')!);
     expect(readRecentAccounts()[0]).toBe('demo-acc-reservoir');
-    expect(listedAccounts(trigger()).slice(4)).toEqual(['demo-acc-reservoir', 'demo-acc-income', 'demo-acc-event', 'demo-acc-savings']);
+    expect(listedAccounts(trigger()).slice(4)).toEqual(['demo-acc-reservoir', 'demo-acc-income', 'demo-acc-event']);
   });
 
   it('바깥을 누르면 닫혀요', async () => {

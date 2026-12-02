@@ -118,8 +118,6 @@ export interface SettlementSummary {
   date: ISODate;
   /** 그중 이벤트통장에서 줄 수 있는 돈 = 처음 골라 둔 이벤트통장 청구 (지난달 청구 먼저 · 오래된 순 first-fit, 쪼개지 않음) */
   fromEvent: Won;
-  /** 생활비(고정지출) 통장에서 줄 돈 */
-  fromFixed: Won;
   /** 저수지에서 줄 돈 (저수지통장의 이벤트 아닌 청구, 빌린 돈이 아니다) */
   fromReservoir: Won;
   /** 저수지에서 빌려 줄 돈 (저수지 돈으로 낸 이벤트 청구) */
@@ -138,7 +136,7 @@ export interface SettlementSummary {
 
 /**
  * 이벤트 화면 · 홈 · 정산 화면 맨 위의 요약: '이번 달 줄 돈 70만 (민구 55만 · 기쁜 15만) · 11/21'
- * 과 그중 어디서 줄 수 있는지 (fromEvent · fromFixed · fromReservoir · borrow · rest)
+ * 과 그중 어디서 줄 수 있는지 (fromEvent · fromReservoir · borrow · rest)
  */
 export function settlementSummary(s: Settlement): SettlementSummary {
   const roster = settleRoster(s);
@@ -171,7 +169,6 @@ export function settlementSummary(s: Settlement): SettlementSummary {
     people,
     date: s.date,
     fromEvent: s.eventPayTotal,
-    fromFixed: s.payTotal - s.eventPayTotal,
     fromReservoir: dueOf(s.reservoir),
     borrow: dueOf(s.reservoirLoan),
     rest: s.carryTotal,
@@ -184,14 +181,13 @@ export function settlementSummary(s: Settlement): SettlementSummary {
 
 /**
  * 한 줄 카드 머리말 옆(모바일은 둘째 줄)에 붙일 말: '11/21 정산 15만 · 못 준 돈 55만은 다음 달로 (민구)'.
- * 생활비 통장 · 저수지에서 줄 몫이 있으면 함께, 줄 돈이 없으면 '이번 달 정산할 돈은 없어요'. 붙일 말이 없으면 null.
+ * 저수지에서 줄 몫이 있으면 함께, 줄 돈이 없으면 '이번 달 정산할 돈은 없어요'. 붙일 말이 없으면 null.
  * 못 준 돈의 사람은 두 명까지만 (금액은 두 명일 때만)
  */
 export function eventUsageNoteText(u: EventMonthUsage, sum: SettlementSummary): string | null {
   const parts: string[] = [];
   if (sum.total <= 0) parts.push('이번 달 정산할 돈은 없어요');
   if (u.plannedClaims > 0) parts.push(`${formatShortDate(sum.date)} 정산 ${formatMan(u.plannedClaims)}`);
-  if (sum.fromFixed > 0) parts.push(`생활비 통장에서 ${formatMan(sum.fromFixed)}`);
   if (sum.fromReservoir > 0) parts.push(`저수지에서 ${formatMan(sum.fromReservoir)}`);
   if (sum.borrow > 0) parts.push(`저수지에서 빌려 ${formatMan(sum.borrow)}`);
   if (u.unpaid > 0) {

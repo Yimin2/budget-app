@@ -105,29 +105,68 @@ export function allowanceTargets(data: LedgerData, month: YearMonth, items: Mont
   return out.length > 0 ? out : null;
 }
 
+/** 월말 항목 키 (화면 체크 · 넘길 항목 고르기): '<통장id>|<카테고리id>', 통장 · 카테고리가 없으면 빈 칸 */
+export function monthEndItemKey(i: Pick<MonthEndItem, 'categoryId' | 'accountId'>): string {
+  return `${i.accountId ?? ''}|${i.categoryId ?? ''}`;
+}
+
+/** 월말에 그때그때 체크해서 나눈 남은 항목: 넘길 항목(체크) · 뺀 항목(체크 해제). 넘친 항목(음수)은 어느 쪽에도 없어요 */
+export interface MonthEndSplit<T extends MonthEndItem = MonthEndItem> {
+  carried: T[];
+  excluded: T[];
+  carriedTotal: Won;
+  excludedTotal: Won;
+}
+
+/**
+ * 남은 항목(양수)을 뺀 항목 키로 나눠요. 처음엔 모두 체크(뺀 항목 없음) = 지금까지처럼 모두 넘기기.
+ * 항목별 설정은 남기지 않아요 — 다음 달 월말은 다시 모두 체크로 시작해요
+ */
+export function splitMonthEnd<T extends MonthEndItem>(items: readonly T[], excludedKeys: Iterable<string> = []): MonthEndSplit<T> {
+  const ex = new Set(excludedKeys);
+  const carried: T[] = [];
+  const excluded: T[] = [];
+  for (const i of items) {
+    if (i.leftover <= 0) continue;
+    (ex.has(monthEndItemKey(i)) ? excluded : carried).push(i);
+  }
+  const sum = (list: T[]) => list.reduce((s, i) => s + i.leftover, 0);
+  return { carried, excluded, carriedTotal: sum(carried), excludedTotal: sum(excluded) };
+}
+
 /**
  * 결정 기록: MonthEnd 행(항목별 남은 돈 포함, overCarried) + 저수지 · 용돈이면 생활비 통장에서 나가는 이체(done, 다음 달 1일).
  * - 넘친 항목(음수)은 무엇을 골라도 다음 달 같은 항목에서 빠져요. 그래서 보내는 돈은 남은 항목(양수)만이에요
  * - 저수지: 생활비 통장마다 남은 항목 합을 저수지로. 첫 생활비 통장은 monthend:<월>, 나머지는 monthend:<월>@<통장id>
  * - 용돈: 생활비 통장마다 그 주인의 용돈 통장으로 (id 같은 방식). 용돈 통장이 없으면 보낼 수 없어요(이체 없음)
  * - 이월: 다음 달 computeLiving 이 items 를 같은 통장 · 같은 항목에 더해요
+ * - excludedKeys(월말에 체크 해제한 항목, monthEndItemKey)를 주면 choice 는 '뺀 항목을 보낼 곳'이에요:
+ *   체크한 남은 항목은 다음 달로 넘기고(carried), 뺀 항목의 돈만 저수지 · 용돈으로 보내요.
+ *   뺀 항목이 없으면 이월(지금까지처럼 모두 넘기기), 모두 뺐으면 그 곳으로 모두 보내기와 같아요.
+ *   이체 id · 행 키는 그대로라 같은 달을 다시 적어도 늘어나지 않아요
  */
 export function decideMonthEnd(
   data: LedgerData,
   month: YearMonth,
   leftover: Won,
-  choice: MonthEndDecision,
+  picked: MonthEndDecision,
   author: string,
   now: string,
   items: MonthEndItem[] | null = null,
+  excludedKeys: readonly string[] | null = null,
 ): { monthEnd: MonthEnd; transfer: Transfer | null; transfers: Transfer[] } {
   const clean = items
     ? items
         .filter((i) => i.leftover !== 0)
         .map((i) => ({ categoryId: i.categoryId, leftover: i.leftover, ...(i.accountId ? { accountId: i.accountId } : {}) }))
     : null;
+  // 그달만 체크해서 고른 경우: 넘길 항목 · 뺀 항목으로 나눠요 (항목 구분 없는 예전 기록이나 이월은 나누지 않아요)
+  const split = excludedKeys && clean && clean.length > 0 && picked !== 'carryover' ? splitMonthEnd(clean, excludedKeys) : null;
+  const choice: MonthEndDecision = split && split.excluded.length === 0 ? 'carryover' : picked;
+  const carried = split && split.excluded.length > 0 && split.carried.length > 0 ? split.carried : null;
   const monthEnd: MonthEnd = {
     month, leftover, choice, decidedBy: author, decidedAt: now, items: clean && clean.length > 0 ? clean : null, overCarried: true,
+    ...(carried ? { carried } : {}),
   };
   const none = { monthEnd, transfer: null, transfers: [] };
   if (choice === 'carryover' || leftover <= 0) return none;
@@ -150,7 +189,8 @@ export function decideMonthEnd(
     deleted: false,
   });
   // 예전 기록처럼 항목 구분이 없으면 합계 한 줄
-  const per = clean && clean.length > 0 ? positivesByAccount(clean, primary) : new Map([[primary, leftover]]);
+  // 넘긴 항목이 있으면 뺀 항목만 보내요
+  const per = split ? positivesByAccount(split.excluded, primary) : clean && clean.length > 0 ? positivesByAccount(clean, primary) : new Map([[primary, leftover]]);
   const transfers: Transfer[] = [];
   if (choice === 'reservoir') {
     const reservoir = firstAccountByRole(data, 'reservoir');

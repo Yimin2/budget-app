@@ -79,10 +79,11 @@ describe('settings helpers', () => {
     ]);
   });
 
-  it('카테고리 기본 통장 고르기: 있는 통장 역할만 (+ 지금 값)', () => {
+  it('카테고리 기본 통장 고르기: 있는 통장 역할만 (+ 지금 값). 예전 저축투자는 새로 고르지 않아요', () => {
     const opts = categoryRoleOptions(demo.accounts);
-    expect(opts.map((o) => o.value)).toEqual(['income', 'fixed', 'event', 'reservoir', 'savings']);
+    expect(opts.map((o) => o.value)).toEqual(['income', 'fixed', 'event', 'reservoir']);
     expect(opts[1]!.label).toBe('고정지출통장');
+    expect(categoryRoleOptions(demo.accounts, 'savings').map((o) => o.value)).toContain('savings');
     expect(categoryRoleOptions(demo.accounts, 'allowance').map((o) => o.value)).toContain('allowance');
   });
 });
@@ -93,7 +94,7 @@ describe('수입 계획 · 나머지 배분 (PLAN 4-13)', () => {
   it('월급날마다 한 줄: 받는 돈 → 정한 금액 · 나머지 → 저수지', () => {
     expect(paydayPreviewLines(couple, '2026-11', 'demo-acc-income').map((l) => l.text)).toEqual([
       '21일: 320만 → 생활비(민지) 90만 · 생활비(준호) 110만 · 이벤트 30만 · 남는 돈 전부 90만 → 저수지',
-      '25일: 280만 → 용돈(민지) 40만 · 용돈(준호) 35만 · 저축투자 100만 · 남는 돈 전부 105만 → 저수지',
+      '25일: 280만 → 용돈(민지) 40만 · 용돈(준호) 35만 · 남는 돈 전부 205만 → 저수지',
     ]);
   });
 
@@ -115,10 +116,10 @@ describe('수입 계획 · 나머지 배분 (PLAN 4-13)', () => {
 
   it('수입은 수입 계획으로 비교하고, 나머지 규칙이 있으면 남는 돈은 그 규칙이 보내요 (경고 없음)', () => {
     const [s] = incomeSummaries(couple, '2026-11');
-    expect(s).toMatchObject({ total: 4_050_000, income: { amount: 6_000_000, planned: true }, over: 0, left: 1_950_000 });
+    expect(s).toMatchObject({ total: 3_050_000, income: { amount: 6_000_000, planned: true }, over: 0, left: 2_950_000 });
     expect(s!.remainder?.toAccountId).toBe('demo-acc-reservoir');
     // 정한 금액이 수입보다 많으면 그대로 경고
     const over = { ...couple, incomePlans: couple.incomePlans.map((p) => ({ ...p, amount: 1_000_000 })) };
-    expect(incomeSummaries(over, '2026-11')[0]!.over).toBe(2_050_000);
+    expect(incomeSummaries(over, '2026-11')[0]!.over).toBe(1_050_000);
   });
 });

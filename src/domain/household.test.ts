@@ -14,7 +14,7 @@ const NOW = '2026-11-01T00:00:00.000Z';
 const couple = (today: string) => createDemoLedger(today, `${today}T01:00:00.000Z`, { couple: true, claims: true, installments: true, trips: true });
 
 describe('부부 체험 예시 (월급통장 하나 · 수입 계획 · 나머지 배분 · 사람별 생활비)', () => {
-  it('월급통장 하나에 두 사람 수입 계획, 21일 · 25일 나머지는 저수지로', () => {
+  it('월급통장 하나에 두 사람 수입 계획, 21일 · 25일 나머지는 저수지로 (저축투자통장 없음)', () => {
     const d = couple('2026-11-26');
     expect(d.accounts.filter((a) => a.role === 'income').map((a) => a.name)).toEqual(['월급통장']);
     expect(d.incomePlans.map((p) => [p.personName, p.amount, p.dayOfMonth])).toEqual([
@@ -27,7 +27,9 @@ describe('부부 체험 예시 (월급통장 하나 · 수입 계획 · 나머�
     expect(tr('demo-salary-junho')).toMatchObject({ amount: 2_800_000, date: '2026-11-25' });
     expect(tr(incomeRecordId('demo-income-minji', '2026-11'))).toBeUndefined();
     expect(tr(autoTransferId('demo-rule-21-reservoir', '2026-11'))?.amount).toBe(900_000);
-    expect(tr(autoTransferId('demo-rule-25-reservoir', '2026-11'))?.amount).toBe(1_050_000);
+    expect(tr(autoTransferId('demo-rule-25-reservoir', '2026-11'))?.amount).toBe(2_050_000);
+    expect(d.accounts.map((a) => a.role)).not.toContain('savings');
+    expect(d.accounts.some((a) => a.role === 'fixed' && !a.ownerName)).toBe(false);
     expect(accountBalance(d, 'demo-acc-income', '2026-11-26')).toBe(0);
   });
 

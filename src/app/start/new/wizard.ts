@@ -2,14 +2,14 @@
 import { ALLOWANCE_RULE_PREFIX, DEFAULT_CATEGORIES, defaultSpreadFor } from '@/domain';
 import type { Account, AccountRole, AllocationRule, Category, FixedExpense, IncomePlan, LivingSpread, Won, YearMonth } from '@/domain/types';
 
-export type AllocRole = Extract<AccountRole, 'fixed' | 'event' | 'savings' | 'reservoir'>;
+/** 배분 받는 쪽: fixed = 그 사람의 생활비 통장, event · reservoir = 함께 쓰는 통장 (2026-12, 저축투자통장 없음) */
+export type AllocRole = Extract<AccountRole, 'fixed' | 'event' | 'reservoir'>;
 
-/** 매달 배분 순서와 설명 (PLAN 2장: 수입 → 고정지출 / 이벤트 / 저축투자 / 저수지) */
+/** 매달 배분 순서와 설명 (PLAN 2장: 월급 → 각자 생활비 · 용돈 / 이벤트 / 저수지) */
 export const ALLOC_TARGETS: { role: AllocRole; label: string; hint: string }[] = [
-  { role: 'fixed', label: '고정지출통장', hint: '월세·통신비 같은 고정비와 생활비' },
-  { role: 'event', label: '이벤트통장', hint: '경조사·여행·명절·큰 구매' },
-  { role: 'savings', label: '저축투자통장', hint: '적금·투자' },
-  { role: 'reservoir', label: '저수지통장', hint: '목돈·비상금. 이벤트가 모자랄 때 끌어 써요' },
+  { role: 'fixed', label: '생활비', hint: '내 생활비 항목과 내가 내는 고정비 (월세·통신비·보험·구독·할부)' },
+  { role: 'event', label: '이벤트통장', hint: '경조사·여행·명절·큰 구매. 개인 돈으로 낸 돈도 여기서 돌려줘요' },
+  { role: 'reservoir', label: '저수지통장', hint: '목돈·비상금·저축. 이벤트가 모자랄 때 끌어 써요' },
 ];
 
 export const BILL_SUGGESTIONS = ['월세', '관리비', '통신비', '보험', '구독'];
@@ -21,6 +21,8 @@ export interface BillDraft {
   name: string;
   amount: Won | null;
   day: number;
+  /** 내는 사람 (버는 사람 키). 없으면 첫 사람 — 그 사람 생활비 통장에서 나가요 */
+  owner?: string;
 }
 
 /**
@@ -36,8 +38,8 @@ export interface EarnerDraft {
   day: number;
   alloc: Record<AllocRole, Won | null>;
   /**
-   * 용돈 (8-2): 있으면 '<이름> 용돈' 통장(역할 용돈, 주인 = 이 사람)을 만들고 월급날 월급통장에서 이 금액을 보내요.
-   * 용돈은 고정지출 행이 아니라 매달 배분이에요
+   * 용돈 (8-2): 월급날 월급통장에서 '<이름> 용돈' 통장(역할 용돈, 주인 = 이 사람)으로 이 금액을 보내요.
+   * 사람마다 생활비 · 용돈 통장은 늘 만들어요 (2026-12). 용돈은 고정지출 행이 아니라 매달 배분이에요
    */
   allowance: Won | null;
   /** 남은 돈은 모두 저수지통장으로 (나머지 전부 보내기). true 면 alloc.reservoir 는 쓰지 않아요 */
@@ -55,6 +57,8 @@ export interface LivingDraft {
   icon: string;
   amount: Won | null;
   spread: LivingSpread;
+  /** 누구 생활비인지 (버는 사람 키). 없으면 첫 사람 */
+  owner?: string;
 }
 
 export type DraftErrors = Record<string, { name?: string; email?: string; amount?: string }>;
@@ -74,7 +78,7 @@ export function isEmail(value: string): boolean {
 /* ---------- 버는 사람 ---------- */
 
 export function emptyAlloc(): Record<AllocRole, Won | null> {
-  return { fixed: null, event: null, savings: null, reservoir: null };
+  return { fixed: null, event: null, reservoir: null };
 }
 
 export function newEarner(name = '', email = ''): EarnerDraft {
@@ -140,8 +144,16 @@ export function defaultLivingDrafts(categories: Category[]): LivingDraft[] {
     .map((c) => livingDraftFor(c));
 }
 
-export function livingDraftFor(c: Category): LivingDraft {
-  return { key: draftKey('living'), categoryId: c.id, name: c.name, icon: c.icon, amount: null, spread: defaultSpreadFor(c.name) };
+export function livingDraftFor(c: Category, owner?: string): LivingDraft {
+  return {
+    key: draftKey('living'),
+    categoryId: c.id,
+    name: c.name,
+    icon: c.icon,
+    amount: null,
+    spread: defaultSpreadFor(c.name),
+    ...(owner ? { owner } : {}),
+  };
 }
 
 export function livingTotal(rows: LivingDraft[]): Won {
@@ -184,36 +196,40 @@ export function validateBills(bills: BillDraft[]): DraftErrors {
 export type FixedInput = Omit<FixedExpense, 'id' | 'deleted'>;
 
 export interface FixedContext {
-  /** 고정 지출이 나가는 통장 (보통 고정지출통장) */
+  /** 고정 지출 · 생활비가 나가는 통장 (첫 사람의 생활비 통장) */
   accountId: string;
   month: YearMonth;
+  /** 사람(버는 사람 키)의 생활비 통장 (없으면 accountId) */
+  accountFor?: (owner: string | undefined) => string | null;
 }
 
 /** 마법사 입력 → 고정비 행 (키는 저장 상태를 맞출 때 써요). 용돈은 고정지출 행으로 만들지 않아요 (wantedAllowanceRules) */
 export function wantedFixed(ctx: FixedContext, bills: BillDraft[]): { key: string; input: FixedInput }[] {
-  const base = { accountId: ctx.accountId, startMonth: ctx.month, endMonth: null, spread: 'daily' as const };
+  const base = { startMonth: ctx.month, endMonth: null, spread: 'daily' as const };
   const out: { key: string; input: FixedInput }[] = [];
   for (const b of bills) {
     if (!b.name.trim() || b.amount === null || b.amount <= 0) continue;
+    const accountId = ctx.accountFor?.(b.owner) ?? ctx.accountId;
     out.push({
       key: b.key,
-      input: { ...base, name: b.name.trim(), amount: b.amount, categoryId: null, dayOfMonth: b.day, kind: 'bill', targetEmail: null },
+      input: { ...base, accountId, name: b.name.trim(), amount: b.amount, categoryId: null, dayOfMonth: b.day, kind: 'bill', targetEmail: null },
     });
   }
   return out;
 }
 
-/** 마법사 생활비 항목 → 생활비 예산 행 (키 = living:카테고리id). 금액이 없는 항목은 빼요 */
+/** 마법사 생활비 항목 → 생활비 예산 행 (키 = living:[사람키:]카테고리id, 통장 = 그 사람 생활비). 금액이 없는 항목은 빼요 */
 export function wantedLiving(ctx: FixedContext, rows: LivingDraft[]): { key: string; input: FixedInput }[] {
   const out: { key: string; input: FixedInput }[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
-    if (r.amount === null || r.amount <= 0 || seen.has(r.categoryId)) continue;
-    seen.add(r.categoryId);
+    const id = r.owner ? `${r.owner}:${r.categoryId}` : r.categoryId;
+    if (r.amount === null || r.amount <= 0 || seen.has(id)) continue;
+    seen.add(id);
     out.push({
-      key: `living:${r.categoryId}`,
+      key: `living:${id}`,
       input: {
-        accountId: ctx.accountId,
+        accountId: ctx.accountFor?.(r.owner) ?? ctx.accountId,
         startMonth: ctx.month,
         endMonth: null,
         name: r.name,

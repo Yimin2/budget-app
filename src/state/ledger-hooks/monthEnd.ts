@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import {
-  autoMonthEnds, decideMonthEnd as decideMonthEndDomain, pendingMonthEnd as pendingMonthEndDomain, type MonthEndDecision,
+  autoMonthEnds, decideMonthEnd as decideMonthEndDomain, pendingMonthEnd as pendingMonthEndDomain, type MonthEndDecision, type YearMonth,
 } from '@/domain';
 import { upsertIn, insertIn } from './helpers';
 import type { NextMonthActionsCtx } from './nextMonth';
@@ -13,7 +13,7 @@ export function useMonthEndActions(ctx: NextMonthActionsCtx) {
   /* ---------- 월말 ---------- */
 
   const decideMonthEnd = useCallback(
-    async (choice: MonthEndDecision) => {
+    async (choice: MonthEndDecision, excludedKeys: readonly string[] | null = null, forMonth: YearMonth | null = null) => {
       requireOnline();
       const { repo, data: d } = requireData();
       const day = todayRef.current;
@@ -30,6 +30,8 @@ export function useMonthEndActions(ctx: NextMonthActionsCtx) {
       const pending = pendingMonthEndDomain(latest, day);
       // 넘친 돈만 있는 달은 묻지 않아요 (불러올 때 처리)
       if (!pending || pending.leftover <= 0) return;
+      // 화면에서 본 달이 이미 처리됐으면(다른 사람이 먼저 골랐거나 다시 눌렀으면) 다음 달에 적용하지 않아요
+      if (forMonth && pending.month !== forMonth) return;
       const { monthEnd, transfers: endTransfers } = decideMonthEndDomain(
         latest,
         pending.month,
@@ -38,6 +40,8 @@ export function useMonthEndActions(ctx: NextMonthActionsCtx) {
         authorRef.current,
         nowIso(),
         pending.items.map((i) => ({ categoryId: i.categoryId, leftover: i.leftover, ...(i.accountId ? { accountId: i.accountId } : {}) })),
+        // 그달만 체크 해제한 항목 (저장하는 항목별 설정 없음). 이 키가 지금 남은 항목에 없으면 넘겨요
+        excludedKeys,
       );
       // 이어지는 달이 넘친 돈만 있으면 함께 처리해요 (다음 달 예산에서 빼기)
       const after = { ...latest, monthEnds: upsertIn(latest.monthEnds, monthEnd), transfers: insertIn(latest.transfers, endTransfers) };

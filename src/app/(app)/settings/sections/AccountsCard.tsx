@@ -6,7 +6,7 @@ import type { Account, AccountRole } from '@/domain/types';
 import { ACCOUNT_ROLE_ICON, Badge, Button, Card, ConfirmDialog, DateInput, Dialog, EmptyState, Field, ListRow, Money, MoneyInput, Select, TextInput, focusFirstInvalid } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { PersonPicker, peopleOptions } from '../../_components/PersonPicker';
-import { ROLE_OPTIONS, ROLE_TEXT, ownerText, payeePersonLabel } from '../helpers';
+import { roleOptionsFor, ROLE_TEXT, ownerText, payeePersonLabel } from '../helpers';
 import { incomeAccountName, isEmail } from '@/app/start/new/wizard';
 import { useRunner } from '../useRunner';
 import { groupAccounts, meKeyOf } from '../../_components/accountGroups';
@@ -273,7 +273,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
               />
             </Field>
             <Field label="역할" hint="역할에 따라 생활비·이벤트 예측·월말 처리에 쓰는 통장이 정해져요.">
-              <Select value={draft.role} onChange={(v) => setDraft({ ...draft, role: v as AccountRole })} options={ROLE_OPTIONS} />
+              <Select value={draft.role} onChange={(v) => setDraft({ ...draft, role: v as AccountRole })} options={roleOptionsFor(draft.id ? ledger.data.accounts.find((a) => a.id === draft.id)?.role : null)} />
             </Field>
             <PersonPicker
               label="주인"

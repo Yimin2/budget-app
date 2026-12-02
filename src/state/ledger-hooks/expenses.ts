@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import {
-  canClaimOnAccount, claimAccountFor, claimTransferId,
+  CLAIM_ACCOUNT_ERROR, canClaimOnAccount, claimAccountFor, claimTransferId,
   claimLoanTransferId, expenseLoanTransferId, followLoanTransfers, computeClaimDue,
   isClaimExpense, isClaimSettled, newId, isTripItem,
 } from '@/domain';
@@ -36,9 +36,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
       let claim: Pick<Expense, 'paidBy' | 'claimAccountId' | 'claimDue'> = {};
       if (payer) {
         const { data: d } = requireData();
-        if (!canClaimOnAccount(d, input.accountId)) {
-          throw new Error('개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중 하나에 기록해 주세요');
-        }
+        if (!canClaimOnAccount(d, input.accountId)) throw new Error(CLAIM_ACCOUNT_ERROR);
         claim = {
           paidBy: payer,
           claimAccountId: claimAccountFor(d, payer),
@@ -91,9 +89,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         const payer = input.paidBy?.trim() || null;
         let claim: Pick<Expense, 'paidBy' | 'claimAccountId' | 'claimDue'> = {};
         if (payer) {
-          if (!canClaimOnAccount(d, input.accountId)) {
-            throw new Error('개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중 하나에 기록해 주세요');
-          }
+          if (!canClaimOnAccount(d, input.accountId)) throw new Error(CLAIM_ACCOUNT_ERROR);
           claim = {
             paidBy: payer,
             claimAccountId: claimAccountFor(d, payer),
@@ -206,15 +202,16 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
       const settle = prev ? d.transfers.find((t) => t.id === claimTransferId(prev.id)) : undefined;
       if (prev && isClaimExpense(prev) && isClaimSettled(d, prev.id)) {
         next = { ...next, paidBy: prev.paidBy, claimAccountId: prev.claimAccountId ?? null, claimDue: prev.claimDue ?? null };
-        // 이미 돌려준 청구의 금액 · 통장을 바꾸면 돌려준 이체도 같이 고친다 (낸 사람 통장 · 함께 쓰는 통장 잔액이 어긋나지 않게)
-        if (settle && (next.amount !== settle.amount || next.accountId !== settle.fromAccountId || next.deleted)) {
-          if (!next.deleted && !canClaimOnAccount(d, next.accountId)) {
-            throw new Error('돌려준 청구는 이벤트통장 · 고정지출통장 · 저수지통장으로만 옮길 수 있어요');
-          }
+        // 이미 돌려준 청구는 이벤트통장으로만 옮길 수 있어요 (예전 청구는 지금 통장 그대로 둬도 돼요)
+        if (!next.deleted && !canClaimOnAccount(d, next.accountId, prev.accountId)) {
+          throw new Error('돌려준 청구는 이벤트통장으로만 옮길 수 있어요');
+        }
+        // 금액을 바꾸거나 지우면 돌려준 이체도 같이 고친다 (낸 사람 통장 · 이벤트통장 잔액이 어긋나지 않게). 돌려준 통장은 그대로
+        if (settle && (next.amount !== settle.amount || next.deleted)) {
           linked.push(
             next.deleted
               ? { ...settle, deleted: true, updatedAt: next.updatedAt }
-              : { ...settle, amount: next.amount, fromAccountId: next.accountId, updatedAt: next.updatedAt },
+              : { ...settle, amount: next.amount, updatedAt: next.updatedAt },
           );
         }
       } else if (isClaimExpense(next)) {
@@ -222,9 +219,8 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         const changed =
           !prev || !isClaimExpense(prev) || prev.paidBy?.trim() !== payer || prev.accountId !== next.accountId || prev.amount !== next.amount;
         if (changed) {
-          if (!canClaimOnAccount(d, next.accountId)) {
-            throw new Error('개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중 하나에 기록해 주세요');
-          }
+          // 예전 청구(생활비 · 저수지)는 그 통장 그대로 고칠 수 있어요. 새로 청구로 바꾸는 지출은 이벤트통장만
+          if (!canClaimOnAccount(d, next.accountId, prev && isClaimExpense(prev) ? prev.accountId : null)) throw new Error(CLAIM_ACCOUNT_ERROR);
           next = {
             ...next,
             paidBy: payer,

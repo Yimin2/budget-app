@@ -48,10 +48,13 @@ export function managedAccounts(data: LedgerData): Account[] {
 
 /**
  * 생활비 · 용돈 통장을 보낼 곳으로 바꿀 통장들 (아직 표시 안 한 것만, 다시 해도 같음).
- * 월급 · 이벤트 · 저수지 · 그 밖의 통장은 그대로 통장이에요
+ * 월급 · 이벤트 · 저수지 · 그 밖의 통장은 그대로 통장이에요.
+ * 주인 없는 생활비 통장(예전 함께 쓰는 고정지출통장)은 숨기지 않아요: 고정비를 주인의 생활비로 옮기는 정리(migrateAccountModel)가 맡아요
  */
 export function accountsToPayee(data: LedgerData): Account[] {
-  return data.accounts.filter((a) => !a.deleted && !a.payee && (a.role === 'fixed' || a.role === 'allowance')).map((a) => ({ ...a, payee: true }));
+  return data.accounts
+    .filter((a) => !a.deleted && !a.payee && (a.role === 'allowance' || (a.role === 'fixed' && ((a.ownerName ?? '').trim() || (a.ownerEmail ?? '').trim()))))
+    .map((a) => ({ ...a, payee: true }));
 }
 
 /**

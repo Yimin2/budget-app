@@ -1,22 +1,21 @@
 /* 설정 화면의 순수 도우미 */
 import {
-  addMonths, compareMonth, dateInMonth, formatMan, formatMonthKo, isMonthActive, isRemainderRule, monthOf, paydayPlans, plannedIncome, ruleAmountIn,
+  ACCOUNT_ROLE_LABEL, NEW_ACCOUNT_ROLES, addMonths, compareMonth, dateInMonth, formatMan, formatMonthKo, isMonthActive, isRemainderRule, monthOf, paydayPlans, plannedIncome, ruleAmountIn,
 } from '@/domain';
 import type { Account, AccountRole, Category, AllocationRule, FixedExpense, ISODate, LedgerData, Won, YearMonth } from '@/domain/types';
 
-export const ROLE_TEXT: Record<AccountRole, string> = {
-  income: '수입',
-  fixed: '고정지출 (생활비)',
-  event: '이벤트',
-  reservoir: '저수지',
-  savings: '저축투자',
-  allowance: '용돈',
-  other: '기타',
-};
+/** 통장 역할 이름 (2026-12: 사람마다 생활비 · 용돈, 함께 월급 · 이벤트 · 저수지) */
+export const ROLE_TEXT: Record<AccountRole, string> = ACCOUNT_ROLE_LABEL;
 
-export const ROLE_ORDER: AccountRole[] = ['income', 'fixed', 'event', 'reservoir', 'savings', 'allowance', 'other'];
+/** 새 통장 · 역할 바꾸기에서 고를 수 있는 역할 (저축투자 · 함께 쓰는 고정지출은 더 만들지 않아요) */
+export const ROLE_ORDER: AccountRole[] = NEW_ACCOUNT_ROLES;
 
 export const ROLE_OPTIONS = ROLE_ORDER.map((r) => ({ value: r, label: ROLE_TEXT[r] }));
+
+/** 역할 고르기 목록: 이미 그 역할인 예전 통장(저축투자)은 그 역할도 보여요 */
+export function roleOptionsFor(current: AccountRole | null | undefined): { value: AccountRole; label: string }[] {
+  return current && !ROLE_ORDER.includes(current) ? [...ROLE_OPTIONS, { value: current, label: ROLE_TEXT[current] }] : ROLE_OPTIONS;
+}
 
 /** 구글 시트 주소 */
 export function spreadsheetUrl(id: string): string {
@@ -229,7 +228,8 @@ export function accountNameWithOwner(accounts: Account[], id: string | null): st
 export function categoryRoleOptions(accounts: Account[], current?: AccountRole): { value: AccountRole; label: string }[] {
   const roles = new Set<AccountRole>(accounts.filter((a) => !a.deleted).map((a) => a.role));
   if (current) roles.add(current);
-  return ROLE_ORDER.filter((r) => roles.has(r)).map((r) => {
+  const order = current && !ROLE_ORDER.includes(current) ? [...ROLE_ORDER, current] : ROLE_ORDER;
+  return order.filter((r) => roles.has(r)).map((r) => {
     const acc = accounts.find((a) => !a.deleted && a.role === r);
     return { value: r, label: acc ? `${acc.name}` : ROLE_TEXT[r] };
   });

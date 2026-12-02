@@ -9,6 +9,7 @@ import type { ReadyLedger } from '../../_components';
 import { TripDailyCard } from './TripDailyCard';
 import { TripView } from './TripScreen';
 import { dailySummaryText, dayRowLabel, itemBudgetHint, itemLineText, newestFirst, projectionNote, remainingText, spendTone, tripPhaseText } from './selectors';
+import { recordChoiceOf } from '../../_components/__tests__/recordChoice';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -63,7 +64,7 @@ describe('여행 화면', () => {
     const h = await renderTrip('demo-trip-jeju');
     fireEvent.click(await screen.findByRole('button', { name: '지출 기록' }));
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
-    expect((within(dialog).getByLabelText(/^통장/) as HTMLSelectElement).value).toBe('demo-acc-event');
+    expect(recordChoiceOf(dialog)).toBe('이벤트');
     expect((within(dialog).getByRole('combobox', { name: /^여행/ }) as HTMLSelectElement).value).toBe('demo-trip-jeju');
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '60000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '투어' }));

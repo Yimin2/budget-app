@@ -41,16 +41,17 @@ describe('통장 목록', () => {
     const total = Object.entries(balances).filter(([id]) => !payees.has(id)).reduce((s, [, v]) => s + v, 0);
     expect(within(summary).getByText(won(total))).toBeTruthy();
 
-    // 월급통장은 하나만 (2026-11): 준호 수입통장은 각자 통장이 되어 목록에서 빠지고, 월급 · 배분은 민지 수입통장으로 옮겨요
-    const list = screen.getByRole('heading', { name: '통장 4개' }).parentElement!;
+    // 월급통장은 하나만 (2026-11): 준호 수입통장은 각자 통장이 되어 목록에서 빠지고, 월급 · 배분은 민지 수입통장으로 옮겨요.
+    // 주인 없는 예전 고정지출통장은 숨기지 않아요 (시트를 열면 정리가 고정비를 각자 생활비로 옮기고 닫아요 — 체험 예시는 그대로)
+    const list = screen.getByRole('heading', { name: '통장 5개' }).parentElement!;
     const links = within(list).getAllByRole('link');
-    expect(links).toHaveLength(4);
-    expect(links.some((l) => (l.textContent ?? '').includes('생활비'))).toBe(false);
+    expect(links).toHaveLength(5);
+    expect(links[1]!.textContent).toContain('고정지출통장');
     expect(links.some((l) => (l.textContent ?? '').includes('준호 수입통장'))).toBe(false);
-    expect(links[1]!.getAttribute('href')).toBe('/history?tab=accounts&id=demo-acc-event');
-    expect(links[1]!.textContent).toContain('이벤트통장');
+    expect(links[2]!.getAttribute('href')).toBe('/history?tab=accounts&id=demo-acc-event');
+    expect(links[2]!.textContent).toContain('이벤트통장');
     // 시작 600,000 + 배분 300,000 − 제주 여행 숙소 예약금 150,000 (항공권은 민지 청구라 아직 안 빠짐)
-    expect(links[1]!.textContent).toContain('750,000원');
+    expect(links[2]!.textContent).toContain('750,000원');
     // 두 사람 월급 500만이 들어오고 그만큼 나감
     // (체험 예시에서 민지가 제주 항공권 30만원을 개인 돈으로 내서 그만큼 더 나갔고, 돌려받을 돈으로 보여요)
     expect(links[0]!.textContent).toContain('민지 수입통장');

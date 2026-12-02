@@ -58,11 +58,25 @@ describe('정산일 (다음 월급날)', () => {
 });
 
 describe('새 청구의 정산일', () => {
-  it('저수지통장도 이벤트통장처럼: 잔액이 감당하면 오늘, 아니면 다음 월급날', () => {
+  it('청구는 이벤트통장에만 새로 적어요 (2026-12). 예전 생활비 · 저수지 청구는 그 통장 그대로만 고칠 수 있어요', () => {
     const reservoir = account('reservoir', { id: 'res', openingBalance: 100_000, order: 9 });
+    const allowance = account('allowance', { id: 'wallet', ownerName: '가람', order: 10 });
+    const d = ledger({});
+    const withRes = { ...d, accounts: [...d.accounts, reservoir, allowance] };
+    expect(canClaimOnAccount(withRes, 'event')).toBe(true);
+    // 생활비 · 용돈 · 저수지에는 새 청구를 적지 않아요
+    expect(canClaimOnAccount(withRes, 'fixed')).toBe(false);
+    expect(canClaimOnAccount(withRes, 'wallet')).toBe(false);
+    expect(canClaimOnAccount(withRes, 'res')).toBe(false);
+    // 이미 그 통장에 있는 예전 청구는 그대로 고칠 수 있지만, 다른 비이벤트 통장으로 옮기지는 못해요
+    expect(canClaimOnAccount(withRes, 'res', 'res')).toBe(true);
+    expect(canClaimOnAccount(withRes, 'fixed', 'res')).toBe(false);
+  });
+
+  it('정산일은 늘 이벤트통장으로 셈해요: 예전 저수지 청구도 이벤트통장 잔액이 감당하면 오늘', () => {
+    const reservoir = account('reservoir', { id: 'res', openingBalance: 5_000_000, order: 9 });
     const d = ledger({});
     const withRes = { ...d, accounts: [...d.accounts, reservoir] };
-    expect(canClaimOnAccount(withRes, 'res')).toBe(true);
     expect(computeClaimDue(withRes, { accountId: 'res', amount: 100_000 }, TODAY)).toBe(TODAY);
     expect(computeClaimDue(withRes, { accountId: 'res', amount: 100_001 }, TODAY)).toBe('2026-11-21');
   });
@@ -89,8 +103,11 @@ describe('새 청구의 정산일', () => {
     expect(computeClaimDue(d, { accountId: 'event', amount: 60_000, expenseId: 'x1' }, TODAY)).toBe(TODAY);
   });
 
-  it('고정지출통장(생활비) 지출은 잔액과 상관없이 다음 월급날', () => {
-    expect(computeClaimDue(ledger(), { accountId: 'fixed', amount: 10_000 }, TODAY)).toBe('2026-11-21');
+  it('예전 생활비 청구도 이벤트통장에서 돌려주므로 이벤트통장 잔액으로 셈해요. 이벤트통장이 없으면 다음 월급날', () => {
+    expect(computeClaimDue(ledger(), { accountId: 'fixed', amount: 10_000 }, TODAY)).toBe(TODAY);
+    expect(computeClaimDue(ledger(), { accountId: 'fixed', amount: 100_001 }, TODAY)).toBe('2026-11-21');
+    const noEvent = ledger({ accounts: [incomeGaram, incomeNarae, fixedAcc] });
+    expect(computeClaimDue(noEvent, { accountId: 'fixed', amount: 10_000 }, TODAY)).toBe('2026-11-21');
   });
 });
 

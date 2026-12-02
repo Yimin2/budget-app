@@ -12,14 +12,17 @@ export type Id = string;
 
 export type LedgerKind = 'shared' | 'personal';
 
-/** 통장 역할. personal 가계부의 기본 통장은 allowance(용돈). */
+/**
+ * 통장 역할 (2026-12 구성: 사람마다 생활비 · 용돈, 함께 월급 · 이벤트 · 저수지). personal 가계부의 기본 통장은 allowance(용돈).
+ * 시트와 맞추려고 값은 그대로 둬요 — 'fixed' 가 사람마다 있는 생활비 통장이에요
+ */
 export type AccountRole =
-  | 'income' // 수입통장
-  | 'fixed' // 고정지출통장 (생활비 포함)
-  | 'event' // 이벤트통장
-  | 'reservoir' // 저수지통장
-  | 'savings' // 저축투자통장
-  | 'allowance' // 용돈 (개인 가계부)
+  | 'income' // 월급통장 (예전 사람별 수입통장)
+  | 'fixed' // 생활비 (사람마다, 주인 = 그 사람). 주인 없는 것은 예전 함께 쓰는 고정지출통장 — 열 때 정리로 닫아요
+  | 'event' // 이벤트통장 (함께)
+  | 'reservoir' // 저수지통장 (함께)
+  | 'savings' // 저축투자통장 (예전 — 열 때 정리로 닫고 배분은 저수지로, 새로 만들지 않아요)
+  | 'allowance' // 용돈 (사람마다 · 개인 가계부)
   | 'other';
 
 export interface Account {
@@ -170,7 +173,7 @@ export interface FixedExpense {
   id: Id;
   name: string;
   amount: Won;
-  accountId: Id; // 기본 고정지출통장
+  accountId: Id; // 내는 사람의 생활비 통장
   /**
    * living 은 예산 항목을 정하는 카테고리. null 이면 예전 방식의 '생활비' 한 줄
    * (예산 없는 카테고리 지출과 카테고리 없는 지출이 모두 이 항목으로 들어간다)
@@ -337,6 +340,12 @@ export interface MonthEnd {
    * 저수지 · 용돈으로 보내도 넘친 항목(음수)은 다음 달로 넘어가요. 예전 기록(없음)은 예전처럼 합계로 셈
    */
   overCarried?: boolean;
+  /**
+   * 저수지 · 용돈으로 보낸 달에도 다음 달로 넘긴 남은 항목 (월말에 그때그때 체크, 항목별 설정은 남기지 않음).
+   * 이 항목들은 다음 달 같은 항목 예산에 더해지고, 나머지 남은 항목만 보낸다. 없거나 null = 넘긴 항목 없음 (예전 기록).
+   * 이월(carryover)이면 모든 항목이 넘어가므로 쓰지 않는다
+   */
+  carried?: MonthEndItem[] | null;
 }
 
 export interface Category {
