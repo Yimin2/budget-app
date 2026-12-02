@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import {
   addMonths, compareMonth, earliestLivingMonth, eventMonthBudget, eventRecords, formatMan, formatMonthKo, formatNumber, formatShortDate, formatWon,
-  livingAsOf, livingDayNote, livingForMonth, livingItemExpenses, livingItemKey, livingMonthKind, monthOf, nextBudgetMonth, recordPhase, scheduleLabel,
+  livingAllocationForMonth, livingAllocationNotes, livingAsOf, livingDayNote, livingForMonth, livingItemExpenses, livingItemKey, livingMonthKind, monthOf, nextBudgetMonth, recordPhase, scheduleLabel,
 } from '@/domain';
 import type { EventMonthBudget, Expense, ISODate, LivingItem, LivingMonthKind, LivingStatus, YearMonth } from '@/domain';
 import { useLedger } from '@/state';
@@ -60,6 +60,12 @@ export function LivingItemsCard({
   const event = useMemo(
     () => (kind === 'current' || !currentEvent || !data || !settlement ? currentEvent : eventMonthBudget(data, settlement, asOf)),
     [kind, currentEvent, data, settlement, asOf],
+  );
+  // 그달 이 사람 생활비 통장으로 배분할(한) 돈 · 앞 달 월말 (남은 돈은 보낸 곳, 넘친 돈은 그달 예산에서 빠짐)
+  const allocAccount = accountId ?? living.livingAccountId;
+  const allocation = useMemo(
+    () => (data && allocAccount ? livingAllocationNotes(livingAllocationForMonth(data, today, allocAccount, shown), today) : []),
+    [data, today, allocAccount, shown],
   );
   const monthName = formatMonthKo(shown, Number(today.slice(0, 4)));
   const monthLabel = kind === 'current' ? '이번 달' : monthName;
@@ -130,6 +136,13 @@ export function LivingItemsCard({
               }`
             : `${monthName} 예산이에요 · 모두 ${formatWon(living.monthBudget)}`}
         </p>
+      ) : null}
+      {allocation.length > 0 ? (
+        <div className={styles.itemsAlloc} role="group" aria-label={`${monthName} 배분`} data-testid="items-allocation">
+          {allocation.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       ) : null}
       {living.items.length === 0 ? <p className={styles.emptyLine}>{monthLabel}에는 생활비 항목이 없어요.</p> : null}
       <ul className={styles.items}>

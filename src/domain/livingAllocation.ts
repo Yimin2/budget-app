@@ -1,0 +1,141 @@
+/**
+ * 홈 항목별 생활비에서 고른 달에 이 사람 생활비 통장으로 배분할(배분한) 돈 — 새 계산 없이 있는 것을 모아요.
+ * - 그달 배분 = 이 통장으로 들어오는 배분 규칙의 그달 회차 (ruleOccurrenceDate). 금액은 이벤트 줄 한도와 같은 방식
+ *   (ruleAmountFor: 매달 같은 금액은 그대로, 알아서 맞추기는 windowNeed = 고정비 + 할부 + 생활비 항목 예산)
+ * - 실제로 보낸 돈 = 그 회차의 자동 기록 이체 (autoTransferId, isCountedTransfer)
+ * - 지난달 월말: 남은 돈은 고른 곳(넘기기 · 개인 지출용 · 저수지)으로, 넘친 돈은 그달 예산에서 빠져요 (monthEnd · computeLiving 이월).
+ *   배분 금액은 월말과 상관없어요 (넘긴 돈은 그달 항목 예산에 더해지고, 배분은 그대로)
+ */
+import { needBreakdownText, windowNeed, isAutoRule, type WindowNeed } from './allocation';
+import { isCountedTransfer } from './balances';
+import { addMonths, compareMonth, formatMonthKo, monthOf } from './dates';
+import { autoTransferId } from './ids';
+import { isComputedRule, projectRemainders, ruleAmountFor } from './income';
+import { livingAccountIdsFor } from './internal';
+import { directionParticle, withTopic } from './korean';
+import { formatWon } from './money';
+import { ruleOccurrenceDate } from './recurring';
+import type { Id, ISODate, LedgerData, MonthEndChoice, Won, YearMonth } from './types';
+
+export interface LivingAllocationLine {
+  ruleId: Id;
+  /** 그달 배분일 */
+  date: ISODate;
+  /** 계획한 금액 (지금 규칙 · 예산으로 계산) */
+  planned: Won;
+  /** 기록된 자동 이체 금액 (아직 기록 전이면 null) */
+  sent: Won | null;
+  /** 알아서 맞추기면 내역 (고정비 · 할부 · 생활비 항목) */
+  need: WindowNeed | null;
+}
+
+export interface LivingMonthCarry {
+  /** 월말을 처리한 달 (고른 달의 앞 달) */
+  month: YearMonth;
+  choice: Exclude<MonthEndChoice, 'pending'>;
+  /** 이 통장의 남은 항목 합 (양수) */
+  leftover: Won;
+  /** 이 통장의 넘친 항목 합 (양수로). 고른 달 예산에서 빠진 돈 */
+  over: Won;
+}
+
+export interface LivingAllocationMonth {
+  month: YearMonth;
+  accountId: Id;
+  lines: LivingAllocationLine[];
+  planned: Won;
+  /** 기록된 이체 합 (하나도 없으면 null) */
+  sent: Won | null;
+  carry: LivingMonthCarry | null;
+}
+
+/** 고른 달에 이 생활비 통장으로 배분할(한) 돈과 앞 달 월말 (홈 항목별 생활비 달 넘기기) */
+export function livingAllocationForMonth(data: LedgerData, today: ISODate, accountId: Id, month: YearMonth): LivingAllocationMonth {
+  const rules = data.rules.filter((r) => !r.deleted && r.toAccountId === accountId && r.fromAccountId !== accountId);
+  const ahead = compareMonth(month, monthOf(today));
+  // 남는 돈 전부 규칙은 이번 달부터만 예상할 수 있어요 (이벤트 줄 한도와 같게)
+  const remainders = ahead >= 0 && rules.some(isComputedRule) ? projectRemainders(data, today, ahead + 1) : new Map<string, Won>();
+  const lines: LivingAllocationLine[] = [];
+  for (const r of rules) {
+    const date = ruleOccurrenceDate(data, r, month);
+    if (date === null) continue;
+    const t = data.transfers.find((x) => x.id === autoTransferId(r.id, month));
+    const sent = t && isCountedTransfer(data, t) ? t.amount : null;
+    lines.push({
+      ruleId: r.id,
+      date,
+      planned: ruleAmountFor(r, month, remainders, data),
+      sent,
+      need: isAutoRule(r) ? windowNeed(data, accountId, date, r.dayOfMonth) : null,
+    });
+  }
+  lines.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const recorded = lines.filter((l) => l.sent !== null);
+  return {
+    month,
+    accountId,
+    lines,
+    planned: lines.reduce((s, l) => s + l.planned, 0),
+    sent: recorded.length > 0 ? recorded.reduce((s, l) => s + (l.sent ?? 0), 0) : null,
+    carry: carryInto(data, accountId, month),
+  };
+}
+
+/** 앞 달 월말에서 이 통장 몫: 남은 돈(보낸 곳) · 넘친 돈(이 달 예산에서 빠짐). 처리 전이거나 둘 다 0 이면 null */
+function carryInto(data: LedgerData, accountId: Id, month: YearMonth): LivingMonthCarry | null {
+  const prev = addMonths(month, -1);
+  const me = data.monthEnds.find((m) => m.month === prev);
+  if (!me || me.choice === 'pending') return null;
+  const primary = livingAccountIdsFor(data, prev)[0] ?? null;
+  let leftover = 0;
+  let over = 0;
+  if (me.items && me.items.length > 0) {
+    for (const i of me.items) {
+      if ((i.accountId ?? primary) !== accountId) continue;
+      if (i.leftover > 0) leftover += i.leftover;
+      else over -= i.leftover;
+    }
+  } else if (accountId === primary) {
+    // 예전 기록 (항목 구분 없음): 합계 하나
+    if (me.leftover > 0) leftover = me.leftover;
+    else over = -me.leftover;
+  }
+  // 넘친 돈은 이월이거나 overCarried 기록일 때만 다음 달에서 빠져요 (computeLiving 이월과 같게)
+  if (me.choice !== 'carryover' && !me.overCarried) over = 0;
+  if (leftover === 0 && over === 0) return null;
+  return { month: prev, choice: me.choice, leftover, over };
+}
+
+const CARRY_TO: Record<Exclude<MonthEndChoice, 'pending' | 'carryover'>, string> = { reservoir: '저수지로', allowance: '개인 지출용으로' };
+
+/**
+ * 홈 카드에 보여 줄 배분 줄들 (남은 돈 / 넘은 돈 줄과 같은 모양):
+ * '12월 배분할 돈 900,000원 · 매달 같은 금액' / '… = 고정비 ○ · 생활비 항목 ○' (알아서 맞추기 하나면 내역),
+ * 기록이 있으면 '실제로 보낸 돈 ○원 · 계획보다 ○원 덜 보냈어요', 앞 달 월말이 있으면
+ * '11월 남은 돈 8만원은 12월로 넘겼어요' (저수지로 · 개인 지출용으로 보냈어요) · '11월 넘은 돈 ○원은 12월 예산에서 빼요'
+ */
+export function livingAllocationNotes(a: LivingAllocationMonth, today: ISODate): string[] {
+  const year = Number(today.slice(0, 4));
+  const name = formatMonthKo(a.month, year);
+  const past = compareMonth(a.month, monthOf(today)) < 0;
+  const out: string[] = [];
+  if (a.lines.length > 0) {
+    const only = a.lines.length === 1 ? a.lines[0]! : null;
+    const detail = only ? (only.need ? ` = ${needBreakdownText(only.need)}` : ' · 매달 같은 금액') : '';
+    out.push(`${name} 배분할 돈 ${formatWon(a.planned)}${detail}`);
+  }
+  if (a.sent !== null) {
+    const diff = a.sent - a.planned;
+    const gap = diff === 0 ? ' · 계획과 같아요' : ` · 계획보다 ${formatWon(Math.abs(diff))} ${diff > 0 ? '더' : '덜'} 보냈어요`;
+    out.push(`실제로 보낸 돈 ${formatWon(a.sent)}${a.lines.length > 0 ? gap : ''}`);
+  }
+  if (a.carry) {
+    const prev = formatMonthKo(a.carry.month, year);
+    if (a.carry.leftover > 0) {
+      const to = a.carry.choice === 'carryover' ? `${name}${directionParticle(name)} 넘겼어요` : `${CARRY_TO[a.carry.choice]} 보냈어요`;
+      out.push(`${prev} 남은 돈 ${withTopic(formatWon(a.carry.leftover))} ${to}`);
+    }
+    if (a.carry.over > 0) out.push(`${prev} 넘은 돈 ${withTopic(formatWon(a.carry.over))} ${name} 예산에서 ${past ? '뺐어요' : '빼요'}`);
+  }
+  return out;
+}

@@ -24,6 +24,7 @@ export * from './trips';
 export * from './verdict';
 export * from './recurring';
 export * from './monthEnd';
+export * from './livingAllocation';
 export * from './allowance';
 export * from './defaults';
 export * from './importFile';

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatNumber, formatWon, livingForMonth, livingItemExpenses } from '@/domain';
+import { formatNumber, formatWon, livingAllocationForMonth, livingAllocationNotes, livingForMonth, livingItemExpenses } from '@/domain';
 import { HomeView } from './HomeView';
 import { makeHarness } from './testUtils';
 
@@ -426,6 +426,20 @@ describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · �
   it('지난 기록이 없으면 가계부를 만든 이번 달이 가장 앞이라 이전 달 단추가 꺼져요', async () => {
     const { card } = await renderHistory({ history: false });
     expect((within(card).getByRole('button', { name: '이전 달' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('고른 달에 이 사람 생활비 통장으로 배분할 돈을 남은 돈 줄처럼 보여 줘요 (이번 달 · 다음 달)', async () => {
+    const { h, card } = await renderHistory();
+    const d = h.probe.ledger!.data!;
+    const today = h.probe.ledger!.today;
+    const nov = livingAllocationNotes(livingAllocationForMonth(d, today, MINJI, '2026-11'), today);
+    expect(nov[0]).toMatch(/^11월 배분할 돈 [\d,]+원/);
+    const lines = (name: string) => [...within(card).getByRole('group', { name }).querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines('11월 배분')).toEqual(nov);
+    fireEvent.click(within(card).getByRole('button', { name: '다음 달' }));
+    const dec = livingAllocationNotes(livingAllocationForMonth(d, today, MINJI, '2026-12'), today);
+    expect(dec[0]).toMatch(/^12월 배분할 돈/);
+    expect(lines('12월 배분')).toEqual(dec);
   });
 
   it('사람을 바꾸면 이번 달로 돌아와요', async () => {
