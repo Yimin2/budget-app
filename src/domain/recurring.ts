@@ -5,7 +5,7 @@ import { autoFixedExpenseId, autoTransferId } from './ids';
 import {
   installmentDay, installmentGroups, installmentMemo, installmentPayments, installmentPlanId, installmentRowEnd, isInstallment,
 } from './installments';
-import { isRemainderRule, pendingIncomeRecords, remainderAmount } from './income';
+import { isRemainderRule, paydayIncomeDates, remainderAmount, ruleDueDate } from './income';
 import type { AllocationRule, AutoRecords, Expense, FixedExpense, Id, ISODate, LedgerData, Transfer, YearMonth } from './types';
 
 /** 이 통장들 중 가장 늦은 시작일 (모르는 통장은 건너뜀). 그날 전의 기록은 잔액에 들어가지 않는다 */
@@ -60,6 +60,11 @@ export function fixedOccurrenceDate(data: LedgerData, f: FixedExpense, month: Ye
   return date;
 }
 
+/** 나머지 전부 보내기의 두 번째 건부터 쓰는 id: 'auto:<규칙id>:<월>@<날짜>' (월급이 여러 번 들어올 때, 2026-11) */
+export function remainderPartId(baseId: Id, date: ISODate): Id {
+  return `${baseId}@${date}`;
+}
+
 /**
  * 아직 만들지 않은 자동 기록 (앱을 열 때 호출).
  * - 월배분 규칙: rule.startMonth ~ 이번 달, 그달 dayOfMonth 가 오늘 이전(포함)인 회차 → transfer(kind='transfer', status='done', ruleId, id=autoTransferId)
@@ -68,10 +73,14 @@ export function fixedOccurrenceDate(data: LedgerData, f: FixedExpense, month: Ye
  * - 이미 같은 id 가 있으면(삭제 포함) 만들지 않는다. 종료월·삭제된 규칙 제외
  * - 미래 planned 이체가 같은 규칙 회차를 대신하지 않는다
  * - 통장 시작일보다 앞선 회차는 만들지 않는다 (시작 잔액에 이미 들어 있음). 시작월이 'YYYY-MM' 이 아니면 건너뛴다
- * - 수입 계획(PLAN 4-13): 받는 날이 지난 회차 → 수입 income:<계획id>:<월>
+ * - 수입(월급)은 만들지 않아요. 직접 기록한 수입에 맞춰 배분해요 (PLAN 4-13)
+ * - 월급이 들어온 날 배분: 그 월급날 몫의 수입이 기록돼 있으면 배분은 정해 둔 날 대신 수입이 들어온 날에 나가요 (ruleDueDate)
  * - 나머지 전부 보내기 규칙: 위 기록(수입 · 정한 금액 배분 · 고정 지출)을 모두 더한 뒤 날짜 순으로 하나씩 금액을 정한다
  *   (remainderAmount). 0 이면 만들지 않는다 (다음에 열 때 다시 계산). id 는 정한 금액 배분과 같은 auto:<규칙id>:<월>
+ *   월급이 여러 번 들어오면 들어올 때마다 따로 한 건씩 (첫 건 auto:<규칙id>:<월>, 다음부터 auto:<규칙id>:<월>@<날짜>).
+ *   이미 기록한(보낸) 건은 그대로 두고, 그 뒤에 남은 돈만 보내요 (2026-11)
  */
+
 export function pendingAutoRecords(data: LedgerData, today: ISODate, author: string, now: string): AutoRecords {
   const thisMonth = monthOf(today);
   const transferIds = new Set(data.transfers.map((t) => t.id));
@@ -79,20 +88,42 @@ export function pendingAutoRecords(data: LedgerData, today: ISODate, author: str
   const transfers: Transfer[] = [];
   const expenses: Expense[] = [];
 
-  for (const t of pendingIncomeRecords(data, today, author, now)) {
-    transferIds.add(t.id);
-    transfers.push(t);
-  }
+  // 기록한 수입을 월급날에 붙여 둬요 (통장 · 달마다 한 번). 월급은 직접 기록해요 — 수입은 자동으로 만들지 않아요
+  const withIncome: LedgerData = data;
+  const incomeCache = new Map<string, Map<ISODate, ISODate[]>>();
+  const dueOf = (rule: AllocationRule, m: YearMonth, planned: ISODate) => {
+    const key = `${rule.fromAccountId}|${m}`;
+    let map = incomeCache.get(key);
+    if (!map) incomeCache.set(key, (map = paydayIncomeDates(withIncome, rule.fromAccountId, m)));
+    return ruleDueDate(withIncome, rule, m, planned, map);
+  };
 
-  const remainders: { rule: AllocationRule; month: YearMonth; date: ISODate }[] = [];
+  const remainders: { rule: AllocationRule; month: YearMonth; date: ISODate; id: Id }[] = [];
+  const byTransferId = new Map(data.transfers.map((t) => [t.id, t]));
   for (const rule of data.rules) {
     if (rule.deleted || !isValidMonth(rule.startMonth)) continue;
     if (isRemainderRule(rule)) {
       const from = firstMonth(rule.startMonth, latestOpeningDate(data, [rule.fromAccountId, rule.toAccountId]));
       for (const m of monthRange(from, thisMonth)) {
-        const date = ruleOccurrenceDate(data, rule, m);
-        if (date === null || date > today || transferIds.has(autoTransferId(rule.id, m))) continue;
-        remainders.push({ rule, month: m, date });
+        const planned = ruleOccurrenceDate(data, rule, m);
+        if (planned === null) continue;
+        // 월급이 들어올 때마다 따로 보내요 (2026-11): 그 월급날 몫의 수입 날짜마다 한 건. 수입이 없으면 정해 둔 날 한 건
+        const key = `${rule.fromAccountId}|${m}`;
+        let map = incomeCache.get(key);
+        if (!map) incomeCache.set(key, (map = paydayIncomeDates(withIncome, rule.fromAccountId, m)));
+        const dates = [...new Set(map.get(planned) ?? [dueOf(rule, m, planned)])].sort();
+        const baseId = autoTransferId(rule.id, m);
+        const base = byTransferId.get(baseId);
+        let baseFree = !base;
+        for (const date of dates) {
+          if (date > today) continue;
+          // 예전 한 건(합쳐진 기록)이 있으면 그날까지는 그대로 둬요. 지운 기록이면 날짜마다 새로 만들어요
+          if (base && !base.deleted && date <= base.date) continue;
+          const id = baseFree ? baseId : remainderPartId(baseId, date);
+          baseFree = false;
+          if (transferIds.has(id)) continue;
+          remainders.push({ rule, month: m, date, id });
+        }
       }
       continue;
     }
@@ -100,8 +131,10 @@ export function pendingAutoRecords(data: LedgerData, today: ISODate, author: str
     if (!auto && rule.amount <= 0) continue;
     const from = firstMonth(rule.startMonth, latestOpeningDate(data, [rule.fromAccountId, rule.toAccountId]));
     for (const m of monthRange(from, thisMonth)) {
-      const date = ruleOccurrenceDate(data, rule, m);
-      if (date === null || date > today) continue;
+      const planned = ruleOccurrenceDate(data, rule, m);
+      if (planned === null) continue;
+      const date = dueOf(rule, m, planned);
+      if (date > today) continue;
       const id = autoTransferId(rule.id, m);
       if (transferIds.has(id)) continue;
       // 필요한 만큼 (자동): 그 배분 기간의 고정 결제 + 생활비 항목 예산을 지금 정해 그대로 둔다. 0 이면 다음에 다시 (PLAN 4-15)
@@ -174,11 +207,12 @@ export function pendingAutoRecords(data: LedgerData, today: ISODate, author: str
     // 날짜 순 (같은 날은 규칙 id 순). 앞서 정한 나머지 이체까지 넣은 잔액으로 다음 금액을 정한다
     remainders.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.rule.id < b.rule.id ? -1 : a.rule.id > b.rule.id ? 1 : 0));
     const work: LedgerData = { ...data, transfers: [...data.transfers, ...transfers], expenses: [...data.expenses, ...expenses] };
-    for (const { rule, month, date } of remainders) {
+    for (const { rule, date, id } of remainders) {
       const amount = remainderAmount(work, rule, date, today);
       if (amount <= 0) continue;
+      transferIds.add(id);
       const row: Transfer = {
-        id: autoTransferId(rule.id, month),
+        id,
         date,
         kind: 'transfer',
         fromAccountId: rule.fromAccountId,

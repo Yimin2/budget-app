@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claimLoanTransferId, claimTransferId } from '@/domain';
 import { makeHarness } from '../testHarness';
-import SettlePage, { metadata } from './page';
+import { SettleScreen as SettlePage } from './SettleScreen';
 import { SettleScreen } from './SettleScreen';
 
 vi.mock('next/navigation', () => ({
@@ -42,7 +42,6 @@ describe('정산 화면', () => {
   it("'/plan/settle' 페이지: 제목 '정산 · 정산일'과 그 위 [‹ 이벤트] (→ /plan)", async () => {
     const h = makeHarness();
     render(<SettlePage />, { wrapper: h.Wrapper });
-    expect(metadata.title).toBe('정산');
     await screen.findByRole('list', { name: '달별 기록' });
     const date = L(h).settlement!.date;
     const [, m, d] = date.split('-').map(Number);
@@ -74,7 +73,7 @@ describe('정산 화면', () => {
     expect(payable.textContent).toContain('고른 것 1건30만');
     expect(payable.textContent).toContain('남는 돈45만');
     expect(payable.textContent).toContain('이번 달 일정 몫 (빼 둠)');
-    expect(screen.getByTestId('settle-explain').textContent).toMatch(/줄 수 있는 돈은 75만이에요\.$/);
+    expect(screen.getByTestId('settle-explain').textContent).toMatch(/밀린 돈 30만을 일정보다 먼저 돌려줘요. .*줄 수 있는 돈은 45만이에요.$/);
     const people = screen.getByRole('list', { name: '사람별 줄 돈' });
     expect(within(people).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['민지30만', '준호2.4만']);
     // 폰에서 접힌 한 줄
@@ -169,6 +168,11 @@ describe('정산 화면', () => {
     await act(async () => {
       fireEvent.click(payBtn(bar));
     });
+    // 지급 전에 확인 창에서 [지급했어요]
+    const confirmBtn = await screen.findByTestId('settle-confirm');
+    await act(async () => {
+      fireEvent.click(confirmBtn);
+    });
     await screen.findByText('고른 1건 300,000원을 지급했다고 기록했어요');
     expect(screen.queryByRole('button', { name: '이벤트로' })).toBeNull();
     expect(L(h).data!.transfers.filter((t) => t.id === claimTransferId('demo-claim-jeju') && !t.deleted)).toHaveLength(1);
@@ -181,7 +185,8 @@ describe('정산 화면', () => {
 
   it('줄 수 있는 돈보다 많이 고르면 넘는 돈을 빨갛게 보이고, [저수지에서 빌려 지급]은 넘는 것만 빌려요', async () => {
     const { h, list, bar } = await renderScreen();
-    expect((within(bar).getByRole('button', { name: '저수지에서 빌려 지급' }) as HTMLButtonElement).disabled).toBe(true);
+    // 줄 수 있는 돈 안이면 [저수지에서 빌려 지급]은 아예 안 보여요
+    expect(within(bar).queryByRole('button', { name: '저수지에서 빌려 지급' })).toBeNull();
     await act(async () => {
       await L(h).addExpense({ date: '2026-11-04', amount: 900_000, accountId: 'demo-acc-event', categoryId: eventCat(h), memo: '바다 결혼 선물', paidBy: '민지' });
     });
@@ -197,6 +202,11 @@ describe('정산 화면', () => {
     expect(payBtn(bar).textContent).toBe('30만 지급');
     await act(async () => {
       fireEvent.click(within(bar).getByRole('button', { name: '저수지에서 빌려 지급' }));
+    });
+    // 지급 전에 확인 창에서 [지급했어요]
+    const confirmBtn = await screen.findByTestId('settle-confirm');
+    await act(async () => {
+      fireEvent.click(confirmBtn);
     });
     await screen.findByText('고른 2건을 지급하고 넘는 900,000원은 저수지에서 빌렸다고 기록했어요');
     const id = L(h).data!.expenses.find((e) => e.memo === '바다 결혼 선물')!.id;
@@ -224,6 +234,11 @@ describe('정산 화면', () => {
     await act(async () => {
       fireEvent.click(within(bar).getByRole('button', { name: '저수지에서 빌려 지급' }));
     });
+    // 지급 전에 확인 창에서 [지급했어요]
+    const confirmBtn = await screen.findByTestId('settle-confirm');
+    await act(async () => {
+      fireEvent.click(confirmBtn);
+    });
     await screen.findByText('고른 1건을 지급하고 넘는 300,000원은 저수지에서 빌렸다고 기록했어요');
     expect(L(h).data!.transfers.some((t) => t.id === claimLoanTransferId('demo-claim-jeju') && !t.deleted)).toBe(true);
   });
@@ -239,41 +254,9 @@ describe('정산 화면', () => {
     expect(old.closest('li')!.textContent).toContain('지난달부터');
     expect(within(list).getByRole('heading', { name: /^10월/ }).textContent).toMatch(/줄 돈 7만$/);
     expect(box(list, '제주 항공권 300,000원 고르기').closest('li')!.textContent).not.toContain('지난달부터');
-    expect(screen.getByTestId('settle-explain').textContent).toContain('지난달에 못 준 돈 7만을 먼저 돌려줘요.');
+    expect(screen.getByTestId('settle-explain').textContent).toContain('밀린 돈 37만을 일정보다 먼저 돌려줘요.');
     const people = screen.getByRole('list', { name: '사람별 줄 돈' });
     expect(within(people).getAllByRole('listitem')[0]!.textContent).toBe('민지37만 (못 준 돈 7만 · 10월)');
-  });
-
-  it('저수지 돈으로 낸 이벤트 청구는 "저수지에서 빌려 지급" 메모와 함께 줄 돈, 지급하면 "저수지에서 빌려 줌"이 돼요', async () => {
-    const { h, list, bar } = await renderScreen();
-    const before = { ...L(h).balances };
-    await act(async () => {
-      await L(h).addExpense({ date: '2026-10-02', amount: 120_000, accountId: 'demo-acc-reservoir', categoryId: eventCat(h), memo: '나무 돌잔치', paidBy: '민지' });
-    });
-    const tree = await waitFor(() => box(list, '나무 돌잔치 120,000원 고르기'));
-    await waitFor(() => expect(tree.checked).toBe(true));
-    expect(tree.closest('li')!.textContent).toContain('저수지에서 빌려 지급');
-    expect(bar.textContent).toContain('저수지에서 빌려 지급 1건 120,000원 포함');
-
-    fireEvent.click(box(list, '제주 항공권 300,000원 고르기'));
-    await act(async () => {
-      fireEvent.click(payBtn(bar));
-    });
-    await screen.findByText(/고른 1건 120,000원을 지급했다고 기록했어요/);
-    const id = L(h).data!.expenses.find((e) => e.memo === '나무 돌잔치')!.id;
-    expect(L(h).data!.expenses.find((e) => e.id === id)!.accountId).toBe('demo-acc-event');
-    expect(L(h).settlement!.loan.balance).toBe(120_000);
-    expect(L(h).balances['demo-acc-reservoir']).toBe(before['demo-acc-reservoir']! - 120_000);
-    fireEvent.click(chip('전체 기록'));
-    fireEvent.click(within(list).getByRole('button', { name: '10월 펼치기' }));
-    const row = within(list).getByRole('button', { name: '나무 돌잔치 자세히 보기' }).closest('li')!;
-    expect(row.textContent).toContain('저수지에서 빌려 줌');
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-    });
-    await waitFor(() => expect(L(h).settlement!.loan.balance).toBe(0));
-    expect(L(h).data!.expenses.find((e) => e.id === id)!.accountId).toBe('demo-acc-reservoir');
   });
 
   it('이름을 누르면 지출 창(자세히 · 고치기)', async () => {
@@ -368,9 +351,8 @@ describe('정산 화면 — 오래된 것 먼저 · 여행 배지 · 좁은 막�
     await waitFor(() => expect(within(list).queryByRole('link', { name: '여행 제주 여행 보기' })).toBeNull());
   });
 
-  it('좁은 화면용 짧은 글자 [빌려 지급]이 있어도 버튼 이름은 그대로', async () => {
+  it('통장 돈으로 충분하면 [저수지에서 빌려 주기]는 보이지 않아요', async () => {
     const { bar } = await renderScreen();
-    const borrow = within(bar).getByRole('button', { name: '저수지에서 빌려 지급' });
-    expect(borrow.textContent).toContain('빌려 지급');
+    expect(within(bar).queryByRole('button', { name: '저수지에서 빌려 지급' })).toBeNull();
   });
 });

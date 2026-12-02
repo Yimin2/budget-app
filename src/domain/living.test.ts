@@ -1,7 +1,7 @@
 import { account, emptyLedger, expense, fixed } from './_fixtures';
 import {
-  computeLiving, defaultSpreadFor, earliestLivingMonth, findLivingItem, hasLegacyLivingRow, hasLivingBudget, LIVING_ETC_NAME, livingByAccount, livingDayNote,
-  livingForMonth, livingItemExpenses, livingLeftover, livingLeftoverItems, livingMonthKind, previewLivingItem, schedulePreviewText,
+  computeLiving, defaultSpreadFor, findLivingItem, hasLegacyLivingRow, hasLivingBudget, LIVING_ETC_NAME, livingByAccount, livingDayNote,
+  livingItemExpenses, livingLeftover, livingLeftoverItems, previewLivingItem, schedulePreviewText,
 } from './living';
 import { createDemoLedger } from './defaults';
 import type { Category, Expense, LedgerData } from './types';
@@ -292,9 +292,9 @@ describe('쓰는 날 (평일 · 공휴일 빼기 · 주 N회)', () => {
     const s = computeLiving(ledger(), '2026-11-10');
     const dine = findLivingItem(s, 'dine')!;
     expect(dine.remaining).toBe(140_000);
-    expect(dine.weekly).toEqual({ perWeek: 2, usedThisWeek: 0, usedToday: false, leftThisWeek: 2, usesLeft: 7, perUse: 20_000 });
+    expect(dine.weekly).toEqual({ perWeek: 2, usedThisWeek: 0, usedToday: false, leftThisWeek: 2, usesLeft: 7, perUse: 20_000, weekBudget: 40_000, weekLeft: 40_000 });
     expect(dine.todayAvailable).toBe(20_000);
-    expect(livingDayNote(dine, '2026-11-10')).toBe('이번 주 남은 2회 · 한 번에 20,000원');
+    expect(livingDayNote(dine, '2026-11-10')).toBe('이번 주 남은 돈 40,000원 · 2회 남음');
   });
 
   it('주 2회를 이번 주에 다 쓰면 오늘 0원, 같은 날 두 번 쓴 건 한 번으로 세요', () => {
@@ -309,7 +309,23 @@ describe('쓰는 날 (평일 · 공휴일 빼기 · 주 N회)', () => {
     const dine = findLivingItem(s, 'dine')!;
     expect(dine.weekly).toMatchObject({ usedThisWeek: 2, leftThisWeek: 0, usesLeft: 5, perUse: 20_000 });
     expect(dine.todayAvailable).toBe(0);
-    expect(livingDayNote(dine, '2026-11-12')).toBe('이번 주는 다 썼어요');
+    expect(dine.weekly).toMatchObject({ weekBudget: 40_000, weekLeft: 0 });
+    expect(livingDayNote(dine, '2026-11-12')).toBe('이번 주 남은 돈 0원 · 횟수는 다 썼어요');
+  });
+
+  it('주 N회 횟수를 다 썼어도 이번 주에 남은 돈을 보여 주고, 넘으면 넘은 돈을 알려 줘요', () => {
+    const at = (amounts: number[]) =>
+      findLivingItem(
+        computeLiving(ledger(amounts.map((amount, i) => expense({ date: ['2026-11-09', '2026-11-11'][i]!, amount, accountId: fixedAcc.id, categoryId: 'dine' }))), '2026-11-12'),
+        'dine',
+      )!;
+    // 두 번에 25,000원만 썼어요 → 이번 주 몫 40,000원 중 15,000원 남음
+    const light = at([10_000, 15_000]);
+    expect(light.weekly).toMatchObject({ leftThisWeek: 0, weekBudget: 40_000, weekLeft: 15_000 });
+    expect(livingDayNote(light, '2026-11-12')).toBe('이번 주 남은 돈 15,000원 · 횟수는 다 썼어요');
+    // 두 번에 60,000원 → 이번 주 몫을 넘었어요
+    const heavy = at([30_000, 30_000]);
+    expect(livingDayNote(heavy, '2026-11-12')).toMatch(/^이번 주 .+원 넘었어요$/);
   });
 
   it('미리 보기 글: 쓰는 날 · 주 N회 · 매일', () => {
@@ -381,39 +397,5 @@ describe('livingItemExpenses — 홈 항목별 생활비를 펼치면 보이는 
     expect(livingItemExpenses(data, status, foodItem).map((e) => e.id)).toEqual(['a']);
     expect(livingItemExpenses(data, status, etc).map((e) => e.id)).toEqual(['c', 'b']);
     expect(sum(livingItemExpenses(data, status, etc))).toBe(etc.spent);
-  });
-});
-
-describe('홈 항목별 생활비 달 넘기기 — livingForMonth · earliestLivingMonth', () => {
-  const TODAY = '2026-11-20';
-
-  it('지난 달 = 그달 말일 기준(남은 돈 = 월말 남은 돈), 이번 달 = 오늘 기준, 다음 달 = 예산만(쓴 돈 0)', () => {
-    const d = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z', { history: true });
-    expect(livingMonthKind(TODAY, '2026-10')).toBe('past');
-    expect(livingMonthKind(TODAY, '2026-11')).toBe('current');
-    expect(livingMonthKind(TODAY, '2026-12')).toBe('next');
-    const oct = livingForMonth(d, TODAY, '2026-10');
-    expect(oct.month).toBe('2026-10');
-    expect(oct.remaining).toBe(livingLeftover(d, '2026-10'));
-    const octSpent = d.expenses
-      .filter((e) => !e.deleted && e.fixedExpenseId === null && e.eventId === null && e.accountId === oct.livingAccountId && e.date.startsWith('2026-10'))
-      .reduce((s, e) => s + e.amount, 0);
-    expect(oct.spent).toBe(octSpent);
-    expect(livingForMonth(d, TODAY, '2026-11')).toEqual(computeLiving(d, TODAY));
-    const dec = livingForMonth(d, TODAY, '2026-12');
-    expect(dec.spent).toBe(0);
-    expect(dec.monthBudget).toBe(computeLiving(d, TODAY).monthBudget - computeLiving(d, TODAY).carryIn);
-  });
-
-  it('가장 앞 달 = 만든 달 · 생활비 행 시작 달 · 생활비 지출 달 중 가장 앞 (이벤트 지출은 안 셈)', () => {
-    const plain = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z');
-    expect(earliestLivingMonth(plain, TODAY)).toBe('2026-11');
-    const hist = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z', { history: true });
-    expect(earliestLivingMonth(hist, TODAY)).toBe('2026-08');
-    // 생활비 행이 없어도 생활비 통장 지출이 있는 달까지
-    const acc = plain.fixedExpenses.find((f) => f.kind === 'living')!.accountId;
-    const withOld = { ...plain, expenses: [...plain.expenses, expense({ id: 'old', date: '2026-06-03', amount: 1000, accountId: acc, categoryId: null })] };
-    expect(earliestLivingMonth(withOld, TODAY)).toBe('2026-06');
-    expect(earliestLivingMonth(withOld, TODAY, 'other-account')).toBe('2026-11');
   });
 });

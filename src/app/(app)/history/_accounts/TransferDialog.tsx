@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
-import { formatWon } from '@/domain';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { formatWon, salaryAccounts } from '@/domain';
 import type { Account, Id } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Button, DateInput, Dialog, Field, MoneyInput, SegmentedControl, TextInput, useToast, focusFirstInvalid } from '@/ui';
@@ -20,6 +20,8 @@ export interface TransferDialogProps {
   /** 이체면 보내는 통장, 수입이면 받는 통장으로 미리 골라 둬요 */
   accountId?: Id | null;
   onClose: () => void;
+  /** 창 맨 위에 둘 '지출 · 사도 돼? · 이체' 탭 (+ 버튼으로 열었을 때) */
+  kindSwitch?: ReactNode;
 }
 
 type Errors = Partial<Record<'from' | 'to' | 'amount' | 'date', string>>;
@@ -29,14 +31,16 @@ function firstOther(accounts: Account[], id: Id | null | undefined): Id {
 }
 
 /** 이체 기록(통장 → 통장) · 수입 기록(밖 → 통장). 위쪽 선택으로 둘을 오가요 */
-export function TransferDialog({ mode: initialMode, accountId, onClose }: TransferDialogProps) {
+export function TransferDialog({ mode: initialMode, accountId, onClose, kindSwitch }: TransferDialogProps) {
   const ledger = useLedger();
   const toast = useToast();
   const formId = `transfer-${useId().replace(/:/g, '')}`;
-  const accounts = ledger.activeAccounts;
+  // 각자 월급 받는 통장(월급통장으로 보내는 쪽)은 기록하지 않아요 — 월급은 월급통장에 (2026-11)
+  const accounts = ledger.activeAccounts.filter((a) => !(a.payee && a.role === 'income'));
   const preset = accountId && accounts.some((a) => a.id === accountId) ? accountId : null;
   const incomeAccounts = ledger.incomeAccounts;
-  const incomeId = incomeAccounts[0]?.id ?? null;
+  // 수입은 배분 규칙이 나가는 월급통장으로 먼저 (없으면 첫 수입통장)
+  const incomeId = (ledger.data ? salaryAccounts(ledger.data)[0]?.id : undefined) ?? incomeAccounts[0]?.id ?? null;
 
   const [mode, setMode] = useState<RecordMode>(initialMode);
   const [from, setFrom] = useState<string>(() => preset ?? incomeId ?? accounts[0]?.id ?? '');
@@ -95,9 +99,11 @@ export function TransferDialog({ mode: initialMode, accountId, onClose }: Transf
         memo: memo.trim(),
       });
       const toName = accounts.find((a) => a.id === to)?.name ?? '';
+      // 이 통장에서 나가는 배분이 있으면 수입을 기록하면서 계획대로 바로 배분해요 (오늘까지 날짜일 때)
+      const allocates = mode === 'income' && date <= ledger.today && (ledger.data?.rules ?? []).some((r) => !r.deleted && r.fromAccountId === to);
       toast.success(
         mode === 'income'
-          ? `${toName}에 ${formatWon(amount!)} 수입을 기록했어요`
+          ? `${toName}에 ${formatWon(amount!)} 수입을 기록했어요${allocates ? ' · 계획대로 배분했어요' : ''}`
           : `${toName}${ro(toName)} ${formatWon(amount!)} 옮긴 기록을 남겼어요`,
       );
       onClose();
@@ -131,6 +137,7 @@ export function TransferDialog({ mode: initialMode, accountId, onClose }: Transf
       }
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
+        {kindSwitch}
         <SegmentedControl
           ariaLabel="기록 종류"
           block

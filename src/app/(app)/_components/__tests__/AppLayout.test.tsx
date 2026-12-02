@@ -34,7 +34,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(screen.queryByText('홈 내용')).toBeNull();
   });
 
-  it('체험 모드: 메뉴 5개(홈 · 내역 · 통계 · 이벤트 · 예산) + 오른쪽 아래 + 기록 · 내 정보 버튼 → 설정 · 가계부 전환', async () => {
+  it('체험 모드: 메뉴 4개(홈 · 내역 · 이벤트 · 예산) + 오른쪽 아래 + 기록 · 내 정보 버튼 → 설정 · 가계부 전환', async () => {
     nav.pathname = '/settings';
     const h = renderApp(
       <AppLayout>
@@ -46,10 +46,10 @@ describe('앱 틀 (app)/layout', () => {
     nav.router.replace.mockClear();
     expect(screen.getByText('설정 내용')).toBeTruthy();
     const [side, dock] = screen.getAllByRole('navigation', { name: '주 메뉴' }) as [HTMLElement, HTMLElement];
-    // 사이드바(태블릿 · 데스크톱)와 하단 메뉴(모바일) 모두 홈 · 내역 · 통계 · 이벤트 · 예산
-    expect(within(side).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/history/stats', '/plan', '/budget']);
-    expect(within(dock).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/history/stats', '/plan', '/budget']);
-    expect(within(dock).getAllByRole('link').map((a) => a.textContent)).toEqual(['홈', '내역', '통계', '이벤트', '예산']);
+    // 사이드바(태블릿 · 데스크톱)와 하단 메뉴(모바일) 모두 홈 · 내역 · 이벤트 · 예산 (통계는 내역의 탭)
+    expect(within(side).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/plan', '/budget']);
+    expect(within(dock).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/plan', '/budget']);
+    expect(within(dock).getAllByRole('link').map((a) => a.textContent)).toEqual(['홈', '내역', '이벤트', '예산']);
     // + 기록은 하단 메뉴 밖, 오른쪽 아래 떠 있는 버튼
     expect(within(dock).queryByRole('button')).toBeNull();
     expect((document.querySelector('.fab') as HTMLElement).getAttribute('aria-label')).toBe('기록');
@@ -81,7 +81,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(nav.router.push).toHaveBeenCalledWith('/start/new');
   });
 
-  it('통계(/history/stats): 사이드바 · 하단 메뉴 모두 통계만 켜져요', async () => {
+  it('통계(/history/stats)는 내역의 탭이라 사이드바 · 하단 메뉴 모두 내역이 켜져요', async () => {
     nav.pathname = '/history/stats';
     const h = renderApp(
       <AppLayout>
@@ -90,22 +90,8 @@ describe('앱 틀 (app)/layout', () => {
     );
     await startDemo(h);
     const [side, dock] = screen.getAllByRole('navigation', { name: '주 메뉴' }) as [HTMLElement, HTMLElement];
-    expect(within(side).getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/history/stats');
-    expect(within(side).getByRole('link', { name: '내역' }).getAttribute('aria-current')).toBeNull();
-    expect(within(dock).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['통계']);
-    expect(within(dock).getByRole('link', { name: '내역' }).getAttribute('aria-current')).toBeNull();
-  });
-
-  it('정산(/plan/settle): 아래 고정 막대를 가리지 않게 오른쪽 아래 + 는 숨겨요 (사이드바 + 기록은 그대로)', async () => {
-    nav.pathname = '/plan/settle';
-    const h = renderApp(
-      <AppLayout>
-        <p>정산 내용</p>
-      </AppLayout>,
-    );
-    await startDemo(h);
-    expect(document.querySelector('.fab')).toBeNull();
-    expect(document.querySelector('.side-create')?.getAttribute('aria-label')).toBe('기록');
+    expect(within(side).getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/history');
+    expect(within(dock).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['내역']);
   });
 
   it('+ 기록: 지출 기록 · 사도 돼? · 이체 기록 중에서 골라요', async () => {
@@ -123,31 +109,25 @@ describe('앱 틀 (app)/layout', () => {
     expect(sidePlus.getAttribute('aria-label')).toBe('기록');
     expect(dockPlus.getAttribute('aria-expanded')).toBe('false');
 
+    // + → 바로 지출 기록 창 (위쪽 탭: 지출 · 사도 돼? · 이체)
     fireEvent.click(dockPlus);
-    let sheet = screen.getByRole('dialog', { name: '무엇을 기록할까요?' });
+    let dialog = screen.getByRole('dialog', { name: '지출 기록' });
     expect(dockPlus.getAttribute('aria-expanded')).toBe('true');
-    expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('지출 기록'), expect.stringContaining('사도 돼?'), expect.stringContaining('이체 기록')]),
-    );
+    const kinds = within(dialog).getByRole('radiogroup', { name: '무엇을 기록할까요' });
+    expect(within(kinds).getAllByRole('radio').map((b) => b.textContent)).toEqual(['지출', '사도 돼?', '이체']);
+    expect(within(kinds).getByRole('radio', { name: '지출' }).getAttribute('aria-checked')).toBe('true');
 
-    // 지출 기록 → 지출 기록 창
-    fireEvent.click(within(sheet).getByRole('button', { name: /지출 기록/ }));
-    expect(screen.queryByRole('dialog', { name: '무엇을 기록할까요?' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: '지출 기록' })).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '지출 기록' })).toBeNull());
-
-    // 이체 기록 → 이체 기록 창
-    fireEvent.click(sidePlus);
-    sheet = screen.getByRole('dialog', { name: '무엇을 기록할까요?' });
-    fireEvent.click(within(sheet).getByRole('button', { name: /이체 기록/ }));
-    expect(screen.getByRole('dialog', { name: '이체 기록' })).toBeTruthy();
+    // 이체 탭 → 이체 기록 창
+    fireEvent.click(within(kinds).getByRole('radio', { name: '이체' }));
+    dialog = screen.getByRole('dialog', { name: '이체 기록' });
+    expect(screen.queryByRole('dialog', { name: '지출 기록' })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '이체 기록' })).toBeNull());
 
-    // 사도 돼? → /check
-    fireEvent.click(dockPlus);
-    fireEvent.click(within(screen.getByRole('dialog', { name: '무엇을 기록할까요?' })).getByRole('button', { name: /사도 돼\?/ }));
+    // 사이드바 '+ 기록'도 같은 창, 사도 돼? 탭 → /check
+    fireEvent.click(sidePlus);
+    dialog = screen.getByRole('dialog', { name: '지출 기록' });
+    fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: '무엇을 기록할까요' })).getByRole('radio', { name: '사도 돼?' }));
     expect(nav.router.push).toHaveBeenCalledWith('/check');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(current(h).session.status).toBe('signedIn');
@@ -215,7 +195,7 @@ describe('앱 틀 (app)/layout', () => {
     await startDemo(h);
     const dialog = await screen.findByRole('dialog');
     const pending = current(h).ledger.pendingMonthEnd!;
-    fireEvent.click(within(dialog).getByRole('button', { name: '이번 달 생활비로 넘기기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '이번 달로 넘기기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const row = current(h).ledger.data!.monthEnds.find((m) => m.month === '2026-10')!;
     expect(row.choice).toBe('carryover');

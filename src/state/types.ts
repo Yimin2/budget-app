@@ -314,8 +314,11 @@ export interface LedgerApi {
   addAccount(
     input: Pick<Account, 'name' | 'role' | 'openingBalance'> & Partial<Pick<Account, 'ownerName' | 'ownerEmail'>>,
   ): Promise<Account>;
-  addTransfer(input: Pick<Transfer, 'date' | 'kind' | 'fromAccountId' | 'toAccountId' | 'amount' | 'memo'>): Promise<void>;
+  /** id 를 주면 그 id 로 (이미 있으면 다시 적지 않아요) */
+  addTransfer(input: Pick<Transfer, 'date' | 'kind' | 'fromAccountId' | 'toAccountId' | 'amount' | 'memo'> & { id?: Id }): Promise<void>;
   deleteTransfer(id: Id): Promise<void>;
+  /** '오늘 보낼 돈': 배분 이체를 보냈다고(또는 자동이체를 바꿨다고) 표시 · 되돌리기 */
+  markSent(ids: Id[], sent: boolean): Promise<void>;
   adjustBalance(accountId: Id, actual: Won): Promise<void>;
   // 설정
   saveRule(rule: AllocationRule): Promise<void>;
@@ -371,7 +374,8 @@ export interface LedgerApi {
   mergeCategory(sourceId: Id, targetId: Id): Promise<CategoryMergePlan>;
   undoCategoryMerge(plan: CategoryMergePlan): Promise<void>;
   // 월말
-  decideMonthEnd(choice: 'reservoir' | 'carryover'): Promise<void>;
+  /** 지난달 남은 생활비(남은 항목)를 보낼 곳. 넘친 항목은 무엇을 골라도 다음 달 같은 항목에서 빠져요 */
+  decideMonthEnd(choice: 'reservoir' | 'carryover' | 'allowance'): Promise<void>;
   // 멤버
   /** 멤버 초대. incomeAccountId 를 주면 그 수입통장과 이어요 (linkMemberAccount) */
   inviteMember(email: string, displayName: string, incomeAccountId?: Id | null): Promise<void>;

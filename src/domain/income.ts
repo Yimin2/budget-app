@@ -2,8 +2,9 @@
  * 수입 계획과 '나머지 전부 보내기' 배분 — PLAN 4-13.
  *
  * 수입 계획: 누가 · 얼마를 · 매달 며칠에 · 어느 통장(보통 함께 쓰는 월급통장)으로 받는지.
- * - 그날이 되면 수입 기록 income:<계획id>:<월> 이 자동으로 생긴다 (받는 통장 시작일 전 회차는 만들지 않는다)
- * - 기대 수입(배분과 비교할 수입)은 그달 유효한 계획 금액 합이다
+ * - 월급은 **직접 기록해요** (실제로 들어온 날 · 금액). 계획은 예상 금액이라 수입을 자동으로 기록하지 않아요 (2026-11)
+ * - 기대 수입(배분과 비교할 수입)은 그달 유효한 계획 금액 합이다. 그 월급날 몫을 기록했으면 받은 것으로 보고 예측에서 빼요
+ * - 예전에 자동으로 만든 수입 기록 income:<계획id>:<월> 은 그대로 둬요 (직접 기록한 월급과 겹치면 겹친 것만 지워요)
  *
  * 나머지 전부 보내기(kind='remainder'):
  * - 같은 날 같은 통장에서 나가는 정한 금액 배분 · 그날까지의 수입이 모두 들어간 뒤, 보내는 통장에 남은 돈을 모두 보낸다
@@ -62,40 +63,161 @@ export function incomePlanMemo(plan: Pick<IncomePlan, 'personName' | 'memo'>): s
   return who ? `${who} 월급` : '월급';
 }
 
-/** 아직 만들지 않은 수입 계획 기록 (시작월 ~ 이번 달, 날짜가 오늘 이전(포함)인 회차) */
-export function pendingIncomeRecords(data: LedgerData, today: ISODate, author: string, now: string): Transfer[] {
+/**
+ * 그달 이 계획의 받는 통장에 손으로 기록한 수입(자동 기록 아님)이 있고, 그 수입이 같은 통장의 다른 계획보다
+ * 이 계획 날짜에 가장 가까우면 true. 두 사람 월급이 한 통장으로 들어와도 날짜로 나눠요
+ */
+function manualIncomeCovers(data: LedgerData, plan: IncomePlan, month: YearMonth, date: ISODate): boolean {
+  const planDates = activeIncomePlans(data, month, plan.accountId)
+    .map((p) => incomePlanOccurrenceDate(data, p, month))
+    .filter((d): d is ISODate => d !== null);
+  return data.transfers.some(
+    (t) =>
+      !t.deleted &&
+      t.status === 'done' &&
+      t.kind === 'income' &&
+      t.toAccountId === plan.accountId &&
+      !t.id.startsWith('income:') &&
+      monthOf(t.date) === month &&
+      nearest(t.date, planDates) === date,
+  );
+}
+
+/**
+ * 그달 이 계획의 월급을 받은 것으로 볼지: 예전 자동 기록(income:<계획id>:<월>)이 있거나, 같은 통장에 직접 기록한 수입이
+ * 이 계획 날짜에 가장 가까우면 true. 예측 · 정산이 기록된 월급과 계획 금액을 두 번 세지 않게 해요
+ */
+export function incomeRecorded(data: LedgerData, plan: IncomePlan, month: YearMonth, ids?: Set<string>): boolean {
+  const id = incomeRecordId(plan.id, month);
+  if (ids ? ids.has(id) : data.transfers.some((t) => t.id === id)) return true;
+  const date = incomePlanOccurrenceDate(data, plan, month);
+  return date !== null && manualIncomeCovers(data, plan, month, date);
+}
+
+/**
+ * 그달 이 계획 날짜 몫으로 실제 들어온 월급 합 (2026-11). 기록이 없으면 null.
+ * 같은 통장에 직접 기록한 수입 중 이 계획 날짜에 가장 가까운 것 (같은 날짜 계획이 여럿이면 그 날짜 몫 전체), 예전 자동 기록(income:)이면 그 금액
+ */
+export function recordedIncomeAmount(data: LedgerData, plan: IncomePlan, month: YearMonth): Won | null {
+  const auto = data.transfers.find((t) => t.id === incomeRecordId(plan.id, month) && !t.deleted);
+  if (auto) return auto.amount;
+  const date = incomePlanOccurrenceDate(data, plan, month);
+  if (date === null) return null;
+  const planDates = activeIncomePlans(data, month, plan.accountId)
+    .map((p) => incomePlanOccurrenceDate(data, p, month))
+    .filter((d): d is ISODate => d !== null);
+  let sum = 0;
+  let found = false;
+  for (const t of data.transfers) {
+    if (t.deleted || t.status !== 'done' || t.kind !== 'income' || t.toAccountId !== plan.accountId || t.id.startsWith('income:')) continue;
+    if (monthOf(t.date) !== month || nearest(t.date, planDates) !== date) continue;
+    sum += t.amount;
+    found = true;
+  }
+  return found ? sum : null;
+}
+
+/** 수입 계획 금액 바꾸기 권장 (2026-11): 최근 실제 월급 평균이 계획과 다르면. 한 달만 다른 건 무시해요 */
+export interface IncomePlanSuggestion {
+  plan: IncomePlan;
+  /** 최근 실제 월급 평균 (1,000원 단위 반올림) */
+  average: Won;
+  /** 평균에 쓴 달 (최근 것부터, 2~3개) */
+  months: YearMonth[];
+}
+
+/**
+ * 최근(이번 달부터 6개월 안) 월급이 기록된 달 최대 3개의 평균이 계획과 다르면 권장해요.
+ * 기록된 달이 2개 이상이고 그중 2개 이상이 계획과 달라야 해요 (한 달만 다른 건 무시). 같은 통장 · 같은 날짜 계획이 여럿이면 나눌 수 없어 권장하지 않아요
+ */
+export function incomePlanSuggestion(data: LedgerData, plan: IncomePlan, today: ISODate): IncomePlanSuggestion | null {
+  if (plan.deleted) return null;
   const thisMonth = monthOf(today);
-  const ids = new Set(data.transfers.map((t) => t.id));
+  const shared = activeIncomePlans(data, thisMonth, plan.accountId).some((p) => p.id !== plan.id && p.dayOfMonth === plan.dayOfMonth);
+  if (shared) return null;
+  const got: { month: YearMonth; amount: Won }[] = [];
+  for (let k = 0; k < 6 && got.length < 3; k++) {
+    const month = addMonths(thisMonth, -k);
+    if (!isValidMonth(plan.startMonth) || !isMonthActive(month, plan.startMonth, plan.endMonth)) continue;
+    const amount = recordedIncomeAmount(data, plan, month);
+    if (amount !== null) got.push({ month, amount });
+  }
+  if (got.length < 2 || got.filter((g) => g.amount !== plan.amount).length < 2) return null;
+  const average = Math.round(got.reduce((s, g) => s + g.amount, 0) / got.length / 1000) * 1000;
+  if (average === plan.amount) return null;
+  return { plan, average, months: got.map((g) => g.month) };
+}
+
+/**
+ * 예전에 자동으로 만든 월급 기록 중 직접 기록한 월급과 겹치는 것 (지울 것, deleted=true 로 돌려줘요).
+ * 같은 통장 · 같은 달에 그 계획 날짜에 가장 가까운 직접 기록 수입이 있으면 겹친 거예요. 다시 해도 같아요
+ */
+export function duplicateAutoIncome(data: LedgerData, now: string): Transfer[] {
   const out: Transfer[] = [];
-  for (const plan of data.incomePlans ?? []) {
-    if (plan.deleted || plan.amount <= 0 || !isValidMonth(plan.startMonth)) continue;
-    const opening = data.accounts.find((a) => a.id === plan.accountId)?.openingDate;
-    let from = plan.startMonth;
-    if (opening && isValidMonth(monthOf(opening)) && compareMonth(monthOf(opening), from) > 0) from = monthOf(opening);
-    for (const m of monthRange(from, thisMonth)) {
-      const date = incomePlanOccurrenceDate(data, plan, m);
-      if (date === null || date > today) continue;
-      const id = incomeRecordId(plan.id, m);
-      if (ids.has(id)) continue;
-      ids.add(id);
-      out.push({
-        id,
-        date,
-        kind: 'income',
-        fromAccountId: null,
-        toAccountId: plan.accountId,
-        amount: plan.amount,
-        status: 'done',
-        ruleId: null,
-        memo: incomePlanMemo(plan),
-        author,
-        createdAt: now,
-        updatedAt: now,
-        deleted: false,
-      });
-    }
+  for (const t of data.transfers) {
+    if (t.deleted || t.kind !== 'income' || !t.id.startsWith('income:')) continue;
+    const [, planId, month] = t.id.split(':');
+    const plan = (data.incomePlans ?? []).find((p) => p.id === planId);
+    if (!plan || !month) continue;
+    const date = incomePlanOccurrenceDate(data, plan, month);
+    if (date !== null && manualIncomeCovers(data, plan, month, date)) out.push({ ...t, deleted: true, updatedAt: now });
   }
   return out;
+}
+
+/* ---------- 월급이 들어온 날에 배분하기 ---------- */
+
+/** 이 통장에서 그달 배분이 나가는 날(월급날)들, 오름차순 */
+function paydayDates(data: LedgerData, sourceAccountId: Id, month: YearMonth): ISODate[] {
+  const set = new Set<ISODate>();
+  for (const r of data.rules) {
+    if (r.deleted || r.fromAccountId !== sourceAccountId || !isValidMonth(r.startMonth) || !isMonthActive(month, r.startMonth, r.endMonth)) continue;
+    set.add(dateInMonth(month, r.dayOfMonth));
+  }
+  return [...set].sort();
+}
+
+/** 날짜 사이 일 수 (절댓값) */
+function dayGap(a: ISODate, b: ISODate): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+}
+
+/** 후보 날짜 중 가장 가까운 날 (같으면 앞 날) */
+function nearest(date: ISODate, candidates: ISODate[]): ISODate | null {
+  let best: ISODate | null = null;
+  for (const c of candidates) if (best === null || dayGap(date, c) < dayGap(date, best)) best = c;
+  return best;
+}
+
+/**
+ * 그달 이 통장에 들어온 수입 기록을 가장 가까운 월급날에 붙여요 (PLAN 4-13).
+ * key = 월급날, value = 그 월급날 몫으로 들어온 수입 날짜들 (오름차순)
+ */
+export function paydayIncomeDates(data: LedgerData, sourceAccountId: Id, month: YearMonth): Map<ISODate, ISODate[]> {
+  const out = new Map<ISODate, ISODate[]>();
+  const days = paydayDates(data, sourceAccountId, month);
+  if (days.length === 0) return out;
+  for (const t of data.transfers) {
+    if (t.deleted || t.status !== 'done' || t.kind !== 'income' || t.toAccountId !== sourceAccountId || monthOf(t.date) !== month) continue;
+    if (!isCountedTransfer(data, t)) continue;
+    const day = nearest(t.date, days);
+    if (!day) continue;
+    out.set(day, [...(out.get(day) ?? []), t.date].sort());
+  }
+  return out;
+}
+
+/**
+ * 배분 규칙이 그달 실제로 나갈 날: 그 월급날 몫의 수입이 기록돼 있으면 **수입이 들어온 날**, 없으면 정해 둔 날.
+ * 월급이 일찍 들어오면 그날 바로 배분하고, 늦게 들어오면 들어온 날 '나머지 전부 보내기'를 계산해요.
+ * - 정한 금액 · 필요한 만큼: 그 몫의 첫 수입 날
+ * - 나머지 전부: 그 몫의 마지막 수입 날 (그 몫의 수입이 다 들어온 뒤 남은 돈을 보내요)
+ * planned = 정해 둔 날 (ruleOccurrenceDate)
+ */
+export function ruleDueDate(data: LedgerData, rule: AllocationRule, month: YearMonth, planned: ISODate, incomes?: Map<ISODate, ISODate[]>): ISODate {
+  const dates = (incomes ?? paydayIncomeDates(data, rule.fromAccountId, month)).get(planned);
+  if (!dates || dates.length === 0) return planned;
+  return isRemainderRule(rule) ? dates[dates.length - 1]! : dates[0]!;
 }
 
 /** 통장의 날짜별 잔액 변화 (잔액에 들어가는 기록만, 시작일 이후) */
@@ -195,7 +317,7 @@ export function projectRemainders(data: LedgerData, today: ISODate, horizonMonth
     for (const month of monthRange(thisMonth, last)) {
       for (const p of activeIncomePlans(data, month, source)) {
         const date = incomePlanOccurrenceDate(data, p, month);
-        if (date === null || recorded.has(incomeRecordId(p.id, month))) continue;
+        if (date === null || incomeRecorded(data, p, month, recorded)) continue;
         events.push({ date, order: 0, delta: p.amount, remainder: null, key: p.id });
       }
       for (const r of data.rules) {
@@ -292,8 +414,12 @@ export interface PaydayLine {
 
 export interface PaydayPlan {
   day: number;
-  /** 그날 들어오는 계획 수입 */
+  /** 그날 들어오는 수입: 그달 월급을 기록했으면 실제 들어온 돈, 아니면 계획 수입 (2026-11) */
   income: Won;
+  /** 그날 계획 수입 (수입 계획 금액 합) */
+  planned: Won;
+  /** income 이 실제 기록한 월급인지 */
+  actual: boolean;
   /** 그날 들어오는 사람 (계획 이름) */
   earners: string[];
   /** 앞 월급날에서 남아 넘어온 돈 (나머지 규칙이 없을 때) */
@@ -319,15 +445,24 @@ export function paydayPlans(data: LedgerData, month: YearMonth, sourceAccountId:
   const get = (day: number) => {
     let p = days.get(day);
     if (!p) {
-      p = { day, income: 0, earners: [], carried: 0, fixed: [], auto: [], remainder: null, left: 0, short: 0 };
+      p = { day, income: 0, planned: 0, actual: false, earners: [], carried: 0, fixed: [], auto: [], remainder: null, left: 0, short: 0 };
       days.set(day, p);
     }
     return p;
   };
+  // 같은 월급날 계획은 실제 기록이 있으면 그 날짜 몫 실제 금액을 한 번만 (같은 날짜 계획이 여럿이어도 두 번 세지 않게)
+  const actualByDay = new Map<number, Won>();
   for (const plan of activeIncomePlans(data, month, sourceAccountId)) {
     const p = get(dayOf(plan.dayOfMonth));
-    p.income += plan.amount;
+    p.planned += plan.amount;
     if (plan.personName.trim()) p.earners.push(plan.personName.trim());
+    const got = recordedIncomeAmount(data, plan, month);
+    if (got !== null) actualByDay.set(p.day, got);
+  }
+  for (const p of days.values()) {
+    const got = actualByDay.get(p.day);
+    p.actual = got !== undefined;
+    p.income = got ?? p.planned;
   }
   const rules = data.rules
     .filter((r) => !r.deleted && r.fromAccountId === sourceAccountId && isValidMonth(r.startMonth) && isMonthActive(month, r.startMonth, r.endMonth))

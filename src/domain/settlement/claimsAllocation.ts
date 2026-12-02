@@ -8,7 +8,7 @@ import { dateInMonth, monthOf } from '../dates';
 import { projectEventAccount } from '../events';
 import { autoTransferId } from '../ids';
 import { unrecordedInstallmentPayments } from '../installments';
-import { activeIncomePlans, incomePlanOccurrenceDate, incomeRecordId, isComputedRule, projectRemainders, ruleAmountFor } from '../income';
+import { activeIncomePlans, incomePlanOccurrenceDate, incomeRecorded, isComputedRule, projectRemainders, ruleAmountFor } from '../income';
 import { firstAccountByRole } from '../internal';
 import { formatWon } from '../money';
 import { ruleOccurrenceDate } from '../recurring';
@@ -83,7 +83,7 @@ export function balanceWithScheduled(data: LedgerData, accountId: Id, today: ISO
   }
   for (const p of activeIncomePlans(data, month, accountId)) {
     const date = incomePlanOccurrenceDate(data, p, month);
-    if (date === null || date > asOf || transferIds.has(incomeRecordId(p.id, month))) continue;
+    if (date === null || date > asOf || incomeRecorded(data, p, month, transferIds)) continue;
     balance += p.amount;
   }
   for (const t of data.transfers) {
@@ -123,19 +123,19 @@ export interface Settlement {
   incomingOn: ISODate | null;
   /** 이벤트통장이 모자란 돈 = max(0, −recorded) */
   shortfall: Won;
-  /** 쓸 수 있는 돈 = max(0, balance) (잔액이 음수면 들어올 돈이 먼저 메운다) */
+  /** 쓸 수 있는 돈 = max(0, min(정산일 잔액, 오늘 실제 잔액)) — 아직 안 들어온 적립은 세지 않아요 (2026-11) */
   available: Won;
   /** 이번 달 아직 안 쓴 일정 · 여행 · 할부 */
   reserved: Won;
   /** reserved 중 여행 남은 예산 */
   reservedTrips: Won;
-  /** 지난달부터 못 준 이벤트통장 청구 중 먼저 돌려줄 합 (available 안에서 오래된 순 first-fit) */
+  /** 밀린 이벤트통장 청구(돌려줄 날이 된 것) 중 먼저 돌려줄 합 (available 안에서 오래된 순 first-fit, 이번 달 일정보다 먼저) */
   oldPay: Won;
-  /** 이번 달 청구에 쓸 수 있는 돈 = max(0, available − oldPay − reserved) */
+  /** 밀린 청구를 주고 이번 달 일정을 남긴 뒤 더 쓸 수 있는 돈 = max(0, available − oldPay − reserved) */
   freshLimit: Won;
   /** 지급할 수 있는 돈 = oldPay + freshLimit */
   payable: Won;
-  /** 지난달 청구를 먼저 돌려주면 이번 달 일정에 모자라는 돈 (없으면 null) */
+  /** 밀린 청구를 먼저 돌려주면 이번 달 일정에 모자라는 돈 (없으면 null) */
   plannedShort: { month: YearMonth; amount: Won } | null;
   /** 이번 달 지급 (사람별) — 이벤트통장 몫(한도 안) + 고정지출통장 몫 */
   pay: PersonClaims[];
@@ -216,7 +216,7 @@ function scheduledDate(data: LedgerData, accountId: Id, today: ISODate, asOf: IS
   }
   for (const p of activeIncomePlans(data, month, accountId)) {
     const date = incomePlanOccurrenceDate(data, p, month);
-    if (date !== null && date <= asOf && !transferIds.has(incomeRecordId(p.id, month))) dates.add(date);
+    if (date !== null && date <= asOf && !incomeRecorded(data, p, month, transferIds)) dates.add(date);
   }
   for (const t of data.transfers) {
     if (t.deleted || t.status !== 'planned' || monthOf(t.date) !== month || t.date > asOf) continue;
@@ -257,7 +257,9 @@ export function computeSettlement(data: LedgerData, today: ISODate, projection?:
   const recorded = eventAcc ? accountBalance(data, eventAcc.id, asOf) : 0;
   const incoming = balance - recorded;
   const incomingOn = eventAcc && incoming !== 0 ? scheduledDate(data, eventAcc.id, today, asOf) : null;
-  const available = Math.max(0, balance);
+  // 줄 수 있는 돈은 지금 통장에 실제로 있는 돈까지만 (2026-11, 사용자 결정). 아직 안 들어온 적립은 '들어오면 더 줄 수 있어요'로 안내만
+  const nowBalance = eventAcc ? accountBalance(data, eventAcc.id, today) : 0;
+  const available = Math.max(0, Math.min(balance, nowBalance));
   const monthStart = dateInMonth(monthOf(today), 1);
 
   const pending = pendingClaims(data, today);
@@ -273,14 +275,10 @@ export function computeSettlement(data: LedgerData, today: ISODate, projection?:
     else if (src === 'event') eventDue.push(c);
     else otherDue.push(c);
   }
-  // 지난달부터 못 준 청구를 먼저 (이번 달 일정보다도 먼저), 이번 달 청구는 이번 달 일정을 뺀 남은 돈 안에서
-  const limits = eventLimits(available, reserved, eventDue.filter((c) => c.due < monthStart));
-  const oldAlloc = limits.oldAlloc;
-  const freshAlloc = allocateClaims(
-    eventDue.filter((c) => c.due >= monthStart),
-    limits.freshLimit,
-  );
-  const alloc = { paid: [...oldAlloc.paid, ...freshAlloc.paid], carried: [...oldAlloc.carried, ...freshAlloc.carried] };
+  // 밀린 청구(돌려줄 날이 정산 기준일까지 된 것)를 오래된 순으로 먼저 줘요 — 이번 달 일정 · 여행 · 할부보다도 먼저 (2026-11).
+  // 일정에 쓸 돈이 모자라게 되면 plannedShort 로 알려요
+  const limits = eventLimits(available, reserved, eventDue);
+  const alloc = { paid: limits.oldAlloc.paid, carried: limits.oldAlloc.carried };
   const oldPay = limits.oldPaid;
   const freshLimit = limits.freshLimit;
   const payable = oldPay + freshLimit;
@@ -412,13 +410,12 @@ export function checkSettlementSelection(data: LedgerData, s: Settlement, select
   const claims = all.filter((c) => ids.has(c.expense.id) && !seen.has(c.expense.id) && seen.add(c.expense.id)).sort(oldestFirst);
   const event = claims.filter((c) => claimSource(data, c.accountId) === 'event');
   const eventTotal = sumOf(event);
-  const old = allocateClaims(
-    event.filter((c) => isCarriedOverClaim(s, c)),
-    s.available,
-  );
+  // 밀린 청구(돌려줄 날이 정산 기준일까지 된 것)는 일정보다 먼저, 아직 날이 안 된 청구는 일정을 남긴 돈에서
+  const overdue = (c: PendingClaim) => c.due <= s.asOf;
+  const old = allocateClaims(event.filter(overdue), s.available);
   const earmark = Math.max(sumOf(old.paid), s.oldPay);
   const fresh = allocateClaims(
-    event.filter((c) => !isCarriedOverClaim(s, c)),
+    event.filter((c) => !overdue(c)),
     Math.max(0, s.available - earmark - s.reserved),
   );
   const overClaims = [...old.carried, ...fresh.carried].sort(oldestFirst);

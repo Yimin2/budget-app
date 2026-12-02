@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { formatDateKo } from '@/domain';
+import { formatDateKo, formatWon, isPayeeAccount } from '@/domain';
 import type { Account, AccountRole } from '@/domain/types';
 import { ACCOUNT_ROLE_ICON, Badge, Button, Card, ConfirmDialog, DateInput, Dialog, EmptyState, Field, ListRow, Money, MoneyInput, Select, TextInput, focusFirstInvalid } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { PersonPicker, peopleOptions } from '../../_components/PersonPicker';
-import { ROLE_OPTIONS, ROLE_TEXT, ownerText } from '../helpers';
+import { ROLE_OPTIONS, ROLE_TEXT, ownerText, payeePersonLabel } from '../helpers';
 import { incomeAccountName, isEmail } from '@/app/start/new/wizard';
 import { useRunner } from '../useRunner';
 import { groupAccounts, meKeyOf } from '../../_components/accountGroups';
@@ -20,6 +20,8 @@ interface Draft {
   openingDate: string;
   ownerName: string;
   ownerEmail: string;
+  bank: string;
+  accountNumber: string;
 }
 
 /** 통장: 이름 · 역할 · 주인(사람별 수입통장) · 시작 잔액/기준일 · 추가 · 지우기 */
@@ -34,7 +36,12 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
   const isShared = ledger.data.settings.kind === 'shared';
   const people = peopleOptions(ledger.data);
   // 사람별로 묶어 보여요: 나 → 다른 사람 → 함께
-  const groups = groupAccounts(ledger.data, accounts, { meKey: meKeyOf(ledger.data, session.user?.email, ledger.myLivingAccountId) });
+  // 통장은 잔액을 관리하는 것만 (월급 · 이벤트 · 저수지 등), 각자 생활비 · 용돈은 '보낼 곳'으로 따로 (2026-11)
+  const managed = accounts.filter((a) => !isPayeeAccount(a));
+  // 보낼 곳(각자 생활비 · 용돈)과 각자 월급 받는 통장(월급통장으로 보내는 쪽)은 따로 보여요 (2026-11)
+  const payees = accounts.filter((a) => isPayeeAccount(a) && a.role !== 'income');
+  const sources = accounts.filter((a) => isPayeeAccount(a) && a.role === 'income');
+  const groups = groupAccounts(ledger.data, managed, { meKey: meKeyOf(ledger.data, session.user?.email, ledger.myLivingAccountId) });
 
   function openNew(role: AccountRole = 'other') {
     setNameError(undefined);
@@ -47,6 +54,8 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       openingDate: ledger.today,
       ownerName: '',
       ownerEmail: '',
+      bank: '',
+      accountNumber: '',
     });
   }
   function openEdit(a: Account) {
@@ -56,10 +65,13 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       id: a.id,
       name: a.name,
       role: a.role,
-      openingBalance: a.openingBalance,
+      // 고치기 창의 잔액 칸은 '지금 잔액' (시작 잔액이 아니에요, 2026-11)
+      openingBalance: ledger.balances[a.id] ?? 0,
       openingDate: a.openingDate,
       ownerName: a.ownerName ?? '',
       ownerEmail: a.ownerEmail ?? '',
+      bank: a.bank ?? '',
+      accountNumber: a.accountNumber ?? '',
     });
   }
 
@@ -75,6 +87,17 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       return;
     }
     const owner = { ownerName: draft.ownerName.trim() || null, ownerEmail: draft.ownerEmail.trim() || null };
+    // 은행 · 계좌번호 ('오늘 보낼 돈'에서 복사). 비우면 없앰
+    const bankInfo = (a: Account): Account => {
+      const next: Account = { ...a };
+      const bank = draft.bank.trim();
+      const no = draft.accountNumber.trim();
+      if (bank) next.bank = bank;
+      else delete next.bank;
+      if (no) next.accountNumber = no;
+      else delete next.accountNumber;
+      return next;
+    };
     const balance = draft.openingBalance ?? 0;
     const ok = draft.id
       ? await run(
@@ -82,14 +105,10 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
           async () => {
             const prev = ledger.data.accounts.find((a) => a.id === draft.id);
             if (!prev) throw new Error('통장을 찾을 수 없어요');
-            await ledger.saveAccount({
-              ...prev,
-              ...owner,
-              name,
-              role: draft.role,
-              openingBalance: balance,
-              openingDate: draft.openingDate || prev.openingDate,
-            });
+            await ledger.saveAccount(bankInfo({ ...prev, ...owner, name, role: draft.role }));
+            // 지금 잔액을 바꿨으면 차이만큼 오늘 날짜 '잔액 조정' 기록 (시작 잔액 · 지난 기록은 그대로)
+            const current = ledger.balances[prev.id] ?? 0;
+            if (!prev.payee && draft.openingBalance !== null && balance !== current) await ledger.adjustBalance(prev.id, balance);
             // 한 이메일은 한 통장에만: 같은 주인 이메일인 다른 통장은 비워요 (멤버 화면의 수입통장과 같게)
             if (owner.ownerEmail) await ledger.linkMemberAccount(owner.ownerEmail, prev.id);
           },
@@ -98,9 +117,11 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       : await run(
           'save',
           async () => {
+            // 새 통장: 지금 잔액 = 오늘 기준 시작 잔액
             const created = await ledger.addAccount({ ...owner, name, role: draft.role, openingBalance: balance });
-            if (draft.openingDate && draft.openingDate !== created.openingDate) {
-              await ledger.saveAccount({ ...created, openingDate: draft.openingDate });
+            const withBank = bankInfo({ ...created, openingDate: ledger.today });
+            if (withBank.openingDate !== created.openingDate || withBank.bank || withBank.accountNumber) {
+              await ledger.saveAccount(withBank);
             }
             if (owner.ownerEmail) await ledger.linkMemberAccount(owner.ownerEmail, created.id);
           },
@@ -131,9 +152,9 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
     : null;
 
   return (
-    <Card id="st-accounts" title="통장" aside={<span className="muted">{accounts.length}개</span>}>
-      <p className="st-desc">잔액은 시작 잔액에 기준일부터의 기록을 더하고 빼서 계산해요.</p>
-      {accounts.length === 0 ? (
+    <Card id="st-accounts" title="통장" aside={<span className="muted">{managed.length}개</span>}>
+      <p className="st-desc">잔액을 관리하는 통장이에요. 눌러서 지금 잔액을 실제 금액으로 고칠 수 있어요.</p>
+      {managed.length === 0 ? (
         <EmptyState icon="wallet" headingLevel={3} title="통장이 없어요" description="통장을 추가하면 잔액을 계산해 드려요." />
       ) : (
         groups.map((g) => (
@@ -159,9 +180,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
                             {ownerText(a)}
                           </Badge>
                         ) : null}
-                        <span>
-                          시작 <Money amount={a.openingBalance} /> · {formatDateKo(a.openingDate, false)}부터
-                        </span>
+                        {a.bank || a.accountNumber ? <span>{[a.bank, a.accountNumber].filter(Boolean).join(' ')}</span> : null}
                       </span>
                     }
                     trailing={
@@ -179,15 +198,40 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
           </section>
         ))
       )}
+      {[
+        { key: 'payees', list: payees, title: '보낼 곳', desc: '월급에서 돈을 보내기만 하는 곳이에요 (각자 생활비 · 용돈). 잔액은 관리하지 않고, 이름 · 은행 · 계좌번호만 적어요.' },
+        { key: 'sources', list: sources, title: '각자 월급 받는 통장', desc: '각자 월급이 들어오는 통장이에요. 여기서 월급통장 하나로 보내요. 잔액은 관리하지 않아요.' },
+      ].map((g) =>
+        g.list.length > 0 ? (
+          <section key={g.key} className="stack gap-2" aria-labelledby={`st-${g.key}-title`}>
+            <h3 id={`st-${g.key}-title`} className="st-group-title">
+              {g.title} · {g.list.length}
+            </h3>
+            <p className="st-desc">{g.desc}</p>
+            <ul className="list" aria-label={g.title}>
+              {g.list.map((a) => (
+                <li key={a.id}>
+                  <ListRow
+                    icon={ACCOUNT_ROLE_ICON[a.role]}
+                    title={payeePersonLabel(a) ?? a.name}
+                    subtitle={
+                      <span className="st-sub">
+                        <span>{[a.bank, a.accountNumber].filter(Boolean).join(' ') || '계좌번호를 넣어 주세요'}</span>
+                      </span>
+                    }
+                    onClick={() => openEdit(a)}
+                    className="st-acc-row"
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null,
+      )}
       <div className="st-foot">
         <Button variant="outline" icon="plus" onClick={() => openNew()}>
           통장 추가
         </Button>
-        {isShared ? (
-          <Button variant="ghost" icon="user" onClick={() => openNew('income')}>
-            다른 사람 수입통장 추가
-          </Button>
-        ) : null}
       </div>
 
       <Dialog
@@ -246,12 +290,30 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
               emailError={emailError}
               emailHint={ownerEmailHint(draft.ownerEmail)}
             />
-            <Field label="시작 잔액">
+            <Field label="은행" optional hint="월급통장에서 이 통장으로 보낼 때 '오늘 보낼 돈'에 보여요.">
+              <TextInput value={draft.bank} maxLength={20} placeholder="예: 카카오뱅크" onChange={(e) => setDraft({ ...draft, bank: e.target.value })} />
+            </Field>
+            <Field label="계좌번호" optional hint="'오늘 보낼 돈'에서 눌러 복사해요. 가계부 시트에만 저장돼요.">
+              <TextInput
+                value={draft.accountNumber}
+                maxLength={30}
+                inputMode="numeric"
+                placeholder="예: 3333-01-1234567"
+                onChange={(e) => setDraft({ ...draft, accountNumber: e.target.value })}
+              />
+            </Field>
+            {draft.id && accounts.find((x) => x.id === draft.id)?.payee ? null : (
+            <Field
+              label="지금 잔액"
+              hint={
+                draft.id
+                  ? '실제 통장 금액으로 고쳐 주세요. 바꾸면 차이만큼 오늘 날짜로 잔액 조정 기록이 남고, 지난 기록은 그대로예요.'
+                  : '오늘 통장에 있는 돈이에요.'
+              }
+            >
               <MoneyInput value={draft.openingBalance} onChange={(v) => setDraft({ ...draft, openingBalance: v })} allowNegative />
             </Field>
-            <Field label="기준일" hint="이날의 잔액이에요. 이날부터의 기록만 잔액에 더해져요.">
-              <DateInput value={draft.openingDate} onChange={(v) => setDraft({ ...draft, openingDate: v })} />
-            </Field>
+            )}
             {draft.id ? (
               <div className="st-danger">
                 <Button

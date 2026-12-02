@@ -1,9 +1,9 @@
-import { addMonths, compareMonth, daysInMonth, daysLeftInMonth, formatDateKo, isMonthActive, isValidMonth, monthOf } from './dates';
+import { addDays, addMonths, daysInMonth, daysLeftInMonth, formatDateKo, isMonthActive, monthOf } from './dates';
 import { activeAccountsSorted, livingAccountIdsFor } from './internal';
 import { orderedCategories } from './categories';
 import { livingOwnerName } from './household';
 import { floorTo100, formatWon } from './money';
-import { isEveryDay, scheduleOf, useDayPlan, WEEKDAY_LONG, weekdayOf, weeklyPlan } from './schedule';
+import { isEveryDay, mondayOf, scheduleOf, useDayPlan, WEEKDAY_LONG, weekdayOf, weeklyPlan } from './schedule';
 import type {
   Category, Expense, FixedExpense, Id, ISODate, LedgerData, LivingItem, LivingSchedule, LivingSpread, LivingStatus, MonthEndItem, YearMonth, Won,
 } from './types';
@@ -160,6 +160,8 @@ interface Bucket {
   schedule: LivingSchedule | null;
   /** 이번 달에 지출이 있는 날 (주 N회 셈) */
   dates: Set<ISODate>;
+  /** 이번 주(월~일, 이번 달 안) 쓴 돈 — 주 N회 항목의 이번 주 남은 돈 */
+  weekSpent: Won;
 }
 
 /**
@@ -167,11 +169,14 @@ interface Bucket {
  * accountId 의 항목만: 통장이 적힌 항목은 그 통장, 통장이 없는 예전 항목은 첫 생활비 통장(primary)
  */
 function carryItems(data: LedgerData, month: YearMonth, accountId: Id | null, primary: Id | null): MonthEndItem[] {
-  const prev = data.monthEnds.find((m) => m.month === addMonths(month, -1) && m.choice === 'carryover');
+  const prev = data.monthEnds.find((m) => m.month === addMonths(month, -1) && m.choice !== 'pending');
   if (!prev) return [];
+  // 이월이면 모든 항목, 저수지 · 용돈으로 보낸 달은 넘친 항목만 (넘친 돈은 언제나 다음 달에서 빼요, overCarried 기록만)
+  if (prev.choice !== 'carryover' && !prev.overCarried) return [];
   const all: MonthEndItem[] =
-    prev.items && prev.items.length > 0 ? prev.items : prev.leftover !== 0 ? [{ categoryId: null, leftover: prev.leftover }] : [];
-  return all.filter((i) => (i.accountId ? i.accountId === accountId : accountId === primary));
+    prev.items && prev.items.length > 0 ? prev.items : prev.leftover !== 0 && prev.choice === 'carryover' ? [{ categoryId: null, leftover: prev.leftover }] : [];
+  const carried = prev.choice === 'carryover' ? all : all.filter((i) => i.leftover < 0);
+  return carried.filter((i) => (i.accountId ? i.accountId === accountId : accountId === primary));
 }
 
 /**
@@ -263,7 +268,7 @@ function computeLivingFor(data: LedgerData, today: ISODate, livingAccountId: Id 
     if (!b) {
       b = {
         categoryId: null, name: LIVING_ETC_NAME, icon: 'dots', spread: 'monthly', order: Number.MAX_SAFE_INTEGER,
-        base: 0, carryIn: 0, spent: 0, spentToday: 0, hasRow: false, schedule: null, dates: new Set(),
+        base: 0, carryIn: 0, spent: 0, spentToday: 0, hasRow: false, schedule: null, dates: new Set(), weekSpent: 0,
       };
       buckets.set('', b);
     }
@@ -286,6 +291,7 @@ function computeLivingFor(data: LedgerData, today: ISODate, livingAccountId: Id 
       spread: row.spread === 'monthly' ? 'monthly' : 'daily',
       schedule: row.spread === 'monthly' ? null : scheduleOf(row),
       dates: new Set(),
+      weekSpent: 0,
       order: row.categoryId ? (catPos.get(row.categoryId) ?? Number.MAX_SAFE_INTEGER - 1) : Number.MAX_SAFE_INTEGER,
       base: row.amount,
       carryIn: 0,
@@ -300,11 +306,15 @@ function computeLivingFor(data: LedgerData, today: ISODate, livingAccountId: Id 
     b.carryIn += c.leftover;
   }
 
+  // 이번 주 월~일 (주 N회 항목의 이번 주 쓴 돈)
+  const weekStart = mondayOf(today);
+  const weekEnd = addDays(weekStart, 6);
   for (const e of livingExpenses(data, month, livingAccountId)) {
     const b = (e.categoryId !== null && buckets.get(e.categoryId)) || nullBucket();
     b.spent += e.amount;
     b.dates.add(e.date);
     if (e.date === today) b.spentToday += e.amount;
+    if (e.date >= weekStart && e.date <= weekEnd) b.weekSpent += e.amount;
   }
   // 회사 쉬는 날(설정 '쉬는날')은 더 쓰지 않아요 (8-3). 시트에 남아 있어도 지우지 않고 셈에서만 빼요 — 고칠 화면이 없어 보이지 않게 영향을 주지 않게
   const daysOff = new Set<string>();
@@ -327,7 +337,7 @@ function computeLivingFor(data: LedgerData, today: ISODate, livingAccountId: Id 
         } else {
           extra.schedule = schedule;
           if (schedule.perWeek !== null) {
-            const w = weeklyPlan(remaining, b.spentToday, today, schedule.perWeek, b.dates);
+            const w = weeklyPlan(remaining, b.spentToday, today, schedule.perWeek, b.dates, b.weekSpent);
             if (w) {
               const { dailyBudget: db, todayAvailable: ta, ...weekly } = w;
               dailyBudget = db;
@@ -430,45 +440,6 @@ function lastDayOf(month: YearMonth): ISODate {
   return `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
 }
 
-export type LivingMonthKind = 'past' | 'current' | 'next';
-
-/** 홈 항목별 생활비에서 고른 달이 이번 달보다 앞인지 · 이번 달인지 · 뒤(다음 달)인지 */
-export function livingMonthKind(today: ISODate, month: YearMonth): LivingMonthKind {
-  const c = compareMonth(month, monthOf(today));
-  return c === 0 ? 'current' : c < 0 ? 'past' : 'next';
-}
-
-/**
- * 홈 항목별 생활비에서 거슬러 볼 수 있는 가장 앞 달: 가계부를 만든 달 · 생활비 예산 행이 시작한 달 · 생활비 지출이 있는 달 중 가장 앞
- * (이번 달보다 뒤면 이번 달, 최대 10년 전). accountId 를 주면 그 생활비 통장의 행 · 지출만 봐요 (사람별 생활비)
- */
-export function earliestLivingMonth(data: LedgerData, today: ISODate, accountId?: Id | null): YearMonth {
-  const cur = monthOf(today);
-  const floor = addMonths(cur, -120);
-  let min = cur;
-  const consider = (m: unknown) => {
-    if (isValidMonth(m) && compareMonth(m, min) < 0) min = m;
-  };
-  consider(data.settings.createdAt?.slice(0, 7));
-  const rows = data.fixedExpenses.filter((f) => !f.deleted && f.kind === 'living' && (accountId == null || f.accountId === accountId));
-  for (const f of rows) consider(f.startMonth);
-  const ids = new Set<Id>(accountId != null ? [accountId] : [...rows.map((f) => f.accountId), ...livingAccountIds(data, cur)]);
-  for (const e of data.expenses) {
-    if (!e.deleted && e.fixedExpenseId === null && e.eventId === null && ids.has(e.accountId)) consider(monthOf(e.date));
-  }
-  return compareMonth(min, floor) < 0 ? floor : min;
-}
-
-/**
- * 고른 달의 생활비 (홈 항목별 생활비 달 넘기기). computeLiving 을 그달 기준 날짜로 그대로 써요:
- * 이번 달 = 오늘, 지난 달 = 그달 말일(남은 돈 = 월말 남은 돈, livingLeftover 와 같음), 다음 달 = 그달 1일(예산 행 그대로, 쓴 돈은 그달 지출)
- */
-export function livingForMonth(data: LedgerData, today: ISODate, month: YearMonth, accountId?: Id | null): LivingStatus {
-  const kind = livingMonthKind(today, month);
-  const asOf = kind === 'current' ? today : kind === 'past' ? lastDayOf(month) : `${month}-01`;
-  return accountId === undefined ? computeLiving(data, asOf) : computeLiving(data, asOf, accountId);
-}
-
 /** 특정 달의 생활비 남은 돈 (월말 처리용). 그달 말일 기준 */
 export function livingLeftover(data: LedgerData, month: YearMonth): Won {
   return computeLiving(data, lastDayOf(month)).remaining;
@@ -527,8 +498,11 @@ export function livingDayNote(item: LivingItem, today: ISODate): string | null {
   if (item.noDaysLeft) return '이번 달은 쓰는 날이 끝났어요';
   if (item.weekly) {
     const w = item.weekly;
-    if (!w.usedToday && w.leftThisWeek === 0) return '이번 주는 다 썼어요';
-    return `이번 주 남은 ${w.leftThisWeek}회 · 한 번에 ${formatWon(w.perUse)}`;
+    // 횟수를 다 썼어도 이번 주에 남은 돈을 보여 줘요 (2026-11)
+    if (w.weekLeft < 0) return `이번 주 ${formatWon(-w.weekLeft)} 넘었어요`;
+    const money = `이번 주 남은 돈 ${formatWon(w.weekLeft)}`;
+    if (!w.usedToday && w.leftThisWeek === 0) return `${money} · 횟수는 다 썼어요`;
+    return `${money} · ${w.leftThisWeek}회 남음`;
   }
   if (item.useDay && !item.useDay.today && item.useDay.next) {
     const { date, amount } = item.useDay.next;

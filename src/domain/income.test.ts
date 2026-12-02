@@ -4,7 +4,7 @@ import { accountBalance } from './balances';
 import { projectEventAccount } from './events';
 import { autoTransferId } from './ids';
 import {
-  conflictingRemainderRule, incomeRecordId, paydayPlans, pendingIncomeRecords, plannedIncome, projectRemainders, remainderAmount,
+  conflictingRemainderRule, duplicateAutoIncome, incomePlanSuggestion, incomeRecordId, incomeRecorded, paydayPlans, plannedIncome, projectRemainders, recordedIncomeAmount, remainderAmount,
 } from './income';
 import { pendingAutoRecords } from './recurring';
 import type { AllocationRule, IncomePlan, LedgerData } from './types';
@@ -49,67 +49,82 @@ function household(extra: Partial<LedgerData> = {}): LedgerData {
   });
 }
 
+/** 직접 기록한 월급 (계획 날짜 · 금액 그대로) */
+const in21 = transfer({ id: 'in-21', date: '2026-11-21', kind: 'income', toAccountId: salary.id, amount: 2_970_000 });
+const in25 = transfer({ id: 'in-25', date: '2026-11-25', kind: 'income', toAccountId: salary.id, amount: 3_000_000 });
+
 function withRecords(data: LedgerData, today: string): LedgerData {
   const auto = pendingAutoRecords(data, today, 'a@x', NOW);
   return { ...data, transfers: [...data.transfers, ...auto.transfers], expenses: [...data.expenses, ...auto.expenses] };
 }
 
 describe('수입 계획', () => {
-  it('받는 날이 지난 회차만 수입으로 기록하고 id 는 계획과 월로 정해요', () => {
-    const d = household();
-    expect(pendingIncomeRecords(d, '2026-11-20', 'a@x', NOW)).toEqual([]);
-    const recs = pendingIncomeRecords(d, '2026-11-21', 'a@x', NOW);
-    expect(recs.map((t) => [t.id, t.kind, t.toAccountId, t.amount, t.date, t.memo])).toEqual([
-      [incomeRecordId('garam', '2026-11'), 'income', salary.id, 2_970_000, '2026-11-21', '가람 월급'],
-    ]);
-    // 이미 있으면(지운 것도) 다시 만들지 않아요
-    expect(pendingIncomeRecords({ ...d, transfers: [{ ...recs[0]!, deleted: true }] }, '2026-11-21', 'a@x', NOW)).toEqual([]);
+  it('월급은 직접 기록해요: 받는 날이 지나도 수입을 자동으로 만들지 않아요', () => {
+    const recs = pendingAutoRecords(household(), '2026-11-30', 'a@x', NOW);
+    expect(recs.transfers.filter((t) => t.kind === 'income')).toEqual([]);
+    expect(plannedIncome(household(), '2026-11', salary.id)).toBe(5_970_000);
   });
 
-  it('받는 통장 시작일 전 · 지운 계획 · 끝난 계획은 기록하지 않아요', () => {
+  it('지운 계획 · 끝난 계획은 기대 수입에 넣지 않아요', () => {
     const d = household({
-      accounts: [{ ...salary, openingDate: '2026-11-22' }, livA, livB, allowA, allowB, eventAcc, reservoir, savings],
       incomePlans: [
         plan({ id: 'garam', personName: '가람', amount: 2_970_000, dayOfMonth: 21 }),
         plan({ id: 'gone', personName: '가람', amount: 1, dayOfMonth: 1, deleted: true }),
         plan({ id: 'old', personName: '나래', amount: 1, dayOfMonth: 1, startMonth: '2026-01', endMonth: '2026-10' }),
       ],
     });
-    expect(pendingIncomeRecords(d, '2026-11-30', 'a@x', NOW)).toEqual([]);
     expect(plannedIncome(d, '2026-11')).toBe(2_970_000);
-    expect(plannedIncome(household(), '2026-11', salary.id)).toBe(5_970_000);
+  });
+
+  it('직접 기록한 월급은 가장 가까운 계획 몫으로 받은 것으로 봐요 (예측이 두 번 세지 않게)', () => {
+    const d = household({ transfers: [transfer({ id: 'in-19', date: '2026-11-19', kind: 'income', toAccountId: salary.id, amount: 2_950_000 })] });
+    const [garam, narae] = d.incomePlans;
+    expect(incomeRecorded(d, garam!, '2026-11')).toBe(true);
+    expect(incomeRecorded(d, narae!, '2026-11')).toBe(false);
+  });
+
+  it('예전에 자동으로 만든 월급 기록이 직접 기록한 월급과 겹치면 겹친 것만 지워요 (다시 해도 같아요)', () => {
+    const auto = transfer({ id: incomeRecordId('garam', '2026-11'), date: '2026-11-21', kind: 'income', toAccountId: salary.id, amount: 2_970_000 });
+    const autoNarae = transfer({ id: incomeRecordId('narae', '2026-11'), date: '2026-11-25', kind: 'income', toAccountId: salary.id, amount: 3_000_000 });
+    const mine = transfer({ id: 'in-19', date: '2026-11-19', kind: 'income', toAccountId: salary.id, amount: 2_950_000 });
+    const d = household({ transfers: [auto, autoNarae, mine] });
+    const gone = duplicateAutoIncome(d, NOW);
+    expect(gone.map((t) => [t.id, t.deleted])).toEqual([[auto.id, true]]);
+    const after = { ...d, transfers: d.transfers.map((t) => gone.find((g) => g.id === t.id) ?? t) };
+    expect(duplicateAutoIncome(after, NOW)).toEqual([]);
   });
 });
 
 describe('나머지 전부 보내기', () => {
   it('같은 날 정한 금액을 먼저 보내고 남은 돈을 모두 보내요 (예: 297만 − 260.06만 = 36.94만)', () => {
-    const recs = pendingAutoRecords(household(), '2026-11-21', 'a@x', NOW);
+    const recs = pendingAutoRecords(household({ transfers: [in21] }), '2026-11-21', 'a@x', NOW);
     const rest = recs.transfers.find((t) => t.id === autoTransferId('a-rest-21', '2026-11'))!;
     expect(rest).toMatchObject({ fromAccountId: salary.id, toAccountId: reservoir.id, amount: 369_400, ruleId: 'a-rest-21', date: '2026-11-21' });
-    expect(accountBalance(withRecords(household(), '2026-11-21'), salary.id, '2026-11-21')).toBe(0);
+    expect(accountBalance(withRecords(household({ transfers: [in21] }), '2026-11-21'), salary.id, '2026-11-21')).toBe(0);
     // 25일 규칙은 아직
     expect(recs.transfers.some((t) => t.id === autoTransferId('a-rest-25', '2026-11'))).toBe(false);
   });
 
   it('늦게 열어 두 월급날이 함께 밀려 있어도 날짜 순으로 각자 그날 남은 돈만 보내요', () => {
-    const recs = pendingAutoRecords(household(), '2026-11-26', 'a@x', NOW);
+    const recs = pendingAutoRecords(household({ transfers: [in21, in25] }), '2026-11-26', 'a@x', NOW);
     const amount = (id: string) => recs.transfers.find((t) => t.id === autoTransferId(id, '2026-11'))?.amount;
     expect(amount('a-rest-21')).toBe(369_400);
     expect(amount('a-rest-25')).toBe(2_200_000);
     // 금액 0 인 정한 금액 배분(주식)은 기록하지 않아요
     expect(recs.transfers.some((t) => t.ruleId === 'r25-sav')).toBe(false);
-    const after = withRecords(household(), '2026-11-26');
+    const after = withRecords(household({ transfers: [in21, in25] }), '2026-11-26');
     expect(accountBalance(after, salary.id, '2026-11-26')).toBe(0);
     expect(accountBalance(after, reservoir.id, '2026-11-26')).toBe(2_569_400);
   });
 
   it('다시 계산해도 같은 기록이 또 생기지 않고, 한 번 기록된 금액은 그대로예요', () => {
-    const d = withRecords(household(), '2026-11-21');
+    const d = withRecords(household({ transfers: [in21] }), '2026-11-21');
     expect(pendingAutoRecords(d, '2026-11-21', 'a@x', NOW)).toEqual({ transfers: [], expenses: [] });
     // 21일 날짜로 돈이 더 들어와도 21일 나머지는 그대로, 25일 나머지 때 함께 나가요
     const late = { ...d, transfers: [...d.transfers, transfer({ date: '2026-11-21', kind: 'income', toAccountId: salary.id, amount: 100_000 })] };
     expect(pendingAutoRecords(late, '2026-11-22', 'a@x', NOW).transfers).toEqual([]);
-    const rest25 = pendingAutoRecords(late, '2026-11-25', 'a@x', NOW).transfers.find((t) => t.id === autoTransferId('a-rest-25', '2026-11'));
+    const late25 = { ...late, transfers: [...late.transfers, in25] };
+    const rest25 = pendingAutoRecords(late25, '2026-11-25', 'a@x', NOW).transfers.find((t) => t.id === autoTransferId('a-rest-25', '2026-11'));
     expect(rest25?.amount).toBe(2_300_000);
   });
 
@@ -157,7 +172,7 @@ describe('예측과 미리보기', () => {
       expect(est.get(`a-rest-25:${m}`)).toBe(2_200_000);
     }
     // 이미 기록된 회차는 빼요
-    const est2 = projectRemainders(withRecords(household(), '2026-11-21'), '2026-11-21', 2);
+    const est2 = projectRemainders(withRecords(household({ transfers: [in21] }), '2026-11-21'), '2026-11-21', 2);
     expect(est2.has('a-rest-21:2026-11')).toBe(false);
     expect(est2.get('a-rest-25:2026-11')).toBe(2_200_000);
   });
@@ -212,5 +227,134 @@ describe('예전 가계부', () => {
     const recs = pendingAutoRecords(legacy, '2026-11-02', 'a@x', NOW);
     expect(recs.transfers.map((t) => [t.id, t.amount, t.kind])).toEqual([[autoTransferId('old', '2026-11'), 100_000, 'transfer']]);
     expect(plannedIncome(legacy, '2026-11')).toBe(0);
+  });
+});
+
+describe('월급이 들어온 날 배분하기', () => {
+  /** 수입 계획 없이 월급을 손으로 기록하는 가계부 */
+  const manual = (extra: Partial<LedgerData> = {}) => household({ incomePlans: [], ...extra });
+  const income = (date: string, amount: number) => transfer({ id: `in-${date}`, date, kind: 'income', toAccountId: salary.id, amount });
+
+  it('월급이 배분일보다 일찍 들어오면 그날 바로 정한 금액과 나머지를 보내요 (예: 11/19 에 295만 → 21일 배분을 19일에)', () => {
+    const data = manual({ transfers: [income('2026-11-19', 2_950_000)] });
+    const recs = pendingAutoRecords(data, '2026-11-19', 'a@x', NOW);
+    const at = (id: string) => recs.transfers.find((t) => t.id === autoTransferId(id, '2026-11'));
+    expect(at('r21-a')).toMatchObject({ date: '2026-11-19', amount: 828_000 });
+    expect(at('r21-b')).toMatchObject({ date: '2026-11-19', amount: 1_272_600 });
+    expect(at('r21-ev')).toMatchObject({ date: '2026-11-19', amount: 500_000 });
+    // 295만 − 260.06만 = 34.94만이 저수지로
+    expect(at('a-rest-21')).toMatchObject({ date: '2026-11-19', amount: 349_400 });
+    // 25일 몫은 아직 (그 몫의 수입이 없어요)
+    expect(at('r25-a')).toBeUndefined();
+    expect(accountBalance(withRecords(data, '2026-11-19'), salary.id, '2026-11-19')).toBe(0);
+  });
+
+  it('월급이 배분일보다 늦게 들어오면, 배분일에 0원이라 못 보낸 나머지를 들어온 날 보내요', () => {
+    // 21일에 열었을 때는 수입이 없어 정한 금액만 나가고 나머지는 0 → 기록 안 됨
+    const before = withRecords(manual(), '2026-11-21');
+    expect(before.transfers.some((t) => t.id === autoTransferId('a-rest-21', '2026-11'))).toBe(false);
+    // 22일에 월급 297만을 기록하면 그날 남은 돈 36.94만을 보내요
+    const data = { ...before, transfers: [...before.transfers, income('2026-11-22', 2_970_000)] };
+    const rest = pendingAutoRecords(data, '2026-11-22', 'a@x', NOW).transfers.find((t) => t.id === autoTransferId('a-rest-21', '2026-11'));
+    expect(rest).toMatchObject({ date: '2026-11-22', amount: 369_400 });
+  });
+
+  it('두 사람 월급이 한 통장으로 들어오면 가장 가까운 월급날 몫으로 나눠요', () => {
+    const data = manual({ transfers: [income('2026-11-20', 2_970_000), income('2026-11-24', 3_000_000)] });
+    const recs = pendingAutoRecords(data, '2026-11-24', 'a@x', NOW);
+    const at = (id: string) => recs.transfers.find((t) => t.id === autoTransferId(id, '2026-11'));
+    expect(at('r21-a')?.date).toBe('2026-11-20');
+    expect(at('r25-a')?.date).toBe('2026-11-24');
+    expect(at('a-rest-21')).toMatchObject({ date: '2026-11-20', amount: 369_400 });
+    expect(at('a-rest-25')).toMatchObject({ date: '2026-11-24', amount: 2_200_000 });
+  });
+
+  it('수입 계획이 있어도 수입은 만들지 않고, 손으로 넣은 295만으로 21일 몫을 배분해요', () => {
+    const data = household({ transfers: [income('2026-11-19', 2_950_000)] });
+    const auto = pendingAutoRecords(data, '2026-11-21', 'a@x', NOW);
+    expect(auto.transfers.some((t) => t.kind === 'income')).toBe(false);
+    expect(auto.transfers.find((t) => t.id === autoTransferId('a-rest-21', '2026-11'))).toMatchObject({ date: '2026-11-19', amount: 349_400 });
+  });
+
+  it('수입이 없으면 예전처럼 정해 둔 날에 배분해요', () => {
+    const recs = pendingAutoRecords(household(), '2026-11-21', 'a@x', NOW);
+    expect(recs.transfers.find((t) => t.id === autoTransferId('r21-a', '2026-11'))?.date).toBe('2026-11-21');
+  });
+});
+
+describe('실제 들어온 월급 · 수입 계획 바꾸기 권장', () => {
+  const pay = (date: string, amount: number) => transfer({ id: `pay-${date}`, date, kind: 'income', toAccountId: salary.id, amount });
+  const garam = (d: LedgerData) => d.incomePlans.find((p) => p.id === 'garam')!;
+
+  it('그달 월급을 기록했으면 월급날 미리보기는 실제 금액(295만), 계획(297만)은 따로', () => {
+    const d = household({ transfers: [pay('2026-11-20', 2_950_000)] });
+    expect(recordedIncomeAmount(d, garam(d), '2026-11')).toBe(2_950_000);
+    const p21 = paydayPlans(d, '2026-11', salary.id).find((p) => p.day === 21)!;
+    expect(p21).toMatchObject({ income: 2_950_000, planned: 2_970_000, actual: true });
+    // 25일은 아직 기록 전이라 계획 그대로
+    expect(paydayPlans(d, '2026-11', salary.id).find((p) => p.day === 25)).toMatchObject({ income: 3_000_000, actual: false });
+  });
+
+  it('한 달만 다르면 권장하지 않고, 최근 기록된 달 2~3개 중 2개 이상 다르면 평균(1,000원 반올림)으로 권장해요', () => {
+    const early = (d: LedgerData) => ({
+      ...d,
+      accounts: d.accounts.map((a) => ({ ...a, openingDate: '2026-08-01' })),
+      incomePlans: d.incomePlans.map((p) => ({ ...p, startMonth: '2026-08' })),
+    });
+    const one = early(household({ transfers: [pay('2026-11-20', 2_950_000), pay('2026-10-21', 2_970_000)] }));
+    expect(incomePlanSuggestion(one, garam(one), '2026-11-21')).toBeNull();
+    const two = early(household({ transfers: [pay('2026-11-20', 2_950_000), pay('2026-10-21', 2_951_000), pay('2026-09-21', 2_970_000)] }));
+    expect(incomePlanSuggestion(two, garam(two), '2026-11-21')).toMatchObject({ average: 2_957_000, months: ['2026-11', '2026-10', '2026-09'] });
+    // 평균이 계획과 같으면 없음
+    const same = early(household({ transfers: [pay('2026-11-20', 2_960_000), pay('2026-10-21', 2_980_000)] }));
+    expect(incomePlanSuggestion(same, garam(same), '2026-11-21')).toBeNull();
+  });
+});
+
+/** 월급이 한 월급날 몫으로 두 번 들어오면 (21일 · 24일) 저수지로 따로따로 보내요 (2026-11) */
+describe('나머지 전부 보내기 — 월급이 들어올 때마다 따로', () => {
+  const base = () =>
+    emptyLedger({
+      accounts: [salary, livA, reservoir],
+      rules: [r('fix', livA.id, 1_000_000, 21), r('rest', reservoir.id, 0, 21, 'remainder')],
+    });
+  const pay21 = transfer({ id: 'p-21', date: '2026-11-21', kind: 'income', toAccountId: salary.id, amount: 3_000_000 });
+  const pay24 = transfer({ id: 'p-24', date: '2026-11-24', kind: 'income', toAccountId: salary.id, amount: 2_000_000 });
+  const toReservoir = (d: LedgerData) =>
+    d.transfers.filter((t) => !t.deleted && t.ruleId === 'rest').map((t) => [t.id, t.date, t.amount]);
+
+  it('21일에 보낸 건은 그대로, 24일 월급은 따로 한 건 더 (합치지 않아요)', () => {
+    // 21일: 월급 300만 − 생활비 100만 = 200만 저수지로
+    const d21 = withRecords({ ...base(), transfers: [pay21] }, '2026-11-21');
+    expect(toReservoir(d21)).toEqual([[autoTransferId('rest', '2026-11'), '2026-11-21', 2_000_000]]);
+    // 보냈어요를 누른 뒤 24일 월급이 들어오면 그 200만만 따로 보내요
+    const sent = { ...d21, transfers: d21.transfers.map((t) => (t.ruleId === 'rest' ? { ...t, sentAt: NOW } : t)) };
+    const d24 = withRecords({ ...sent, transfers: [...sent.transfers, pay24] }, '2026-11-24');
+    expect(toReservoir(d24)).toEqual([
+      [autoTransferId('rest', '2026-11'), '2026-11-21', 2_000_000],
+      [`${autoTransferId('rest', '2026-11')}@2026-11-24`, '2026-11-24', 2_000_000],
+    ]);
+    expect(d24.transfers.find((t) => t.id === autoTransferId('rest', '2026-11'))?.sentAt).toBe(NOW);
+    expect(accountBalance(d24, salary.id, '2026-11-24')).toBe(0);
+  });
+
+  it('두 월급을 한꺼번에 기록해도 날짜마다 따로 보내요', () => {
+    const d = withRecords({ ...base(), transfers: [pay21, pay24] }, '2026-11-24');
+    expect(toReservoir(d)).toEqual([
+      [autoTransferId('rest', '2026-11'), '2026-11-21', 2_000_000],
+      [`${autoTransferId('rest', '2026-11')}@2026-11-24`, '2026-11-24', 2_000_000],
+    ]);
+    // 다시 열어도 더 만들지 않아요
+    expect(pendingAutoRecords(d, '2026-11-24', 'a@x', NOW).transfers).toEqual([]);
+  });
+
+  it('예전에 합쳐진 한 건을 지우면 날짜마다 다시 만들어요', () => {
+    const merged = transfer({ id: autoTransferId('rest', '2026-11'), date: '2026-11-24', kind: 'transfer', fromAccountId: salary.id, toAccountId: reservoir.id, amount: 4_000_000, ruleId: 'rest', deleted: true });
+    const fix = transfer({ id: autoTransferId('fix', '2026-11'), date: '2026-11-21', kind: 'transfer', fromAccountId: salary.id, toAccountId: livA.id, amount: 1_000_000, ruleId: 'fix' });
+    const d = withRecords({ ...base(), transfers: [pay21, pay24, fix, merged] }, '2026-11-24');
+    expect(toReservoir(d)).toEqual([
+      [`${autoTransferId('rest', '2026-11')}@2026-11-21`, '2026-11-21', 2_000_000],
+      [`${autoTransferId('rest', '2026-11')}@2026-11-24`, '2026-11-24', 2_000_000],
+    ]);
   });
 });

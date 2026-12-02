@@ -38,6 +38,15 @@ export interface Account {
   /** 주인 이메일 (선택). 빈 셀은 null */
   ownerEmail: string | null;
   deleted: boolean;
+  /** 은행 이름 ('오늘 보낼 돈'에 보여요). 나중에 더한 칸이라 없을 수 있어요 */
+  bank?: string;
+  /** 계좌번호 ('오늘 보낼 돈'에서 복사해요). 나중에 더한 칸이라 없을 수 있어요 */
+  accountNumber?: string;
+  /**
+   * 보낼 곳 (2026-11): 잔액을 관리하지 않고 월급에서 돈을 보내기만 하는 곳 (각자 생활비 · 용돈).
+   * 이름 · 은행 · 계좌번호 · 주인만 쓰고, 통장 목록 · 잔액에는 안 보여요. 그 사람 생활비 기록을 묶는 이름표로 계속 써요
+   */
+  payee?: boolean;
 }
 
 /**
@@ -65,6 +74,8 @@ export interface AllocationRule {
    * 금액을 확인하거나 고치면 지워요
    */
   needsReview?: boolean;
+  /** 은행 자동이체로 보내는 배분 ('오늘 보낼 돈'에서 따로 보내지 않아요. 금액이 바뀌면 바꿔 달라고 알려요) */
+  autoDebit?: boolean;
   deleted: boolean;
 }
 
@@ -113,6 +124,8 @@ export interface Transfer {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   deleted: boolean;
+  /** '오늘 보낼 돈'에서 [보냈어요]를 누른 시각 (배분 이체). 나중에 더한 칸이라 없을 수 있어요 */
+  sentAt?: string;
 }
 
 /**
@@ -293,7 +306,8 @@ export interface Trip {
   deleted: boolean;
 }
 
-export type MonthEndChoice = 'pending' | 'reservoir' | 'carryover';
+/** allowance = 남은 돈을 주인 용돈 통장으로 (개인 지출용, 2026-11) */
+export type MonthEndChoice = 'pending' | 'reservoir' | 'carryover' | 'allowance';
 
 /** 월말 항목별 남은 돈. categoryId=null 은 예전 '생활비' 한 줄 또는 '기타(예산 없음)' 묶음 */
 export interface MonthEndItem {
@@ -318,6 +332,11 @@ export interface MonthEnd {
    * null = 예전 기록 (항목 구분 없음) → 이월 금액 전체가 categoryId=null 묶음으로 간다
    */
   items: MonthEndItem[] | null;
+  /**
+   * 넘친 돈은 언제나 다음 달 같은 항목에서 빼요 (2026-11부터 고른 달). 이때 leftover 는 남은 항목(양수)만의 합이고,
+   * 저수지 · 용돈으로 보내도 넘친 항목(음수)은 다음 달로 넘어가요. 예전 기록(없음)은 예전처럼 합계로 셈
+   */
+  overCarried?: boolean;
 }
 
 export interface Category {
@@ -484,6 +503,10 @@ export interface LivingWeekly {
   usesLeft: number;
   /** 한 번에 쓸 돈 (100원 내림, 0 아래면 0) */
   perUse: Won;
+  /** 이번 주 쓸 돈 (이번 주 쓴 돈 포함, 이번 주 몫 횟수만큼) */
+  weekBudget: Won;
+  /** 이번 주 남은 돈 = weekBudget − 이번 주 쓴 돈 (횟수를 다 써도 보여요, 음수 = 넘음) */
+  weekLeft: Won;
 }
 
 export interface LivingStatus {
@@ -508,7 +531,10 @@ export interface LivingStatus {
 /** 아직 고르지 않은 월말 처리 (항목별 남은 돈 포함) */
 export interface PendingMonthEnd {
   month: YearMonth;
+  /** 남은 항목(양수)만의 합. 이 돈의 갈 곳을 골라요 */
   leftover: Won;
+  /** 넘친 항목(음수)의 합 (0 이하). 고르지 않아도 다음 달 같은 항목에서 빠져요 */
+  over: Won;
   items: (MonthEndItem & { name: string; icon: string })[];
 }
 

@@ -7,7 +7,8 @@ import { useLedger } from '@/state';
 import { Button, Card, cx, useToast } from '@/ui';
 import styles from './claims.module.css';
 
-export const SETTLE_HREF = '/plan/settle';
+/** 정산: 이벤트 화면의 달별 내역 (2026-11 정산 화면을 합쳤어요) */
+export const SETTLE_HREF = '/plan#paid';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -47,7 +48,7 @@ export function peopleManText(people: { name: string; amount: number }[]): strin
 }
 
 /**
- * 홈의 이번 달 이벤트통장 한 줄 (PLAN 4-9). 이벤트 화면의 정산은 맨 위 숫자 띠(plan/KpiStrip)에 있어요.
+ * 홈의 이번 달 이벤트통장 한 줄 (PLAN 4-9). 이벤트 화면의 정산은 맨 위 정산 줄(plan/SettleLine) 띠(plan/KpiStrip)에 있어요.
  * 쓴 돈 = 이번 달 오늘까지 쓴 이벤트통장 지출(청구 포함, 쓴 날 기준), 예정 = 남은 일정 · 할부 + 미리 기록한 이번 달 지출 (eventMonthUsage)
  */
 export function SettlementCard({ className }: { home?: boolean; className?: string }) {

@@ -36,12 +36,21 @@ function claim(id: string, p: Partial<Expense> & Pick<Expense, 'amount' | 'date'
 }
 
 /** 가람 · 나래 두 사람, 이벤트통장 매달 21일 50만 적립 */
-function ledger(p: Partial<LedgerData> = {}): LedgerData {
+/** 이번 달 적립 50만이 이미 들어온 기록 (줄 수 있는 돈은 지금 실제 잔액으로만 세요, 2026-11) */
+const contributed = () =>
+  transfer({ id: autoTransferId('r-event', '2026-11'), date: '2026-11-05', amount: 500_000, fromAccountId: 'inc-a', toAccountId: 'event', ruleId: 'r-event' });
+
+/** opts.contributed: 이번 달 적립이 이미 들어왔는지 (기본 들어옴). 적립 · 들어올 돈 셈을 볼 때만 false */
+function ledger(p: Partial<LedgerData> = {}, opts: { contributed?: boolean } = {}): LedgerData {
+  const mine = p.transfers ?? [];
+  const already = mine.some((t) => t.id === autoTransferId('r-event', '2026-11'));
+  const base = opts.contributed === false || already ? [] : [contributed()];
   return emptyLedger({
     accounts: [incomeA, incomeB, fixedAcc, eventAcc, reservoirAcc],
     rules: [contribution],
     categories: [giftCat, foodCat],
     ...p,
+    transfers: [...base, ...mine],
   });
 }
 
@@ -54,9 +63,7 @@ function scenario(p: Partial<LedgerData> = {}): LedgerData {
       claim('c2', { amount: 350_000, date: '2026-10-02', claimDue: '2026-11-05', paidBy: '나래' }),
       claim('c3', { amount: 120_000, date: '2026-10-15' }),
       claim('c4', { amount: 50_000, date: '2026-11-08', claimDue: '2026-12-21', paidBy: '나래' }),
-      claim('f1', { amount: 30_000, date: '2026-10-20', accountId: 'fixed', paidBy: '나래' }),
-      claim('r1', { amount: 80_000, date: '2026-08-01', accountId: 'res', claimDue: '2026-08-01' }),
-      claim('r2', { amount: 40_000, date: '2026-08-03', accountId: 'res', claimDue: '2026-08-03' }),
+      // 생활비 · 저수지 통장에 기록한 청구도 이벤트통장에서 돌려줘요 (2026-11) — 아래 '개인 돈은 모두 이벤트통장에서'에서 따로 봐요
     ],
     ...p,
   });
@@ -85,9 +92,14 @@ describe('지급할 수 있는 돈', () => {
     expect(s.date).toBe('2026-11-21');
     expect(s.balance).toBe(600_000);
     expect(s.reserved).toBe(100_000);
-    expect(s.payable).toBe(500_000);
+    // 밀린 청구(c1 20만 · c2 35만)를 일정보다 먼저: 60만 안에서 55만, 일정 10만 몫은 5만 모자라요
+    expect(s.payable).toBe(550_000);
+    expect(s.plannedShort).toEqual({ month: '2026-11', amount: 50_000 });
 
-    const tight = scenario({ events: [event({ date: '2026-11-28', amount: 900_000, accountId: 'event' })] });
+    // 밀린 청구가 없으면 잔액 − 이번 달 남은 일정, 0 아래로는 안 내려가요
+    const noClaims = { ...scenario(), expenses: [] };
+    expect(computeSettlement(noClaims, TODAY).payable).toBe(500_000);
+    const tight = { ...noClaims, events: [event({ date: '2026-11-28', amount: 900_000, accountId: 'event' })] };
     expect(computeSettlement(tight, TODAY).payable).toBe(0);
   });
 
@@ -100,11 +112,11 @@ describe('지급할 수 있는 돈', () => {
     expect(balanceWithScheduled(recorded, 'event', '2026-11-25', '2026-11-25')).toBe(600_000);
     const after = computeSettlement({ ...scenario(), transfers: recorded.transfers }, '2026-11-25');
     expect(after.asOf).toBe('2026-11-25');
-    expect(after.payable).toBe(500_000);
+    expect(after.payable).toBe(550_000);
   });
 
   it('적립일 전 날짜면 그날 적립은 아직 없어요', () => {
-    expect(balanceWithScheduled(ledger(), 'event', TODAY, '2026-11-20')).toBe(100_000);
+    expect(balanceWithScheduled(ledger({}, { contributed: false }), 'event', TODAY, '2026-11-20')).toBe(100_000);
   });
 
   it('이미 쓴 일정(썼어요)은 남은 일정에서 빠져요', () => {
@@ -143,19 +155,19 @@ describe('나누기 (오래된 순 · first-fit · 쪼개지 않음)', () => {
 describe('이번 달 정산', () => {
   it('사람별 이번 달 지급 · 다음 달로 넘어가요 · 저수지 몫 · 정산일이 안 된 돈', () => {
     const s = computeSettlement(scenario(), TODAY);
-    // 이벤트통장 몫 50만: 가람 20만(9월) → 나래 35만(안 들어감) → 가람 12만. 고정지출통장 몫(나래 3만)은 한도 없이
+    // 밀린 청구를 일정보다 먼저, 60만 안에서 오래된 순: 가람 20만(9월) → 나래 35만 → 가람 12만(안 들어감)
     expect(s.pay.map((g) => [g.name, g.amount])).toEqual([
-      ['가람', 320_000],
-      ['나래', 30_000],
+      ['가람', 200_000],
+      ['나래', 350_000],
     ]);
-    expect(ids(s.pay)).toEqual(['c1', 'c3', 'f1']);
-    expect(s.eventPayTotal).toBe(320_000);
-    expect(s.payTotal).toBe(350_000);
-    expect(s.carry.map((g) => [g.name, g.amount])).toEqual([['나래', 350_000]]);
-    expect(s.carryTotal).toBe(350_000);
-    expect(s.reservoir.map((g) => [g.name, g.amount, g.claims.length])).toEqual([['가람', 120_000, 2]]);
+    expect(ids(s.pay)).toEqual(['c1', 'c2']);
+    expect(s.eventPayTotal).toBe(550_000);
+    expect(s.payTotal).toBe(550_000);
+    expect(s.carry.map((g) => [g.name, g.amount])).toEqual([['가람', 120_000]]);
+    expect(s.carryTotal).toBe(120_000);
+    expect(s.reservoir).toEqual([]);
     expect(s.upcoming.map((g) => [g.name, g.amount, g.due])).toEqual([['나래', 50_000, '2026-12-21']]);
-    expect(s.spare).toBe(180_000);
+    expect(s.spare).toBe(0);
     expect(s.dueNow).toBe(true);
   });
 
@@ -185,19 +197,19 @@ describe('이번 달 정산', () => {
     // 다시 눌러도(같은 키를 덮어써도) 하나만
     const ids2 = settleRows(once, ids([garam]));
     expect(ids2).toEqual([]);
-    // 가람이 낸 돈(−32만)이 돌아와 제자리. 남은 건 아직 안 받은 저수지 몫 12만
-    expect(accountBalance(d, 'inc-a', TODAY)).toBe(-440_000);
-    expect(accountBalance(once, 'inc-a', TODAY)).toBe(-120_000);
-    expect(accountBalance(once, 'event', TODAY)).toBe(100_000 - 320_000);
-    // 지급한 만큼 지급할 수 있는 돈이 줄고, 넘어가는 돈은 그대로
-    expect(after.payable).toBe(500_000 - 320_000);
-    expect(after.carry.map((g) => g.amount)).toEqual([350_000]);
+    // 가람이 낸 돈(−20만)이 돌아와요. 남은 건 넘어가는 12만 (가람 수입통장은 이번 달 적립 50만도 보냈어요)
+    expect(accountBalance(d, 'inc-a', TODAY)).toBe(-320_000 - 500_000);
+    expect(accountBalance(once, 'inc-a', TODAY)).toBe(-120_000 - 500_000);
+    expect(accountBalance(once, 'event', TODAY)).toBe(600_000 - 200_000);
+    // 지급한 만큼 지급할 수 있는 돈이 줄고(남은 밀린 청구 35만), 넘어가는 돈은 그대로
+    expect(after.payable).toBe(350_000);
+    expect(after.carry.map((g) => g.amount)).toEqual([120_000]);
 
     const all = withTransfers(once, settleRows(once, ids(after.pay)));
     const done = computeSettlement(all, TODAY);
     expect(done.pay).toEqual([]);
-    expect(done.carryTotal).toBe(350_000);
-    expect(done.spare).toBe(180_000);
+    expect(done.carryTotal).toBe(120_000);
+    expect(done.spare).toBe(0);
   });
 
   it('[저수지에서 빌려 지급]: 저수지 −, 낸 사람 +, 이벤트통장 그대로, 저수지에 갚을 돈이 생겨요', () => {
@@ -206,50 +218,20 @@ describe('이번 달 정산', () => {
     const before = allBalances(d, TODAY);
     const borrowed = withTransfers(d, settleRows(d, ids(s.carry), { borrow: true }));
     const after = allBalances(borrowed, TODAY);
-    expect(after.res).toBe(before.res! - 350_000);
-    expect(after['inc-b']).toBe(before['inc-b']! + 350_000);
+    expect(after.res).toBe(before.res! - 120_000);
+    expect(after['inc-a']).toBe(before['inc-a']! + 120_000);
     expect(after.event).toBe(before.event);
     const s2 = computeSettlement(borrowed, TODAY);
     expect(s2.carry).toEqual([]);
-    expect(s2.loan.balance).toBe(350_000);
-    expect(s2.loan.entries.map((e) => [e.kind, e.expenseId])).toEqual([['claim', 'c2']]);
-    expect(isClaimPaidFromReservoir(borrowed, 'c2')).toBe(true);
-    expect(claimMessageFor(borrowed, borrowed.expenses.find((e) => e.id === 'c2')!, TODAY)).toBe('나래에게 저수지에서 돌려줬어요');
+    expect(s2.loan.balance).toBe(120_000);
+    expect(s2.loan.entries.map((e) => [e.kind, e.expenseId])).toEqual([['claim', 'c3']]);
+    expect(isClaimPaidFromReservoir(borrowed, 'c3')).toBe(true);
+    expect(claimMessageFor(borrowed, borrowed.expenses.find((e) => e.id === 'c3')!, TODAY)).toBe('가람에게 저수지에서 돌려줬어요');
     // 예측: 돌려준 청구가 빠지고, 빌린 돈은 이체로 한 번만
     const p1 = projectEventAccount(d, TODAY).months[0]!;
     const p2 = projectEventAccount(borrowed, TODAY).months[0]!;
-    expect(p2.claims ?? 0).toBe((p1.claims ?? 0) - 350_000);
-    expect(p2.endBalance).toBe(p1.endBalance + 350_000);
-  });
-
-  it('저수지통장 청구는 저수지 몫: 이벤트통장 한도와 상관없고, 저수지에서 돌려줘도 빌린 돈이 아니에요', () => {
-    const d = scenario();
-    const s = computeSettlement(d, TODAY);
-    expect(ids(s.reservoir)).toEqual(['r1', 'r2']);
-    const paid = withTransfers(d, settleRows(d, ids(s.reservoir)));
-    expect(paid.transfers.every((t) => t.fromAccountId === 'res')).toBe(true);
-    const s2 = computeSettlement(paid, TODAY);
-    expect(s2.reservoir).toEqual([]);
-    expect(s2.loan.balance).toBe(0);
-    expect(s2.payable).toBe(s.payable);
-    expect(isClaimPaidFromReservoir(paid, 'r1')).toBe(true);
-    expect(accountBalance(paid, 'res', TODAY)).toBe(5_000_000 - 120_000);
-  });
-
-  it('가져온 저수지 청구 13건(낸 사람 한 명)은 저수지 그룹 한 줄로 모여요', () => {
-    const rows = Array.from({ length: 13 }, (_, i) =>
-      claim(`imp:x:exp:${i}`, { amount: 10_000 * (i + 1), date: `2026-0${(i % 9) + 1}-0${(i % 9) + 1}`, accountId: 'res', paidBy: '다온', claimAccountId: null, claimDue: '2026-10-01' }),
-    );
-    const d = ledger({ expenses: rows });
-    const s = computeSettlement(d, TODAY);
-    expect(s.reservoir).toHaveLength(1);
-    expect(s.reservoir[0]).toMatchObject({ name: '다온', amount: 910_000 });
-    expect(s.reservoir[0]!.claims).toHaveLength(13);
-    expect(s.pay).toEqual([]);
-    expect(s.carry).toEqual([]);
-    const groups = claimsBySource(d, pendingClaims(d, TODAY));
-    expect(groups.shared).toEqual([]);
-    expect(groups.reservoir.map((g) => [g.name, g.amount])).toEqual([['다온', 910_000]]);
+    expect(p2.claims ?? 0).toBe((p1.claims ?? 0) - 120_000);
+    expect(p2.endBalance).toBe(p1.endBalance + 120_000);
   });
 
   it('돌려줄 날이 된 청구가 없으면 홈에 보이지 않아요 (dueNow)', () => {
@@ -329,7 +311,7 @@ describe('저수지에서 빌린 돈 · 갚기', () => {
 
   it('바꾸기: 지출을 이벤트통장으로 옮기고 loan:<지출id> 이체 → 잔액은 그대로, 갚을 돈 +금액, 평소 쓰는 돈 기록에 들어가요', () => {
     const gift = expense({ id: 'gift', date: '2026-07-01', amount: 300_000, accountId: 'res', categoryId: 'cat-gift' });
-    const d = ledger({ expenses: [gift] });
+    const d = ledger({ expenses: [gift] }, { contributed: false });
     const converted: LedgerData = {
       ...d,
       expenses: [{ ...gift, accountId: 'event' }],
@@ -359,12 +341,12 @@ describe('저수지에서 빌린 돈 · 갚기', () => {
 });
 
 describe('하나씩 고르기 (정산 카드 항목 목록)', () => {
-  it('처음 골라 둔 것 = 이번 달 지급으로 나눈 청구 + 돌려줄 날이 된 저수지 청구', () => {
+  it('처음 골라 둔 것 = 이번 달 지급으로 나눈 청구 (통장 잔액 안)', () => {
     const s = computeSettlement(scenario(), TODAY);
-    expect([...defaultSettlementSelection(s)].sort()).toEqual(['c1', 'c3', 'f1', 'r1', 'r2']);
+    expect([...defaultSettlementSelection(s)].sort()).toEqual(['c1', 'c2']);
     const check = checkSettlementSelection(scenario(), s, defaultSettlementSelection(s));
-    expect(check).toMatchObject({ eventTotal: 320_000, excess: 0, fits: true, over: [] });
-    expect(check.total).toBe(200_000 + 120_000 + 30_000 + 80_000 + 40_000);
+    expect(check).toMatchObject({ eventTotal: 550_000, excess: 0, fits: true, over: [] });
+    expect(check.total).toBe(200_000 + 350_000);
   });
 
   it('넘어가는 청구까지 고르면 지급할 수 있는 돈보다 많아 넘는 금액과 빌려 줄 청구를 알려 줘요', () => {
@@ -372,12 +354,12 @@ describe('하나씩 고르기 (정산 카드 항목 목록)', () => {
     const s = computeSettlement(d, TODAY);
     const check = checkSettlementSelection(d, s, ['c1', 'c2', 'c3']);
     expect(check.eventTotal).toBe(670_000);
-    expect(check.excess).toBe(350_000);
+    expect(check.excess).toBe(120_000);
     expect(check.fits).toBe(false);
-    expect(check.over).toEqual(['c2']);
-    expect(check.within).toEqual(['c1', 'c3']);
+    expect(check.over).toEqual(['c3']);
+    expect(check.within).toEqual(['c1', 'c2']);
     // 고른 것을 바꾸면 다시 맞아요 (고정지출 · 저수지 청구는 한도와 견주지 않아요)
-    expect(checkSettlementSelection(d, s, ['c2', 'c3', 'f1', 'r1']).fits).toBe(true);
+    expect(checkSettlementSelection(d, s, ['c2', 'c3']).fits).toBe(true);
   });
 
   it('한 건만 지급하면 그 청구만 빠지고 같은 사람의 다른 청구는 남아요 (claim:<id> 이체 하나, 다시 넣어도 하나)', () => {
@@ -385,7 +367,7 @@ describe('하나씩 고르기 (정산 카드 항목 목록)', () => {
     const rows = settleRows(d, ['c3']);
     expect(rows.map((r) => r.id)).toEqual([claimTransferId('c3')]);
     const after = computeSettlement(withTransfers(d, rows), TODAY);
-    expect(ids(after.pay)).toEqual(['c1', 'f1']);
+    expect(ids(after.pay)).toEqual(['c1']);
     expect(after.pay.find((g) => g.name === '가람')!.amount).toBe(200_000);
     // 같은 키로 다시 써도(upsert) 한 번만 빠져요
     const twice = computeSettlement(withTransfers(d, rows), TODAY);
@@ -393,81 +375,8 @@ describe('하나씩 고르기 (정산 카드 항목 목록)', () => {
   });
 });
 
-describe('저수지통장 이벤트 청구 = 저수지에서 빌린 돈', () => {
-  // 이벤트통장에 돈이 없어 저수지 돈으로 낸 경조사 청구 (다온) + 저수지에서 지급할 청구(이벤트 아닌 카테고리)
-  const resEvent = (id: string, amount: number, date: string) =>
-    claim(id, { amount, date, accountId: 'res', categoryId: 'cat-gift', paidBy: '나래', claimDue: date });
-  const data = () =>
-    ledger({
-      expenses: [
-        resEvent('re1', 300_000, '2026-08-01'),
-        resEvent('re2', 150_000, '2026-09-01'),
-        claim('rn1', { amount: 40_000, date: '2026-08-05', accountId: 'res', categoryId: 'cat-food', claimDue: '2026-08-05' }),
-      ],
-    });
-
-  it('이벤트 카테고리 청구는 저수지에서 빌려 지급, 나머지는 저수지에서 지급으로 나눠요', () => {
-    const d = data();
-    const s = computeSettlement(d, TODAY);
-    expect(s.reservoirLoan.map((g) => [g.name, g.amount, g.claims.length])).toEqual([['나래', 450_000, 2]]);
-    expect(s.reservoirLoanTotal).toBe(450_000);
-    expect(s.reservoir.map((g) => [g.name, g.amount])).toEqual([['가람', 40_000]]);
-    expect(s.dueNow).toBe(true);
-    expect([...defaultSettlementSelection(s)].sort()).toEqual(['re1', 're2', 'rn1']);
-    // 빌려 지급할 청구는 지급할 수 있는 돈과 견주지 않아요
-    expect(checkSettlementSelection(d, s, ['re1', 're2']).fits).toBe(true);
-    const groups = claimsBySource(d, pendingClaims(d, TODAY));
-    expect(groups.reservoirLoan.map((g) => g.name)).toEqual(['나래']);
-    expect(groups.reservoir.map((g) => g.name)).toEqual(['가람']);
-  });
-
-  it('평소 쓰는 돈 기록에 이벤트통장 지출로 들어가요', () => {
-    const h = usualHistory(data(), 'event');
-    expect(h.byMonth.get('2026-08')?.get('cat-gift')).toBe(300_000);
-    expect(h.byMonth.get('2026-09')?.get('cat-gift')).toBe(150_000);
-    expect(h.byMonth.get('2026-08')?.get('cat-food')).toBeUndefined();
-  });
-
-  it('지급: 지출을 이벤트통장으로 옮기고 빌린 이체 + 돌려준 이체 → 저수지에 갚을 돈이 늘고 이벤트통장 잔액은 그대로', () => {
-    const d = data();
-    const before = allBalances(d, TODAY);
-    const moved: LedgerData = {
-      ...d,
-      expenses: d.expenses.map((e) => (e.id === 're1' ? { ...e, accountId: 'event' } : e)),
-    };
-    const paid = withTransfers(moved, settleRows(moved, ['re1'], { borrow: true }));
-    const after = allBalances(paid, TODAY);
-    expect(after.res).toBe(before.res! - 300_000);
-    expect(after.event).toBe(before.event);
-    expect(after['inc-b']).toBe(before['inc-b']! + 300_000);
-    expect(loanStatus(paid, TODAY).balance).toBe(300_000);
-    const s = computeSettlement(paid, TODAY);
-    expect(s.reservoirLoanTotal).toBe(150_000);
-  });
-
-  it('저수지에서 이미 돌려준 이벤트 청구를 찾아 갚을 돈으로 바꿀 수 있어요 (바꾼 뒤엔 다시 안 나와요, 잔액 그대로)', () => {
-    const d0 = data();
-    const settled = withTransfers(d0, settleRows(d0, ['re1', 're2', 'rn1'], { date: '2026-09-21' }));
-    expect(settledReservoirEventClaims(settled).map((e) => e.id)).toEqual(['re1', 're2']);
-    const before = allBalances(settled, TODAY);
-    // 바꾸기 (상태 계층과 같은 모양): 지출 → 이벤트통장, 돌려준 이체 → 이벤트통장에서, 빌린 이체 추가
-    const converted: LedgerData = {
-      ...settled,
-      expenses: settled.expenses.map((e) => (e.id === 're1' || e.id === 're2' ? { ...e, accountId: 'event' } : e)),
-      transfers: [
-        ...settled.transfers.map((t) => (t.id === claimTransferId('re1') || t.id === claimTransferId('re2') ? { ...t, fromAccountId: 'event' } : t)),
-        transfer({ id: claimLoanTransferId('re1'), date: '2026-09-21', amount: 300_000, fromAccountId: 'res', toAccountId: 'event' }),
-        transfer({ id: claimLoanTransferId('re2'), date: '2026-09-21', amount: 150_000, fromAccountId: 'res', toAccountId: 'event' }),
-      ],
-    };
-    expect(allBalances(converted, TODAY)).toEqual(before);
-    expect(loanStatus(converted, TODAY).balance).toBe(450_000);
-    expect(settledReservoirEventClaims(converted)).toEqual([]);
-  });
-});
-
 describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · planSettlement)', () => {
-  // 가람: 이벤트통장 청구 2건(하나는 넘어가요) · 나래: 저수지 돈으로 낸 이벤트 청구 · 생활비 청구(정산일 전)
+  // 가람: 이벤트통장 청구 2건(하나는 넘어가요) · 나래: 저수지 · 생활비 통장에 기록한 청구 (모두 이벤트통장에서 돌려줘요, 생활비는 정산일 전)
   const data = () =>
     ledger({
       expenses: [
@@ -483,7 +392,7 @@ describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · 
     const roster = settleRoster(s);
     expect(roster.map((p) => p.name)).toEqual(['가람', '나래']);
     expect(roster[0]!.items.map((i) => [i.claim.expense.id, i.kind])).toEqual([['e1', 'pay'], ['e2', 'carry']]);
-    expect(roster[1]!.items.map((i) => [i.claim.expense.id, i.kind])).toEqual([['re1', 'borrow'], ['f1', 'upcoming']]);
+    expect(roster[1]!.items.map((i) => [i.claim.expense.id, i.kind])).toEqual([['re1', 'pay'], ['f1', 'upcoming']]);
     expect(roster[1]!.amount).toBe(34_000);
   });
 
@@ -492,7 +401,7 @@ describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · 
     const sum = settlementSummary(s);
     expect(sum.total).toBe(1_224_000);
     expect(sum.people).toEqual([{ name: '가람', amount: 1_200_000 }, { name: '나래', amount: 24_000 }]);
-    expect(sum).toMatchObject({ fromEvent: 300_000, fromFixed: 0, fromReservoir: 0, borrow: 24_000, rest: 900_000, payable: 600_000 });
+    expect(sum).toMatchObject({ fromEvent: 324_000, fromFixed: 0, fromReservoir: 0, borrow: 0, rest: 900_000, payable: 600_000 });
     expect(sum.date).toBe('2026-11-21');
     expect(sum.carry?.amount).toBe(900_000);
     expect(sum.next).toEqual({ date: '2026-12-21', amount: 10_000 });
@@ -507,17 +416,18 @@ describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · 
     expect(settlementSummary(computeSettlement(ledger(), TODAY)).hasClaims).toBe(false);
   });
 
-  it('고른 것 나누기: 저수지 이벤트 청구는 늘 빌려 지급, 한도를 넘는 이벤트통장 청구는 over', () => {
+  it('고른 것 나누기: 어느 통장 청구든 이벤트통장 한도 안이면 지급, 넘는 것은 over', () => {
     const d = data();
     const s = computeSettlement(d, TODAY);
     const fit = planSettlement(d, s, ['e1', 're1']);
-    expect(fit).toMatchObject({ settle: ['e1'], over: [], borrow: ['re1'], total: 324_000, fits: true });
+    expect(fit).toMatchObject({ over: [], borrow: [], total: 324_000, fits: true });
+    expect([...fit.settle].sort()).toEqual(['e1', 're1']);
     const over = planSettlement(d, s, ['e1', 'e2', 're1', 'f1']);
     expect(over.fits).toBe(false);
     expect(over.excess).toBe(900_000);
     expect(over.over).toEqual(['e2']);
-    expect([...over.settle].sort()).toEqual(['e1', 'f1']);
-    expect(over.borrow).toEqual(['re1']);
+    expect([...over.settle].sort()).toEqual(['e1', 'f1', 're1']);
+    expect(over.borrow).toEqual([]);
     expect(over.claims.map((c) => c.expense.id)).toEqual(['e1', 'e2', 're1', 'f1']);
   });
 });
@@ -525,43 +435,47 @@ describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · 
 describe('이벤트통장이 모자라거나 줄 수 있는 돈보다 많이 고를 때', () => {
   /** 이벤트통장 시작 잔액만 바꾼 정산 예시 (21일 50만 적립 · 28일 일정 10만) */
   function withOpening(opening: number, expenses: Expense[]): LedgerData {
-    return ledger({
-      accounts: [incomeA, incomeB, fixedAcc, { ...eventAcc, openingBalance: opening }, reservoirAcc],
-      events: [event({ id: 'ev-nov', date: '2026-11-28', amount: 100_000, accountId: 'event', name: '돌잔치' })],
-      expenses,
-    });
+    // 21일 적립은 아직 안 들어왔어요 (줄 수 있는 돈은 실제 잔액까지만)
+    return ledger(
+      {
+        accounts: [incomeA, incomeB, fixedAcc, { ...eventAcc, openingBalance: opening }, reservoirAcc],
+        events: [event({ id: 'ev-nov', date: '2026-11-28', amount: 100_000, accountId: 'event', name: '돌잔치' })],
+        expenses,
+      },
+      { contributed: false },
+    );
   }
 
-  it('잔액이 음수면 들어올 돈이 먼저 메우고, 지급할 수 있는 돈이 0 이면 [지급했어요]는 막고 빌려 지급만 돼요', () => {
-    const d = withOpening(-450_000, [claim('n1', { amount: 50_000, date: '2026-11-01', claimDue: '2026-11-05' })]);
+  it('잔액이 음수면 줄 수 있는 돈은 0 (아직 안 들어온 적립은 세지 않아요), [지급했어요]는 막고 빌려 지급만 돼요', () => {
+    const d = withOpening(-450_000, [claim('n1', { amount: 60_000, date: '2026-11-01', claimDue: '2026-11-05' })]);
     const s = computeSettlement(d, TODAY);
     expect(s.recorded).toBe(-450_000);
     expect(s.incoming).toBe(500_000);
     expect(s.incomingOn).toBe('2026-11-21');
-    expect(s.available).toBe(50_000);
+    expect(s.available).toBe(0);
     expect(s.payable).toBe(0);
     expect(s.shortfall).toBe(450_000);
     expect(shortfallText(s)).toBe('이벤트통장이 450,000원 모자라요');
     expect(settleExplanation(s)).toBe(
-      '지갑(이벤트통장)이 45만 모자라고, 21일에 50만 들어와요. 이번 달 일정 10만을 빼면 줄 수 있는 돈은 0원이에요.',
+      '지갑(이벤트통장)이 45만 모자라요. 이번 달 일정 10만을 빼면 줄 수 있는 돈은 0원이에요. 21일에 50만이 들어오면 더 줄 수 있어요.',
     );
     expect(ids(s.pay)).toEqual([]);
     expect(ids(s.carry)).toEqual(['n1']);
 
     const plan = planSettlement(d, s, ['n1']);
-    expect(plan).toMatchObject({ settle: [], over: ['n1'], fits: false, excess: 50_000 });
-    expect(selectionLimitText(s, plan, true)).toBe('이벤트통장에서 줄 수 있는 돈이 없어요 · 나머지 5만은 저수지에서 빌려 줄 수 있어요');
-    expect(settleRefusal(d, s, ['n1'])).toBe('이벤트통장에서 줄 수 있는 돈이 없어요. 50,000원은 저수지에서 빌려 지급해 주세요');
+    expect(plan).toMatchObject({ settle: [], over: ['n1'], fits: false, excess: 60_000 });
+    expect(selectionLimitText(s, plan, true)).toBe('이벤트통장에서 줄 수 있는 돈이 없어요 · 나머지 6만은 저수지에서 빌려 줄 수 있어요');
+    expect(settleRefusal(d, s, ['n1'])).toBe('이벤트통장에서 줄 수 있는 돈이 없어요. 60,000원은 저수지에서 빌려 지급해 주세요');
   });
 
   it('일부만 들어가면 들어가는 것만 [지급했어요], 나머지는 저수지에서 빌려서만 줄 수 있어요', () => {
-    const d = withOpening(-300_000, [
+    const d = withOpening(200_000, [
       claim('a', { amount: 100_000, date: '2026-11-01', claimDue: '2026-11-05' }),
       claim('b', { amount: 250_000, date: '2026-11-02', claimDue: '2026-11-05' }),
     ]);
     const s = computeSettlement(d, TODAY);
     expect(s.payable).toBe(100_000);
-    expect(s.shortfall).toBe(300_000);
+    expect(s.shortfall).toBe(0);
     const check = checkSettlementSelection(d, s, ['a', 'b']);
     expect(check).toMatchObject({ within: ['a'], over: ['b'], excess: 250_000, withinEventTotal: 100_000, fits: false });
     expect(selectionLimitText(s, check, true)).toBe('이벤트통장에서 줄 수 있는 돈은 10만이에요 · 나머지 25만은 저수지에서 빌려 줄 수 있어요');
@@ -570,38 +484,39 @@ describe('이벤트통장이 모자라거나 줄 수 있는 돈보다 많이 고
     expect(settleRefusal(d, s, ['a', 'b'])).toBe('이벤트통장에서 줄 수 있는 돈은 100,000원이에요. 넘는 250,000원은 저수지에서 빌려 지급해 주세요');
     // 쉬운 설명
     expect(settleExplanation(s)).toBe(
-      '지갑(이벤트통장)이 30만 모자라고, 21일에 50만 들어와요. 이번 달 일정 10만을 빼면 줄 수 있는 돈은 10만이에요.',
+      '지갑(이벤트통장)에 20만 있어요. 밀린 돈 10만을 일정보다 먼저 돌려줘요. 이번 달 일정 10만을 빼면 더 줄 수 있는 돈은 0원이에요. 21일에 50만이 들어오면 더 줄 수 있어요.',
     );
     // 잔액이 음수가 아니면 모자란 돈 안내가 없어요
     const ok = computeSettlement(scenario(), TODAY);
     expect(shortfallText(ok)).toBeNull();
-    expect(settleExplanation(ok)).toBe('지갑(이벤트통장)에 10만 있고, 21일에 50만 들어와요. 이번 달 일정 10만을 빼면 줄 수 있는 돈은 50만이에요.');
+    expect(settleExplanation(ok)).toBe('지갑(이벤트통장)에 60만 있어요. 밀린 돈 55만을 일정보다 먼저 돌려줘요. 이 돈을 먼저 돌려주면 11월 일정에 5만이 모자라요.');
   });
 });
 
-describe('지난달에 못 준 청구를 먼저', () => {
-  /** 10월 정산일(10/21)에 못 준 청구 o1 · o2, 이번 달 청구 n1. 쓸 수 있는 돈 60만, 이번 달 일정 10만 */
+describe('밀린 청구를 일정보다 먼저', () => {
+  /** 10월 정산일(10/21)에 못 준 청구 o1 · o2, 이번 달 돌려줄 날이 지난 n1, 12월에 돌려줄 u1. 쓸 수 있는 돈 60만, 이번 달 일정 10만 */
   const d = ledger({
     events: [event({ id: 'ev-nov', date: '2026-11-28', amount: 100_000, accountId: 'event', name: '돌잔치' })],
     expenses: [
       claim('o1', { amount: 400_000, date: '2026-10-01', claimDue: '2026-10-21' }),
       claim('o2', { amount: 150_000, date: '2026-10-05', claimDue: '2026-10-21', paidBy: '나래' }),
       claim('n1', { amount: 50_000, date: '2026-11-01', claimDue: '2026-11-05' }),
+      claim('u1', { amount: 30_000, date: '2026-11-09', claimDue: '2026-12-21' }),
     ],
   });
 
-  it('이번 달 일정보다 먼저 쓸 수 있는 돈 전체에서 오래된 순으로 주고, 이번 달 청구는 남은 돈에서 일정을 뺀 만큼만', () => {
+  it('지난달 청구도 이번 달 돌려줄 날이 지난 청구도 이번 달 일정보다 먼저, 쓸 수 있는 돈 전체에서 오래된 순으로 줘요', () => {
     const s = computeSettlement(d, TODAY);
     expect(s.available).toBe(600_000);
-    expect(s.oldPay).toBe(550_000);
+    expect(s.oldPay).toBe(600_000);
     expect(s.freshLimit).toBe(0);
-    expect(s.payable).toBe(550_000);
-    expect(ids(s.pay)).toEqual(['o1', 'o2']);
-    expect(ids(s.carry)).toEqual(['n1']);
+    expect(s.payable).toBe(600_000);
+    expect(ids(s.pay).sort()).toEqual(['n1', 'o1', 'o2']);
+    expect(ids(s.carry)).toEqual([]);
     // 일정은 막지 않고 모자라는 돈을 알려 줘요
-    expect(s.plannedShort).toEqual({ month: '2026-11', amount: 50_000 });
+    expect(s.plannedShort).toEqual({ month: '2026-11', amount: 100_000 });
     expect(settleExplanation(s)).toBe(
-      '지갑(이벤트통장)에 10만 있고, 21일에 50만 들어와요. 지난달에 못 준 돈 55만을 먼저 돌려줘요. 이 돈을 먼저 돌려주면 11월 일정에 5만이 모자라요.',
+      '지갑(이벤트통장)에 60만 있어요. 밀린 돈 60만을 일정보다 먼저 돌려줘요. 이 돈을 먼저 돌려주면 11월 일정에 10만이 모자라요.',
     );
     // '지난달부터' 표시
     const all = [...s.pay, ...s.carry].flatMap((g) => g.claims);
@@ -612,23 +527,23 @@ describe('지난달에 못 준 청구를 먼저', () => {
     expect(m0.endBalance).toBe(600_000 - 100_000 - 600_000);
   });
 
-  it('지난달 청구 몫으로 잡아 둔 돈은 이번 달 청구에 쓰지 않아요 (지난달 청구를 빼고 골라도)', () => {
+  it('아직 돌려줄 날이 안 된 청구는 밀린 청구 몫과 일정을 남긴 돈에서만 줘요', () => {
     const s = computeSettlement(d, TODAY);
-    expect(checkSettlementSelection(d, s, ['o1', 'o2', 'n1'])).toMatchObject({ within: ['o1', 'o2'], over: ['n1'] });
-    expect(checkSettlementSelection(d, s, ['o2', 'n1'])).toMatchObject({ within: ['o2'], over: ['n1'] });
-    expect(settleRefusal(d, s, ['n1'])).not.toBeNull();
-    expect(settleRefusal(d, s, ['o1', 'o2'])).toBeNull();
+    expect(checkSettlementSelection(d, s, ['o1', 'o2', 'n1'])).toMatchObject({ within: ['o1', 'o2', 'n1'], over: [] });
+    expect(checkSettlementSelection(d, s, ['o2', 'u1'])).toMatchObject({ within: ['o2'], over: ['u1'] });
+    expect(settleRefusal(d, s, ['u1'])).not.toBeNull();
+    expect(settleRefusal(d, s, ['o1', 'o2', 'n1'])).toBeNull();
   });
 
-  it('지난달 청구를 주고도 일정이 남으면 모자람 없이 이번 달 청구까지 줘요', () => {
+  it('밀린 청구를 주고도 일정이 남으면 모자람 없이 더 줄 수 있어요', () => {
     const rich = { ...d, accounts: d.accounts.map((a) => (a.id === 'event' ? { ...a, openingBalance: 300_000 } : a)) };
     const s = computeSettlement(rich, TODAY);
-    expect(s.oldPay).toBe(550_000);
-    expect(s.freshLimit).toBe(800_000 - 550_000 - 100_000);
+    expect(s.oldPay).toBe(600_000);
+    expect(s.freshLimit).toBe(800_000 - 600_000 - 100_000);
     expect(s.plannedShort).toBeNull();
     expect(ids(s.pay).sort()).toEqual(['n1', 'o1', 'o2']);
     expect(settleExplanation(s)).toBe(
-      '지갑(이벤트통장)에 30만 있고, 21일에 50만 들어와요. 지난달에 못 준 돈 55만을 먼저 돌려줘요. 이번 달 일정 10만을 빼면 더 줄 수 있는 돈은 15만이에요.',
+      '지갑(이벤트통장)에 80만 있어요. 밀린 돈 60만을 일정보다 먼저 돌려줘요. 이번 달 일정 10만을 빼면 더 줄 수 있는 돈은 10만이에요.',
     );
   });
 });
@@ -646,10 +561,14 @@ describe('이번 달 줄 돈 = 이번 달 돌려줄 전체 (지금 줄 수 있�
       rules: [rule({ id: 'r-ev', fromAccountId: 'inc-m', toAccountId: 'event', amount: 500_000, dayOfMonth: 21, startMonth: '2026-01' })],
       categories: [giftCat],
       expenses: [due('m1', '민구', 550_000, '2026-10-05'), due('g1', '기쁜', 130_000, '2026-10-20'), due('g2', '기쁜', 20_000, '2026-10-28')],
+      // 이번 달 적립 50만은 이미 들어왔어요 (줄 수 있는 돈은 실제 잔액까지만)
+      transfers: [transfer({ id: autoTransferId('r-ev', '2026-11'), date: '2026-11-05', amount: 500_000, fromAccountId: 'inc-m', toAccountId: 'event', ruleId: 'r-ev' })],
       ...p,
     });
 
-  it('정산일 적립은 그날 돌려줄 청구에 쓸 수 있어요 · 평소 쓰는 돈은 빼지 않아요', () => {
+  it('들어온 적립은 돌려줄 청구에 쓸 수 있고, 아직 안 들어온 적립은 세지 않아요 · 평소 쓰는 돈은 빼지 않아요', () => {
+    // 적립이 아직 안 들어왔으면 실제 잔액 0 → 줄 수 있는 돈 0
+    expect(computeSettlement(base({ transfers: [] }), TODAY).payable).toBe(0);
     const d = base();
     const s = computeSettlement(d, TODAY);
     // 지난 청구가 평소 쓰는 돈 기록이 되어 예측에는 평소 쓰는 돈이 있지만, 정산 한도에서는 빼지 않아요
@@ -784,5 +703,22 @@ describe('이번 달 줄 돈 = 이번 달 돌려줄 전체 (지금 줄 수 있�
     ).toBe('못 준 돈 70만은 다음 달로 (민구 55만 · 기쁜 15만)');
     expect(eventUsageNoteText(u, { ...sum, fromFixed: 30_000, borrow: 24_000 })).toBe('생활비 통장에서 3만 · 저수지에서 빌려 2.4만');
     expect(eventUsageNoteText(u, { ...sum, total: 0 })).toBe('이번 달 정산할 돈은 없어요');
+  });
+});
+
+describe('개인 돈은 모두 이벤트통장에서 돌려줘요 (2026-11)', () => {
+  it('생활비 · 저수지 통장에 기록한 청구도 이벤트통장 몫으로 줄 돈에 들어가고, 이벤트통장에서 돌려줘요', () => {
+    const d = ledger({
+      expenses: [
+        claim('liv', { amount: 30_000, date: '2026-10-20', accountId: 'fixed', categoryId: 'cat-food', paidBy: '나래', claimDue: '2026-11-05' }),
+        claim('res', { amount: 80_000, date: '2026-10-01', accountId: 'res', claimDue: '2026-11-05' }),
+      ],
+    });
+    const s = computeSettlement(d, TODAY);
+    expect(s.reservoir).toEqual([]);
+    expect(s.reservoirLoan).toEqual([]);
+    expect(ids(s.pay).sort()).toEqual(['liv', 'res']);
+    expect(s.eventPayTotal).toBe(110_000);
+    expect(pendingClaims(d, TODAY).every((c) => c.accountId === 'event')).toBe(true);
   });
 });

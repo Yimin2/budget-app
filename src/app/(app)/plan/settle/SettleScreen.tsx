@@ -1,43 +1,20 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  checkSettlementSelection,
-  defaultSettlementSelection,
-  filterSettleList,
-  formatMan,
-  formatMonthKo,
-  formatShortDate,
-  formatWon,
-  groupByPerson,
-  hasBatchim,
-  isCarriedOverClaim,
-  ledgerPeople,
-  loanPayoff,
-  loanRecords,
-  monthOf,
-  pendingOnly,
-  planSettlement,
-  selectionLimitText,
-  settleExplanation,
-  settleList,
-  settlePeopleDue,
-  settleRoster,
-  shortfallText,
+  checkSettlementSelection, defaultSettlementSelection, filterSettleList, formatMan, formatShortDate, formatWon, groupByPerson,
+  claimSource, ledgerPeople, pendingOnly, planSettlement, selectionLimitText, settleList, settleRoster, shortfallText,
 } from '@/domain';
-import type { Expense, Id, LedgerData, Settlement, SettleMonth, SettleRow } from '@/domain';
+import type { Expense, Id, Settlement } from '@/domain';
 import { useLedger } from '@/state';
-import { Badge, Banner, Button, Card, Chip, ChipGroup, EmptyState, Icon, ProgressBar, cx, type Tone } from '@/ui';
+import { Banner, Button, Card, Chip, ChipGroup, Dialog, EmptyState, cx } from '@/ui';
 import { PageSkeleton, RequireLedger, type ReadyLedger } from '../../_components';
 import { peopleManText, useSettleActions } from '../../_components/SettlementCard';
 import { ExpenseDialog } from '../../history/_expenses/ExpenseDialog';
 import { HashTarget } from '../../_components/HashTarget';
-import { ExpandButton } from '../../_components/ExpandButton';
-import { readRepayMonths } from '../CompromisePanel';
-import { tripHref } from '../trips/selectors';
-import { LoanAmountForm, LoanRecords, loanRecordName, loanSummaryText, useLoanActions } from '../LoanLine';
 import styles from './settle.module.css';
+import { MonthBlock } from './SettleRows';
+import { SideColumn } from './SettleSide';
 
 /**
  * '/plan/settle' 정산 (PLAN 4-9). 이벤트 화면 한 줄 요약의 [정산하기]로 열어요. 머리: [‹ 이벤트] · '정산 · 11/21'(정산일).
@@ -74,13 +51,6 @@ function SettleHeader() {
   );
 }
 
-function expenseTitle(data: LedgerData, e: Expense): string {
-  const memo = e.memo.trim();
-  if (memo) return memo;
-  const cat = e.categoryId ? data.categories.find((x) => x.id === e.categoryId)?.name : undefined;
-  return cat ?? '지출';
-}
-
 const currentHash = () => (typeof window === 'undefined' ? '' : window.location.hash);
 
 function SettleBody({ ledger }: { ledger: ReadyLedger }) {
@@ -102,7 +72,27 @@ function SettleBody({ ledger }: { ledger: ReadyLedger }) {
 
 type View = 'due' | 'all';
 
-function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
+/** 이벤트 화면에 처음 보여 줄 달 수 (최근 것부터, 더 있으면 '이전 달 더 보기') */
+const EMBED_MONTHS = 4;
+
+/**
+ * 이벤트 화면 맨 위 '달별 내역' (2026-11 이벤트 화면 개편, 정산 합침): 이벤트통장 기록을 최근 달부터,
+ * 이번 달 일정은 '예정'으로 함께, 줄 돈 옆 체크 + 아래 [○ 지급] 막대. 정산 화면에 따로 들어가지 않아요
+ */
+/** 이벤트 화면 맨 끝에 둘 아래 막대 자리 (줄 돈이 있어 [○ 지급] 막대가 뜰 때) */
+export function EventHistoryBarSpace({ ledger }: { ledger: ReadyLedger }) {
+  const s = ledger.settlement;
+  const any = s ? settleRoster(s).some((p) => p.items.length > 0) : false;
+  return any ? <div className={styles.barSpace} aria-hidden /> : null;
+}
+
+export function EventHistory({ ledger }: { ledger: ReadyLedger }) {
+  const s = ledger.settlement;
+  if (!s) return null;
+  return <SettleContent ledger={ledger} s={s} embedded />;
+}
+
+function SettleContent({ ledger, s, embedded = false }: { ledger: ReadyLedger; s: Settlement; embedded?: boolean }) {
   const data = ledger.data;
   const baseYear = Number(ledger.today.slice(0, 4));
   const { busy, run } = useSettleActions();
@@ -110,10 +100,19 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
   const defaults = useMemo(() => defaultSettlementSelection(s), [s]);
   const months = useMemo(() => settleList(data, s), [data, s]);
   const people = useMemo(() => ledgerPeople(data), [data]);
-  const [view, setView] = useState<View>(() => (currentHash() === '#paid' ? 'all' : 'due'));
+  const [view, setView] = useState<View>(() => (embedded || currentHash() === '#paid' ? 'all' : 'due'));
+  const [showAll, setShowAll] = useState(false);
+  const thisMonth = ledger.today.slice(0, 7);
+  // 이번 달 일정에 넣어 둔 것 (아직 안 쓴 일정 · 반복 회차) — 이벤트 화면에서는 이번 달 내역에 '예정'으로 함께
+  const planned = useMemo(() => {
+    if (!embedded) return [];
+    const m = ledger.eventProjection?.months.find((x) => x.month === thisMonth);
+    return (m?.events ?? []).filter((e) => e.date.startsWith(thisMonth)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }, [embedded, ledger.eventProjection, thisMonth]);
   const [person, setPerson] = useState<string | null>(null);
   const [picked, setPicked] = useState<Map<Id, boolean>>(() => new Map());
   const [editing, setEditing] = useState<Expense | null>(null);
+  const [confirm, setConfirm] = useState<'pay' | 'borrow' | null>(null);
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [summaryOpen, setSummaryOpen] = useState(() => currentHash() === '#loan');
   const [loanOpen, setLoanOpen] = useState(() => currentHash() === '#loan');
@@ -146,11 +145,24 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
   const canBorrow = s.reservoirAccountId !== null;
 
   const filtered = filterSettleList(data, months, person);
-  const shown = view === 'due' ? pendingOnly(filtered) : filtered;
+  const listed = view === 'due' ? pendingOnly(filtered) : filtered;
+  // 이벤트 화면: 최근 달부터, 이번 달은 기록이 없어도(예정만 있어도) 보여 줘요
+  const embeddedMonths = embedded
+    ? (() => {
+        // 달도 달 안의 기록도 최근 것부터 (이벤트 화면은 내역처럼 최근이 위에)
+        const newest = [...listed].reverse().map((m) => ({ ...m, rows: [...m.rows].reverse() }));
+        if (planned.length > 0 && !newest.some((m) => m.month === thisMonth)) {
+          newest.unshift({ month: thisMonth, total: 0, pendingTotal: 0, pendingCount: 0, rows: [] });
+        }
+        return newest;
+      })()
+    : listed;
+  const shown = embedded && !showAll ? embeddedMonths.slice(0, EMBED_MONTHS) : embeddedMonths;
+  const hiddenMonths = embeddedMonths.length - shown.length;
   const visibleIds = shown.flatMap((m) => m.rows.filter((r) => r.item).map((r) => r.expense.id));
   const monthsRef = useRef<HTMLUListElement>(null);
   /** 전체 기록에서 처음 펼쳐진 달 (줄 돈이 있는 가장 오래된 달). 위에 접힌 달이 없으면 null */
-  const firstDue = view === 'all' ? shown.findIndex((m) => m.pendingCount > 0) : -1;
+  const firstDue = view === 'all' && !embedded ? shown.findIndex((m) => m.pendingCount > 0) : -1;
   const scrollMonth = firstDue > 0 ? shown[firstDue]!.month : null;
   const scrolled = useRef<string | null>(null);
 
@@ -226,6 +238,17 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
   const payReasonId = useId();
   const shortText = shortfallText(s);
   const pickedPeople = peopleManText(groupByPerson(plan.claims));
+  // 고른 돈이 어느 통장에서 나가는지 (이벤트통장 몫은 잔액 안에서만, 생활비 · 저수지 몫은 그 통장에서)
+  const bySource = (() => {
+    const map = new Map<string, number>();
+    const add = (k: string, v: number) => map.set(k, (map.get(k) ?? 0) + v);
+    for (const c of plan.claims) {
+      const src = claimSource(data, c.accountId);
+      add(src === 'event' ? '이벤트통장' : src === 'reservoir' ? '저수지' : (data.accounts.find((a) => a.id === c.accountId)?.name ?? '다른 통장'), c.amount);
+    }
+    return [...map.entries()];
+  })();
+  const eventBalance = s.eventAccountId ? (ledger.balances[s.eventAccountId] ?? 0) : 0;
 
   return (
     <>
@@ -248,10 +271,11 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
         />
 
         <Card as="section" id="paid" aria-labelledby="settle-list-title" className={styles.listCard}>
-          <h2 id="settle-list-title" className={styles.srOnly}>
-            정산 목록
+          <h2 id="settle-list-title" className={embedded ? styles.listTitle : styles.srOnly}>
+            {embedded ? '달별 내역' : '정산 목록'}
           </h2>
           <div className={styles.filters}>
+            {embedded ? null : (
             <ChipGroup label="보기">
               <Chip selected={view === 'due'} onClick={() => setView('due')}>
                 줄 돈만
@@ -260,6 +284,7 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
                 전체 기록
               </Chip>
             </ChipGroup>
+            )}
             {people.length > 0 ? (
               <ChipGroup label="사람">
                 <Chip selected={person === null} onClick={() => setPerson(null)}>
@@ -273,7 +298,7 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
               </ChipGroup>
             ) : null}
           </div>
-          {visibleIds.length > 0 ? (
+          {visibleIds.length > 0 && !embedded ? (
             <div className={styles.bulk}>
               <Button variant="ghost" onClick={() => setMany(visibleIds, true)} disabled={visibleIds.every(isOn)}>
                 {person ? '이 사람 모두 고르기' : '전체 선택'}
@@ -284,7 +309,9 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
             </div>
           ) : null}
           <p className={styles.note}>
-            처음엔 지난달에 못 준 것부터, 그다음 오래된 것부터 줄 수 있는 돈 안에서 골라 뒀어요. 이름을 누르면 자세히 볼 수 있어요
+            {embedded
+              ? '줄 돈은 통장 잔액 안에서 밀린 것부터 미리 골라 뒀어요. 이름을 누르면 고칠 수 있어요'
+              : '이벤트통장 잔액 안에서 밀린 돈부터 오래된 순으로 미리 골라 뒀어요(이번 달 일정보다 먼저). 이름을 누르면 자세히 볼 수 있어요'}
           </p>
 
           {shown.length === 0 ? (
@@ -305,7 +332,8 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
                   data={data}
                   s={s}
                   baseYear={baseYear}
-                  open={m.pendingCount > 0 || opened.has(m.month)}
+                  open={m.pendingCount > 0 || (embedded && m.month === thisMonth) || opened.has(m.month)}
+                  planned={embedded && m.month === thisMonth ? planned : undefined}
                   onToggle={() =>
                     setOpened((o) => {
                       const next = new Set(o);
@@ -321,12 +349,18 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
               ))}
             </ul>
           )}
+          {embedded && hiddenMonths > 0 ? (
+            <Button variant="ghost" iconRight="chevron-down" className={styles.moreMonths} onClick={() => setShowAll(true)}>
+              이전 달 {hiddenMonths}개 더 보기
+            </Button>
+          ) : null}
         </Card>
       </div>
 
       {allIds.length > 0 ? (
         <>
-          <div className={styles.barSpace} aria-hidden />
+          {/* 이벤트 화면에서는 막대 자리를 화면 맨 끝에 둬요 (EventsBody) */}
+          {embedded ? null : <div className={styles.barSpace} aria-hidden />}
           <div className={cx(styles.bar, !plan.fits && styles.barOver)} role="region" aria-label="고른 항목">
             <div className={styles.barInner}>
               <div className={styles.barText} aria-live="polite">
@@ -336,6 +370,13 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
                   </strong>
                   {pickedPeople ? <span className={styles.barPeople}> · {pickedPeople}</span> : null}
                 </span>
+                {bySource.length > 0 ? (
+                  <span className={styles.barSources} data-testid="settle-sources">
+                    {bySource
+                      .map(([name, v]) => (name === '이벤트통장' ? `이벤트통장 ${formatMan(v)} (잔액 ${formatMan(eventBalance)} 안)` : `${name} ${formatMan(v)}`))
+                      .join(' · ')}
+                  </span>
+                ) : null}
                 {limitText ? <span className={styles.overText}>{limitText}</span> : null}
                 {payReason ? (
                   <span id={payReasonId} className={styles.overText}>
@@ -348,17 +389,17 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
                 {visibleIds.length < selected.length ? <span>필터에 안 보이는 고른 항목도 함께 지급해요</span> : null}
               </div>
               <div className={styles.barActions}>
-                {canBorrow ? (
+                {canBorrow && !plan.fits ? (
                   <Button
-                    variant={plan.fits ? 'outline' : 'primary'}
+                    variant="primary"
                     loading={busy === 'borrow'}
                     disabled={plan.fits || (busy !== null && busy !== 'borrow')}
-                    onClick={() => void payBorrow()}
-                    // 좁은 화면은 '빌려 지급'으로 줄여 보여도 이름은 그대로
+                    onClick={() => setConfirm('borrow')}
+                    // 좁은 화면은 '저수지에서 빌려 주기'로 줄여 보여도 이름은 그대로
                     aria-label="저수지에서 빌려 지급"
                   >
                     <span className={styles.longLabel}>저수지에서 빌려 지급</span>
-                    <span className={styles.shortLabel}>빌려 지급</span>
+                    <span className={styles.shortLabel}>저수지에서 빌려 주기</span>
                   </Button>
                 ) : null}
                 <Button
@@ -367,477 +408,65 @@ function SettleContent({ ledger, s }: { ledger: ReadyLedger; s: Settlement }) {
                   loading={busy === 'pay'}
                   disabled={withinCount === 0 || payBlocked || (busy !== null && busy !== 'pay')}
                   aria-describedby={payReason ? payReasonId : undefined}
-                  onClick={() => void payWithin()}
+                  onClick={() => setConfirm('pay')}
                   data-testid="settle-pay"
                 >
                   {`${formatMan(payAmount)} 지급`}
                 </Button>
               </div>
+              {canBorrow && !plan.fits ? <p className={styles.barNote}>이벤트통장이 모자라면 저수지 돈으로 먼저 주고, 나중에 이벤트통장이 갚아요</p> : null}
             </div>
           </div>
         </>
       ) : null}
 
       {editing ? <ExpenseDialog expense={editing} onClose={() => setEditing(null)} /> : null}
+
+      {/* 지급 전에 한 번 확인 (2026-11): 누구에게 얼마, 어느 통장에서 나가는지 보고 [지급했어요] */}
+      {confirm ? (
+        <Dialog
+          open
+          onClose={() => (busy ? undefined : setConfirm(null))}
+          title={confirm === 'borrow' ? '저수지에서 빌려 지급할까요?' : `${formatMan(payAmount)}을 지급할까요?`}
+          description="은행에서 실제로 보낸 뒤에 눌러 주세요. 지급했다고 기록하면 통장 잔액이 바뀌어요."
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy !== null}>
+                취소
+              </Button>
+              <Button
+                icon="check"
+                loading={busy !== null}
+                onClick={async () => {
+                  const kind = confirm;
+                  await (kind === 'borrow' ? payBorrow() : payWithin());
+                  setConfirm(null);
+                }}
+                data-testid="settle-confirm"
+              >
+                지급했어요
+              </Button>
+            </>
+          }
+        >
+          <ul className={styles.confirmList} aria-label="지급할 사람">
+            {groupByPerson(confirm === 'borrow' ? plan.claims : plan.claims.filter((c) => !plan.over.includes(c.expense.id))).map((g) => (
+              <li key={g.name}>
+                <span>{g.name}에게</span>
+                <strong>{formatWon(g.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+          {bySource.length > 0 ? (
+            <p className={styles.confirmNote}>
+              {bySource.map(([name, v]) => `${name}에서 ${formatMan(v)}`).join(' · ')}
+              {confirm === 'borrow' && plan.excess > 0 ? ` · 넘는 ${formatMan(plan.excess)}은 저수지에서 빌려요 (저수지에 갚을 돈이 돼요)` : ''}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
     </>
   );
 }
 
 /* ───────── 왼쪽: 달마다 ───────── */
-
-/** 체크박스 (indeterminate 지원) */
-function TriCheckbox({
-  checked,
-  indeterminate,
-  onChange,
-  label,
-  className,
-}: {
-  checked: boolean;
-  indeterminate: boolean;
-  onChange: () => void;
-  label: string;
-  className?: string;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = indeterminate;
-  }, [indeterminate]);
-  return <input ref={ref} type="checkbox" className={className} checked={checked} onChange={onChange} aria-label={label} />;
-}
-
-function MonthBlock({
-  m,
-  data,
-  s,
-  baseYear,
-  open,
-  onToggle,
-  isOn,
-  setMany,
-  onOpen,
-}: {
-  m: SettleMonth;
-  data: LedgerData;
-  s: Settlement;
-  baseYear: number;
-  open: boolean;
-  onToggle: () => void;
-  isOn: (id: Id) => boolean;
-  setMany: (ids: Id[], on: boolean) => void;
-  onOpen: (e: Expense) => void;
-}) {
-  const label = formatMonthKo(m.month, baseYear);
-  const listId = useId();
-  const pendingIds = m.rows.filter((r) => r.item).map((r) => r.expense.id);
-  const on = pendingIds.filter(isOn).length;
-  const all = pendingIds.length > 0 && on === pendingIds.length;
-  return (
-    <li className={styles.month} data-month={m.month}>
-      <div className={styles.monthHead}>
-        <h3 className={styles.monthTitle}>
-          {label}
-          <span className={styles.monthSum}>
-            {' '}
-            · 합계 {formatMan(m.total)} · {m.pendingCount > 0 ? `줄 돈 ${formatMan(m.pendingTotal)}` : '다 정리됨'}
-          </span>
-        </h3>
-        {pendingIds.length > 0 ? (
-          <label className={styles.monthAll}>
-            모두 고르기
-            <TriCheckbox
-              className={styles.check}
-              checked={all}
-              indeterminate={on > 0 && !all}
-              onChange={() => setMany(pendingIds, !all)}
-              label={`${label} 모두 고르기`}
-            />
-          </label>
-        ) : (
-          <ExpandButton open={open} onToggle={onToggle} controls={listId} openLabel="펼치기" closeLabel="접기" label={label} />
-        )}
-      </div>
-      {open ? (
-        <ul id={listId} className={styles.rows} aria-label={`${label} 기록`}>
-          {m.rows.map((r) => (
-            <Row
-              key={r.expense.id}
-              r={r}
-              data={data}
-              s={s}
-              baseYear={baseYear}
-              on={isOn(r.expense.id)}
-              onToggle={() => setMany([r.expense.id], !isOn(r.expense.id))}
-              onOpen={() => onOpen(r.expense)}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </li>
-  );
-}
-
-const STATUS_BADGE: Record<SettleRow['status'], { text: string; tone: Tone }> = {
-  claimPending: { text: '줄 돈', tone: 'warning' },
-  claimPaid: { text: '지급함', tone: 'success' },
-  borrowed: { text: '저수지에서 빌려 줌', tone: 'info' },
-  plain: { text: '그냥 지출', tone: 'neutral' },
-};
-
-const paidByText = (name: string) => `${name}${hasBatchim(name) ? '이' : '가'} 냄`;
-
-function Row({
-  r,
-  data,
-  s,
-  baseYear,
-  on,
-  onToggle,
-  onOpen,
-}: {
-  r: SettleRow;
-  data: LedgerData;
-  s: Settlement;
-  baseYear: number;
-  on: boolean;
-  onToggle: () => void;
-  onOpen: () => void;
-}) {
-  const ledger = useLedger();
-  const { act, lock } = useLoanActions();
-  const [editingLoan, setEditingLoan] = useState(false);
-  const e = r.expense;
-  const title = expenseTitle(data, e);
-  const badge = STATUS_BADGE[r.status];
-  const payer = (e.paidBy ?? '').trim();
-  const pending = r.item !== null;
-  // 지우지 않은 여행에 묶인 지출이면 보라 여행 배지
-  const trip = e.tripId ? (data.trips.find((t) => t.id === e.tripId && !t.deleted) ?? null) : null;
-
-  const meta: string[] = [];
-  const notes: { text: string; warn?: boolean }[] = [];
-  if (pending) {
-    const item = r.item!;
-    if (payer) meta.push(paidByText(payer));
-    if ((item.kind === 'pay' || item.kind === 'carry') && isCarriedOverClaim(s, item.claim)) notes.push({ text: '지난달부터', warn: true });
-    if (item.kind === 'borrow') notes.push({ text: '저수지에서 빌려 지급' });
-    if (item.kind === 'reservoir') notes.push({ text: '저수지에서 지급' });
-    if (item.kind === 'carry') {
-      const est = s.carry.find((g) => g.name === item.claim.payer)?.estimate ?? null;
-      notes.push({ text: est ? `다음 달로 넘어가요 · ${formatMonthKo(est, baseYear)}쯤` : '다음 달로 넘어가요' });
-    }
-    if (item.kind === 'upcoming') notes.push({ text: `정산일 ${formatShortDate(item.claim.due)}` });
-    if (!e.claimDue) notes.push({ text: '날짜 추정' });
-  } else if (r.paid) {
-    meta.push(r.paid.payer || payer, `${formatShortDate(r.paid.date)} 지급`);
-  } else if (r.loan) {
-    meta.push(`${formatShortDate(r.loan.transfer.date)} 빌림`);
-  } else {
-    meta.push(e.accountId === s.eventAccountId ? '이벤트통장' : (data.accounts.find((a) => a.id === e.accountId)?.name ?? ''));
-  }
-  const metaText = meta.filter(Boolean).join(' · ');
-  const loanName = r.loan ? loanRecordName(data, { kind: r.loan.kind, transfer: r.loan.transfer, expenseId: r.loan.expenseId }) : '';
-
-  return (
-    <li className={cx(styles.row, !pending && styles.rowMuted)}>
-      {pending ? (
-        <input type="checkbox" className={styles.check} checked={on} onChange={onToggle} aria-label={`${title} ${formatWon(r.amount)} 고르기`} />
-      ) : (
-        <span className={cx(styles.dot, styles[`dot_${r.status}`])} aria-hidden />
-      )}
-      <span className={styles.date}>{formatShortDate(e.date)}</span>
-      <div className={styles.main}>
-        <span className={styles.titleLine}>
-          <button type="button" className={styles.titleBtn} onClick={onOpen} aria-label={`${title} 자세히 보기`}>
-            {title}
-          </button>
-          {trip ? (
-            <Link href={tripHref(trip.id)} className={cx('badge', 'sm', 'soft', 'violet', styles.tripBadge)} aria-label={`여행 ${trip.name} 보기`}>
-              <Icon name="plane" size={16} />
-              {trip.name}
-            </Link>
-          ) : null}
-        </span>
-        <span className={styles.meta}>
-          <span className={styles.metaDate}>{formatShortDate(e.date)} · </span>
-          {metaText}
-          {notes.map((n) => (
-            <span key={n.text} className={cx(n.warn && styles.warnNote)}>
-              {' · '}
-              {n.text}
-            </span>
-          ))}
-        </span>
-      </div>
-      <span className={styles.badge}>
-        <Badge tone={badge.tone} variant="soft" size="sm" dot={false}>
-          {badge.text}
-        </Badge>
-      </span>
-      <span className={cx(styles.amount, pending && styles.amountStrong)}>{formatMan(r.amount)}</span>
-      {!pending && (r.paid || r.loan) ? (
-        <div className={styles.actions}>
-          {editingLoan && r.loan ? (
-            <LoanAmountForm name={loanName} transferId={r.loan.transfer.id} amount={r.loan.transfer.amount} onDone={() => setEditingLoan(false)} />
-          ) : (
-            <>
-              {r.paid ? (
-                <Button
-                  variant="ghost"
-                  className={styles.actionBtn}
-                  {...lock(`unpay:${e.id}`)}
-                  onClick={() =>
-                    void act(`unpay:${e.id}`, () => ledger.undoClaimPayments([e.id]), `${r.paid!.payer}에게 ${formatWon(r.paid!.amount)} 지급한 기록을 취소했어요`)
-                  }
-                  aria-label={`${r.paid.payer} ${title} ${formatWon(r.paid.amount)} 지급 취소`}
-                >
-                  지급 취소
-                </Button>
-              ) : null}
-              {r.loan ? (
-                <Button variant="ghost" className={styles.actionBtn} onClick={() => setEditingLoan(true)} aria-label={`${loanName} 빌린 금액 고치기`}>
-                  금액 고치기
-                </Button>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-/* ───────── 오른쪽: 줄 수 있는 돈 · 사람별 · 저수지 ───────── */
-
-interface Picked {
-  count: number;
-  total: number;
-  /** 고른 이벤트통장 청구 중 줄 수 있는 돈 안에 드는 합 */
-  eventWithin: number;
-  eventTotal: number;
-  excess: number;
-  fits: boolean;
-}
-
-function SideColumn({
-  s,
-  baseYear,
-  today,
-  picked,
-  open,
-  onOpen,
-  loanOpen,
-  onLoanOpen,
-}: {
-  s: Settlement;
-  baseYear: number;
-  today: string;
-  picked: Picked;
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  loanOpen: boolean;
-  onLoanOpen: (open: boolean) => void;
-}) {
-  const bodyId = useId();
-  return (
-    <aside className={cx(styles.side, open && styles.sideOpen)} aria-label="정산 요약">
-      <button type="button" className={styles.sideToggle} aria-expanded={open} aria-controls={bodyId} onClick={() => onOpen(!open)}>
-        <span>
-          줄 수 있는 돈 <strong>{formatMan(s.payable)}</strong> · 고른 <strong>{formatMan(picked.total)}</strong>
-        </span>
-        <span className={styles.sideToggleHint}>{open ? '접기' : '자세히'}</span>
-      </button>
-      <div id={bodyId} className={styles.sideBody}>
-        <PayableCard s={s} baseYear={baseYear} picked={picked} />
-        <PeopleCard s={s} baseYear={baseYear} />
-        <LoanSideCard s={s} baseYear={baseYear} today={today} open={loanOpen} onOpen={onLoanOpen} />
-      </div>
-    </aside>
-  );
-}
-
-function PayableCard({ s, baseYear, picked }: { s: Settlement; baseYear: number; picked: Picked }) {
-  const titleId = useId();
-  const when = s.asOf === s.date ? `이벤트통장 · ${formatShortDate(s.date)} 적립 포함` : '이벤트통장 · 오늘 잔액 기준';
-  const left = Math.max(0, s.payable - picked.eventWithin);
-  return (
-    <Card as="section" aria-labelledby={titleId} padding="sm" className={styles.sideCard}>
-      <h2 id={titleId} className={styles.sideTitle}>
-        줄 수 있는 돈 <span className={styles.sideHint}>({when})</span>
-      </h2>
-      <p className={styles.big}>{formatMan(s.payable)}</p>
-      <ProgressBar
-        value={Math.min(picked.eventTotal, Math.max(s.payable, 1))}
-        max={Math.max(s.payable, picked.eventTotal, 1)}
-        tone={picked.fits ? 'primary' : 'danger'}
-        track="subtle"
-        label="고른 돈 / 줄 수 있는 돈"
-        valueText={`${formatWon(s.payable)} 중 ${formatWon(picked.eventTotal)}`}
-      />
-      <dl className={styles.stats}>
-        <div>
-          <dt>고른 것 {picked.count}건</dt>
-          <dd>{formatMan(picked.total)}</dd>
-        </div>
-        {picked.fits ? (
-          <div>
-            <dt>남는 돈</dt>
-            <dd className={styles.good}>{formatMan(left)}</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>넘는 돈</dt>
-            <dd className={styles.bad}>{formatMan(picked.excess)}</dd>
-          </div>
-        )}
-        {s.oldPay > 0 ? (
-          <div className={styles.mutedStat}>
-            <dt>지난달에 못 준 돈 (먼저)</dt>
-            <dd>{formatMan(s.oldPay)}</dd>
-          </div>
-        ) : null}
-        <div className={styles.mutedStat}>
-          <dt>이번 달 일정 몫 (빼 둠)</dt>
-          <dd>{formatMan(s.reserved)}</dd>
-        </div>
-      </dl>
-      <p className={styles.explain} data-testid="settle-explain">
-        {settleExplanation(s)}
-      </p>
-      {s.plannedShort ? (
-        <p className={styles.shortNote} role="status">
-          이 돈을 먼저 돌려주면 {formatMonthKo(s.plannedShort.month, baseYear)} 일정에 {formatWon(s.plannedShort.amount)}이 모자라요
-        </p>
-      ) : null}
-      {s.carry.length > 0 ? (
-        <div className={styles.carry}>
-          <strong>다음 달로 넘어가요 · {formatMan(s.carryTotal)}</strong>
-          <ul>
-            {s.carry.map((g) => (
-              <li key={g.name}>
-                {g.name} {formatMan(g.amount)} · {g.estimate ? `${formatMonthKo(g.estimate, baseYear)}쯤` : '12개월 안에는 어려워요'}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </Card>
-  );
-}
-
-function PeopleCard({ s, baseYear }: { s: Settlement; baseYear: number }) {
-  const titleId = useId();
-  const people = settlePeopleDue(s);
-  if (people.length === 0) return null;
-  return (
-    <Card as="section" aria-labelledby={titleId} padding="sm" className={styles.sideCard}>
-      <div className={styles.sideHead}>
-        <h2 id={titleId} className={styles.sideTitle}>
-          사람별
-        </h2>
-        <span className={styles.sideHint}>줄 돈</span>
-      </div>
-      <ul className={styles.peopleList} aria-label="사람별 줄 돈">
-        {people.map((p) => (
-          <li key={p.name}>
-            <span>{p.name}</span>
-            <span className={styles.num}>
-              {formatMan(p.amount)}
-              {p.overdue > 0 && p.overdueMonth ? (
-                <span className={styles.sideHint}>
-                  {' '}
-                  (못 준 돈{p.overdue < p.amount ? ` ${formatMan(p.overdue)}` : ''} · {formatMonthKo(p.overdueMonth, baseYear)})
-                </span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-function LoanSideCard({
-  s,
-  baseYear,
-  today,
-  open,
-  onOpen,
-}: {
-  s: Settlement;
-  baseYear: number;
-  today: string;
-  open: boolean;
-  onOpen: (open: boolean) => void;
-}) {
-  const ledger = useLedger();
-  const { act, lock } = useLoanActions();
-  const titleId = useId();
-  const bodyId = useId();
-  const [months] = useState(readRepayMonths);
-  if (!s.reservoirAccountId) return null;
-  const { loan } = s;
-  const candidates = ledger.loanCandidates;
-  const records = loanRecords(loan);
-  if (records.length === 0 && candidates.length === 0 && loan.balance <= 0) return null;
-  const payoff = loanPayoff(loan.balance, months, monthOf(today));
-  return (
-    <Card as="section" id="loan" aria-labelledby={titleId} padding="sm" className={styles.sideCard}>
-      <div className={styles.sideHead}>
-        <h2 id={titleId} className={styles.sideTitle}>
-          저수지 갚을 돈
-        </h2>
-        <strong className={styles.num}>{formatMan(loan.balance)}</strong>
-      </div>
-      {payoff ? (
-        <p className={styles.sideNote} data-testid="loan-payoff">
-          매달 {formatMan(payoff.monthly)}씩 · {formatMonthKo(payoff.endMonth, baseYear)}에 끝 · 빌린 건 목록에서 &lsquo;저수지에서 빌려 줌&rsquo;으로 보여요
-        </p>
-      ) : null}
-      <p className={styles.sideNote} data-testid="loan-section-summary">
-        {loanSummaryText(loan)}
-        {candidates.length > 0 ? ` · 바꿀 수 있는 지출 ${candidates.length}건` : ''}
-      </p>
-      {loan.repaidThisMonth ? (
-        <div className={styles.lineRow}>
-          <p>이번 달 {formatMan(loan.repaidThisMonth.amount)} 갚았어요</p>
-          <Button
-            variant="ghost"
-            {...lock('undoRepay')}
-            onClick={() => void act('undoRepay', () => ledger.undoRepayLoan(), '갚은 기록을 되돌렸어요')}
-            aria-label={`이번 달 ${formatWon(loan.repaidThisMonth.amount)} 갚은 기록 되돌리기`}
-          >
-            되돌리기
-          </Button>
-        </div>
-      ) : null}
-      {s.repay ? (
-        <div className={styles.lineRow}>
-          <p>이번 달 {formatMan(s.repay.amount)} 갚기</p>
-          <Button
-            icon="check"
-            {...lock('repay')}
-            onClick={() =>
-              void act('repay', () => ledger.repayLoan(s.repay!.amount), `저수지에 ${formatWon(s.repay!.amount)} 갚았다고 기록했어요`, () =>
-                ledger.undoRepayLoan(),
-              )
-            }
-            aria-label={`저수지에 ${formatWon(s.repay.amount)} 갚았어요`}
-          >
-            갚았어요
-          </Button>
-        </div>
-      ) : null}
-      {records.length > 0 || candidates.length > 0 ? (
-        <>
-          <ExpandButton open={open} onToggle={() => onOpen(!open)} controls={bodyId} openLabel="갚은 기록 · 금액 고치기" closeLabel="접기" label="저수지 기록" />
-          {open ? (
-            <div id={bodyId} className={styles.loanBody}>
-              <LoanRecords />
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </Card>
-  );
-}
