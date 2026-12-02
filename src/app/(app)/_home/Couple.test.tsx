@@ -144,6 +144,8 @@ describe('지출 기록 창 — 누가 썼나요', () => {
   it('새 기록은 나(민지), 고르면 그 사람 생활비 통장으로. 고치는 지출은 그 통장 주인이 골라져 있어요', async () => {
     const h = await renderWith(<ExpenseDialog onClose={() => {}} />);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
+    // 새 기록은 한 줄 입력만 — 누가 썼나요 · 통장 · 금액 칸은 [더 보기] 안에 있어요
+    fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
     const spender = within(dialog).getByRole('group', { name: '누가 썼나요?' });
     expect(within(spender).getByRole('button', { name: '민지 (나)' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: '카페' }));

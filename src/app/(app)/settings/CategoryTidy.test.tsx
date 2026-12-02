@@ -78,7 +78,7 @@ describe('카테고리 숨기기', () => {
     const all = () => [
       ...within(dialog).getAllByRole('group', { name: /^카테고리/ }).flatMap((g) => within(g).queryAllByRole('button').map((b) => b.textContent)),
     ];
-    fireEvent.click(within(dialog).getByRole('button', { name: /더 보기/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /더 보기 \(/ }));
     expect(all()).toContain('카페');
 
     fireEvent.click(within(card()).getByRole('button', { name: '카페 정리하기 (합치기 · 숨기기)' }));

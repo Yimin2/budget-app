@@ -38,6 +38,7 @@ export * from './compromise';
 export * from './usualBreakdown';
 export * from './budgetMonth';
 export * from './suggestions';
+export * from './quickEntry';
 export * from './stats';
 export * from './pastBalances';
 export * from './forecastSnapshots';

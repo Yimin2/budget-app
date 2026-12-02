@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { categoryGroupForAccount, livingAccountIds, monthOf, rankCategories } from '@/domain';
+import { TOP_CATEGORIES, categoryGroupForAccount, livingAccountIds, monthOf, rankCategories } from '@/domain';
 import type { Category, Id } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Chip, ChipGroup, isIconName } from '@/ui';
@@ -17,6 +17,10 @@ export interface CategoryPickerProps {
   allowClear?: boolean;
   disabled?: boolean;
   label?: string;
+  /** 먼저 보일 칩 수 (기본 6). 한 줄 기록 창은 3개 */
+  limit?: number;
+  /** 맨 앞에 둘 카테고리 (내용으로 짐작한 것 · 이 기기에서 지난번에 고른 것). 고를 수 있는 것만 */
+  prefer?: (Id | null | undefined)[];
 }
 
 const iconOf = (c: Category) => (isIconName(c.icon) ? c.icon : 'dots');
@@ -25,7 +29,9 @@ const iconOf = (c: Category) => (isIconName(c.icon) ? c.icon : 'dots');
  * 기록 창 카테고리 칩: 최근 90일 자주 쓴 6개(가까운 기록일수록 무겁게, 같으면 정한 순서)를 먼저,
  * 고른 통장의 묶음만. [더 보기]를 누르면 같은 자리에서 나머지를 펼쳐요. 숨긴 카테고리는 빠지고, 고른 카테고리는 늘 보여요
  */
-export function CategoryPicker({ value, onChange, accountId = null, extra = null, allowClear = true, disabled, label = '카테고리' }: CategoryPickerProps) {
+export function CategoryPicker({
+  value, onChange, accountId = null, extra = null, allowClear = true, disabled, label = '카테고리', limit, prefer,
+}: CategoryPickerProps) {
   const ledger = useLedger();
   const restId = `cat-rest-${useId().replace(/:/g, '')}`;
   const [open, setOpen] = useState(false);
@@ -38,8 +44,26 @@ export function CategoryPicker({ value, onChange, accountId = null, extra = null
   const { top, rest } = useMemo(() => {
     const all = data?.categories ?? [];
     const list = extra && !all.some((c) => c.id === extra.id) ? [...all, extra] : all;
-    return rankCategories(list, ledger.categoryScores, { group, selectedId: value });
-  }, [data, extra, ledger.categoryScores, group, value]);
+    const ranked = rankCategories(list, ledger.categoryScores, { group, selectedId: value, limit });
+    const ids = [...new Set((prefer ?? []).filter((id): id is Id => !!id))];
+    if (ids.length === 0) return ranked;
+    // 짐작한 카테고리를 맨 앞으로, 나머지는 원래 순서. 고른 카테고리는 늘 보여요
+    const ranks = [...ranked.top, ...ranked.rest];
+    const first = ids.map((id) => ranks.find((c) => c.id === id)).filter((c): c is Category => !!c);
+    const firstIds = new Set(first.map((c) => c.id));
+    const ordered = [...first, ...ranks.filter((c) => !firstIds.has(c.id))];
+    const n = limit ?? TOP_CATEGORIES;
+    const top = ordered.slice(0, n);
+    let rest = ordered.slice(n);
+    if (value && !top.some((c) => c.id === value)) {
+      const picked = rest.find((c) => c.id === value);
+      if (picked) {
+        top.push(picked);
+        rest = rest.filter((c) => c.id !== value);
+      }
+    }
+    return { top, rest };
+  }, [data, extra, ledger.categoryScores, group, value, limit, prefer]);
 
   const chip = (c: Category) => (
     <Chip
