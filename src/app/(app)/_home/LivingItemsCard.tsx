@@ -293,6 +293,8 @@ function EventItemRow({
   }, [eventProjection, month, kind]);
   const plannedTotal = planned.reduce((t, e) => t + e.amount, 0);
   const remaining = event.limit - event.spent - plannedTotal;
+  // 지난 달에 이벤트통장 배분 기록이 없으면 한도와 견주지 않고 쓴 돈만 보여 줘요 (0원 한도로 '넘음'이 되지 않게)
+  const noLimit = kind === 'past' && event.limit === 0;
   const tone = remaining < 0 ? 'danger' : event.limit > 0 && event.spent / event.limit >= 0.8 ? 'warning' : 'primary';
   const toggleId = `li${uid}-event`;
   const panelId = `${toggleId}-panel`;
@@ -327,6 +329,10 @@ function EventItemRow({
               <>
                 <span className={styles.itemCap}>예산</span> <Money amount={event.limit} className={styles.amountCell} />
               </>
+            ) : noLimit ? (
+              <>
+                <span className={styles.itemCap}>쓴 돈</span> <Money amount={event.spent} className={styles.amountCell} />
+              </>
             ) : remaining < 0 ? (
               <span className={styles.bad}>{formatWon(-remaining)} 넘음</span>
             ) : (
@@ -337,7 +343,7 @@ function EventItemRow({
             <Icon name="chevron-down" size={20} className={cx(styles.itemChevron, open && styles.itemChevronOpen)} />
           </span>
         </span>
-        {kind === 'next' ? null : (
+        {kind === 'next' || noLimit ? null : (
           <ProgressBar
             value={event.spent}
             max={Math.max(event.limit, 1)}
@@ -349,11 +355,13 @@ function EventItemRow({
           />
         )}
         <span className={styles.itemMeta}>
-          <span>{kind === 'next' ? `${monthLabel} 적립 한도` : `${formatNumber(event.spent)} / ${formatWon(event.limit)}`}</span>
+          <span>
+            {kind === 'next' ? `${monthLabel} 적립 한도` : noLimit ? `${monthLabel} 적립 기록 없음` : `${formatNumber(event.spent)} / ${formatWon(event.limit)}`}
+          </span>
           <span>
             {[plannedTotal > 0 ? `예정 ${formatMan(plannedTotal)}${kind === 'next' ? '' : ' 포함'}` : null, event.tripSpent > 0 ? `여행 ${formatMan(event.tripSpent)} 따로` : null]
               .filter(Boolean)
-              .join(' · ') || (kind === 'next' ? '' : `${monthLabel} 적립 한도`)}
+              .join(' · ') || (kind === 'next' || noLimit ? '' : `${monthLabel} 적립 한도`)}
           </span>
         </span>
       </button>
