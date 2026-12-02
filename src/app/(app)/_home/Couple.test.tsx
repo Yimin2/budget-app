@@ -8,6 +8,7 @@ import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { CheckView } from './CheckView';
 import { HomeView } from './HomeView';
 import { makeHarness } from './testUtils';
+import { recordChoiceOf } from '../_components/__tests__/recordChoice';
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -116,10 +117,10 @@ describe('사도 돼? — 누구 생활비 · 누가 썼나요', () => {
     const dialog = await screen.findByRole('dialog', { name: '지출로 기록할게요' });
     const spender = within(dialog).getByRole('group', { name: '누가 썼나요?' });
     expect(within(spender).getByRole('button', { name: '준호' }).getAttribute('aria-pressed')).toBe('true');
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(JUNHO);
+    expect(recordChoiceOf(dialog)).toBe('생활비');
     // 민지로 바꾸면 민지 생활비 통장
     fireEvent.click(within(spender).getByRole('button', { name: '민지 (나)' }));
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(MINJI);
+    expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '장보기 테스트' } });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
@@ -134,9 +135,9 @@ describe('사도 돼? — 누구 생활비 · 누가 썼나요', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /샀어요/ }).hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: /샀어요/ }));
     const dialog = await screen.findByRole('dialog', { name: '지출로 기록할게요' });
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe('demo-acc-event');
+    expect(recordChoiceOf(dialog)).toBe('이벤트');
     fireEvent.click(within(within(dialog).getByRole('group', { name: '누가 썼나요?' })).getByRole('button', { name: '준호' }));
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe('demo-acc-event');
+    expect(recordChoiceOf(dialog)).toBe('이벤트');
   });
 });
 
@@ -149,9 +150,9 @@ describe('지출 기록 창 — 누가 썼나요', () => {
     const spender = within(dialog).getByRole('group', { name: '누가 썼나요?' });
     expect(within(spender).getByRole('button', { name: '민지 (나)' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: '카페' }));
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(MINJI);
+    expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.click(within(spender).getByRole('button', { name: '준호' }));
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(JUNHO);
+    expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.change(within(dialog).getByLabelText(/^금액/), { target: { value: '5200' } });
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '라테 테스트' } });
     await act(async () => {

@@ -285,7 +285,7 @@ describe('HomeView — 항목별 생활비 펼쳐 보기 (부부 예시)', () =>
     fireEvent.click(row);
     const dialog = await screen.findByRole('dialog', { name: '지출 고치기' });
     expect((within(dialog).getByLabelText(/^금액/) as HTMLInputElement).value.replace(/,/g, '')).toBe(String(first.amount));
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(MINJI);
+    expect((within(dialog).getByLabelText(/^통장/) as HTMLSelectElement).value).toBe(MINJI);
   });
 });
 

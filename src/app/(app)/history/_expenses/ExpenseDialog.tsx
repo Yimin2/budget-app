@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, formatShortDate, formatWon, guessQuickCategory,
+  CLAIM_ACCOUNT_ERROR, TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, recordChoiceOf, formatShortDate, formatWon, guessQuickCategory,
   isAutoFixedRecord, isClaimSettled, linkableTrips, parseQuickEntry, tripItemForCategory, tripPeriodText,
 } from '@/domain';
 import type { QuickSuggestion } from '@/domain';
@@ -19,6 +19,8 @@ import { accountForCategory, errorText, expenseTitle, isISODate, linkableEvents 
 import styles from './expenses.module.css';
 import { AccountPicker } from '../../_components/AccountPicker';
 import { QuickEntryField } from './QuickEntryField';
+import { RecordAccountField, recordChoices } from '../../_components/RecordAccountField';
+import { useRecordChoice } from '../../_components/useRecordChoice';
 import { readQuickLast, writeQuickLast } from './quickLast';
 
 export interface ExpenseDialogProps {
@@ -44,9 +46,10 @@ export function categoryIcon(category: Pick<Category, 'icon'> | null | undefined
 
 /**
  * 지출 기록 · 고치기 창. 금액 → 카테고리(통장 자동 선택) → 날짜 · 통장 · 내용 · 일정 연결.
- * 새 기록은 가볍게: 한 줄 입력('점심 12000', 자동 완성) · 미리 보기 · 추천 카테고리 3개 · [기록하기]만 보이고,
- * 날짜 · 통장 · 금액 칸 · 내용 칸 · 누가 썼나요 · 개인 돈 · 일정/여행 · 예외는 [더 보기] 안에 그대로 있어요.
- * 기본값은 오늘 · 나 · 내 생활비 통장(자주 쓰는 지출 칩과 같음). 이 기기에서 지난번에 고른 통장 · 카테고리를 기억해요(시트에는 안 써요).
+ * 새 기록은 가볍게: 한 줄 입력('점심 12000', 자동 완성) · 미리 보기 · 추천 카테고리 3개 · 어느 돈으로 썼나요 [생활비 · 용돈 · 이벤트] · [기록하기]만 보이고,
+ * 날짜 · 금액 칸 · 내용 칸 · 누가 썼나요 · 개인 돈 · 일정/여행 · 예외 (+ 저수지)는 [더 보기] 안에 있어요.
+ * 기본값은 오늘 · 나 · 생활비 항목이면 내 생활비 / 이벤트 카테고리면 이벤트 / 그 밖은 내 용돈 (2026-12). 개인 돈으로 냈으면 이벤트로 잠가요.
+ * 이 기기에서 지난번에 직접 고른 쪽 · 카테고리를 기억해요(시트에는 안 써요). 통장 화면에서 저수지 등 다른 통장으로 열면 통장 고르기를 써요.
  * 고칠 때는 전체 칸을 그대로 보여 주고, 아래에 지우기가 있고, 같은 창 안에서 한 번 더 확인해요.
  * 열 때마다 새로 그려서 값이 초기화되도록 {open ? <ExpenseDialog/> : null} 로 쓰세요.
  */
@@ -103,7 +106,8 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
   const [amount, setAmount] = useState<number | null>(expense?.amount ?? null);
   const [date, setDate] = useState<string>(expense?.date ?? initial?.date ?? ledger.today);
   const [categoryId, setCategoryId] = useState<Id | null>(startCategory);
-  const [accountId, setAccountId] = useState<string>(
+  /** 통장 고르기(AccountPicker)로 고른 통장 — 고칠 때 · [생활비 · 용돈 · 이벤트]로 못 고르는 통장일 때 */
+  const [pickedAccountId, setAccountId] = useState<string>(
     () =>
       expense?.accountId ??
       initial?.accountId ??
@@ -113,7 +117,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
   );
   const [accountTouched, setAccountTouched] = useState(editing || !!initial?.accountId);
   /** 통장을 지난번 고른 것으로 채웠는지 (안내 문구) */
-  const fromLast = slim && !accountTouched && !!lastAccountId && accountId === lastAccountId && !startCategory;
+  const fromLast = slim && !accountTouched && !!lastAccountId && pickedAccountId === lastAccountId && !startCategory;
   const [line, setLine] = useState('');
   /** 카테고리 칩을 직접 눌렀는지 (아니면 한 줄 입력이 고른 것을 따라가요) */
   const [categoryTouched, setCategoryTouched] = useState(!!startCategory);
@@ -132,9 +136,27 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
   /** 일정 · 여행은 자주 안 써서 접어 둬요 (개인 돈은 늘 보여요). 고칠 때 · 여행에서 열었을 때는 펼쳐요 */
   const [moreOpen, setMoreOpen] = useState(editing || !!initial?.tripId);
   const claimSettled = !!expense && !!data && isClaimSettled(data, expense.id);
+  // 새 기록은 [생활비 · 용돈 · 이벤트]로 골라요 (2026-12). 개인 돈으로 냈으면 이벤트로 잠가요
+  const rc = useRecordChoice({
+    spenderKey: spender,
+    livingId,
+    category: categories.find((c) => c.id === categoryId) ?? null,
+    date,
+    claim: !editing && paidBy !== null,
+    trip: !!tripId,
+    startAccountId: initial?.accountId ?? null,
+    rememberedAccountId: slim && !initial?.tripId ? lastAccountId : null,
+  });
+  /** [생활비 · 용돈 · 이벤트]를 직접 눌렀는지 (이 기기에 기억해요. 일정을 골라 바뀐 것은 기억하지 않아요) */
+  const [choiceClicked, setChoiceClicked] = useState(false);
+  const choicePath =
+    !editing && recordChoices(rc.accounts, true).length > 0 && !(initial?.accountId && recordChoiceOf(rc.accounts, initial.accountId) === null);
+  const accountId = choicePath ? (rc.accountId ?? '') : pickedAccountId;
   // 이미 돌려준 청구는 그대로. 청구할 수 없는 통장이면 저장하지 않고 통장을 다시 고르게 해요 (조용히 청구를 빼지 않게)
   const effectivePaidBy = claimSettled ? (expense?.paidBy ?? null) : paidBy !== null ? paidBy.trim() : null;
-  const claimOnWrongAccount = !claimSettled && paidBy !== null && !!accountId && !!data && !canClaimOnAccount(data, accountId);
+  const keepClaimAccount = expense?.paidBy?.trim() ? expense.accountId : null;
+  const claimOnWrongAccount =
+    !claimSettled && paidBy !== null && !!accountId && !!data && !canClaimOnAccount(data, accountId, keepClaimAccount);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState<'save' | 'delete' | null>(null);
   const [step, setStep] = useState<'form' | 'confirm'>('form');
@@ -197,6 +219,8 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     if (!memo.trim()) setMemo(ev.name);
     if (categoryId === null && ev.categoryId) setCategoryId(ev.categoryId);
     if (!accountTouched && ev.accountId && ledger.activeAccounts.some((a) => a.id === ev.accountId)) setAccountId(ev.accountId);
+    const evChoice = recordChoiceOf(rc.accounts, ev.accountId);
+    if (choicePath && !rc.touched && evChoice) rc.pick(evChoice);
   }
 
   /** 여행을 고르면 (새 기록이고 통장을 직접 고르지 않았으면) 이벤트통장으로, 항목은 카테고리로 짐작해요 */
@@ -213,12 +237,12 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
     const next: Errors = {};
     if (amount === null || amount <= 0) next.amount = '금액을 입력해 주세요';
     if (!isISODate(date)) next.date = '날짜를 골라 주세요';
-    if (!accountId) next.account = '어느 통장에서 나갔는지 골라 주세요';
-    else if (claimOnWrongAccount) next.account = '개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중에서 골라 주세요';
+    if (!accountId) next.account = choicePath ? '어느 돈으로 썼는지 골라 주세요' : '어느 통장에서 나갔는지 골라 주세요';
+    else if (claimOnWrongAccount) next.account = CLAIM_ACCOUNT_ERROR;
     if (effectivePaidBy !== null && !effectivePaidBy) next.payer = '누가 냈는지 골라 주세요';
     setErrors(next);
     // 접어 둔 칸에 오류가 있으면 펼쳐서 보여 줘요
-    if (next.date || next.account || next.payer) setDetailsOpen(true);
+    if (next.date || (next.account && !choicePath) || next.payer) setDetailsOpen(true);
     if (Object.keys(next).length > 0) focusFirstInvalid();
     return Object.keys(next).length === 0;
   }
@@ -261,7 +285,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         tripItem: tripId ? tripItem : null,
         ...(excluded ? { excluded: true } : {}),
       });
-      writeQuickLast({ accountId: accountTouched ? accountId : null, categoryId });
+      writeQuickLast({ accountId: (choicePath ? choiceClicked : accountTouched) ? accountId : null, categoryId });
       let completed = false;
       if (eventId && !tripId && markDone) {
         try {
@@ -405,7 +429,8 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         disabled={!!saving}
       />
 
-      <div className={styles.formGrid}>
+      <div className={choicePath ? undefined : styles.formGrid}>
+        {choicePath ? null : (
         <Field
           label="통장 · 어디서 나갔나요"
           error={errors.account}
@@ -422,6 +447,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
             accounts={accounts}
           />
         </Field>
+        )}
         <Field label="날짜" error={errors.date} required>
           <DateInput
             value={date}
@@ -444,6 +470,11 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
           paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
           onChange={(v) => {
             setPaidBy(v);
+            // 개인 돈으로 냈어요 = 이벤트통장 지출 (2026-12). 통장 고르기로 고치는 중이면 이벤트통장으로 바꿔요 (예전 청구는 그 통장 그대로)
+            const eventAccount = ledger.accountByRole('event');
+            if (v !== null && !choicePath && eventAccount && data && !canClaimOnAccount(data, pickedAccountId, keepClaimAccount)) {
+              setAccountId(eventAccount.id);
+            }
             if (errors.payer || errors.account) setErrors((x) => ({ ...x, payer: undefined, account: undefined }));
           }}
           expense={expense}
@@ -624,6 +655,23 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
           />
           {slim && line.trim() && !categoryId ? <span className="hint">카테고리를 골라 주세요 (안 골라도 기록돼요)</span> : null}
         </fieldset>
+
+        {choicePath ? (
+          <RecordAccountField
+            value={rc.choice}
+            onChange={(c) => {
+              rc.pick(c);
+              setChoiceClicked(true);
+              if (errors.account) setErrors((x) => ({ ...x, account: undefined }));
+            }}
+            accounts={rc.accounts}
+            lockedToEvent={paidBy !== null}
+            showReservoir={detailsOpen}
+            hint={rc.hint}
+            error={errors.account}
+            disabled={!!saving}
+          />
+        ) : null}
 
         {slim ? (
           <>

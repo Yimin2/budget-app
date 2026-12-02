@@ -41,6 +41,16 @@ function openDetails(dialog: HTMLElement) {
   fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
 }
 
+/** 어느 돈으로 썼나요 [생활비 · 용돈 · 이벤트] 에서 골라 둔 쪽 */
+function choiceOf(dialog: HTMLElement): string {
+  const group = within(dialog).getByRole('radiogroup', { name: '어느 돈으로 썼나요' });
+  return within(group).getByRole('radio', { checked: true }).textContent ?? '';
+}
+
+function choose(dialog: HTMLElement, name: string) {
+  fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: '어느 돈으로 썼나요' })).getByRole('radio', { name }));
+}
+
 /** 일정 · 여행 칸은 접혀 있어요 — 펼치기 버튼을 눌러요 (개인 돈은 늘 보여요) */
 function openMore(dialog: HTMLElement) {
   if (within(dialog).queryByRole('button', { name: '더 보기' })) openDetails(dialog);
@@ -71,7 +81,7 @@ describe('지출 화면', () => {
     expect((screen.getByRole('button', { name: '다음 달' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('지출 추가: 카테고리를 고르면 통장이 따라 바뀌고, 기록하면 목록에 보여요', async () => {
+  it('지출 추가: 카테고리를 고르면 [생활비 · 용돈 · 이벤트]가 따라 바뀌고, 기록하면 목록에 보여요', async () => {
     const h = await open();
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
@@ -80,13 +90,14 @@ describe('지출 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
     expect(await within(dialog).findByText('금액을 입력해 주세요')).toBeTruthy();
 
+    // 새 기록은 통장 목록 대신 어느 돈으로 썼는지 골라요 (예전 예시는 용돈 통장이 없어 생활비 · 이벤트, 저수지는 [더 보기] 안에서만)
+    const group = within(dialog).getByRole('radiogroup', { name: '어느 돈으로 썼나요' });
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['생활비', '이벤트']);
+    expect(choiceOf(dialog)).toBe('생활비');
     openDetails(dialog);
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['생활비', '이벤트', '저수지']);
+    expect(within(dialog).queryByLabelText(/^통장/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '230000' } });
-    const account = within(dialog).getByLabelText(/^통장/) as HTMLSelectElement;
-    expect(account.value).toBe('demo-acc-fixed');
-    // 지출 통장은 모든 통장에서 골라요 (청구할 수 없는 통장은 기록할 때 알려 줘요)
-    expect(listedAccounts(account)).toHaveLength(current(h).ledger.activeAccounts.length);
-    fireEvent.keyDown(within(dialog).getByRole('listbox'), { key: 'Escape' });
     // 생활비 통장이면 생활비 카테고리가 먼저(새 기록은 3개), 이벤트 카테고리는 [더 보기 (N)] 안에
     expect(within(dialog).queryByRole('button', { name: '여행' })).toBeNull();
     const more = within(dialog).getByRole('button', { name: /더 보기 \(/ });
@@ -94,8 +105,8 @@ describe('지출 화면', () => {
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: '여행' }));
-    expect(account.value).toBe('demo-acc-event');
-    expect(within(dialog).getByText('여행 카테고리에 맞춰 골랐어요')).toBeTruthy();
+    expect(choiceOf(dialog)).toBe('이벤트');
+    expect(within(dialog).getByText('여행은 이벤트 카테고리라 이벤트로 골라 뒀어요')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '숙소 예약' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
 
@@ -114,7 +125,7 @@ describe('지출 화면', () => {
     expect(within(summary).getByText('680,000원')).toBeTruthy();
   });
 
-  it('개인 돈으로 냈어요: 생활비는 다음 월급날에 돌려받고, 목록에 표시돼요', async () => {
+  it('개인 돈으로 냈어요: 이벤트로 잠기고 이벤트통장에서 돌려받아요, 목록에 표시돼요', async () => {
     const h = await open();
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
@@ -123,13 +134,20 @@ describe('지출 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '식비' }));
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '반찬' } });
     // 개인 돈은 접지 않고 늘 보여요
+    expect(choiceOf(dialog)).toBe('생활비');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
+    // 개인 돈으로 냈어요 = 이벤트 (다른 쪽은 고를 수 없어요)
+    expect(choiceOf(dialog)).toBe('이벤트');
+    const group = within(dialog).getByRole('radiogroup', { name: '어느 돈으로 썼나요' });
+    expect((within(group).getByRole('radio', { name: '생활비' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(dialog).getByText('개인 돈으로 낸 돈은 이벤트통장에서 돌려줘요')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/누가 냈나요/), { target: { value: '준호' } });
-    expect(within(dialog).getByText('준호가 12월 1일에 18,000원 돌려받아요')).toBeTruthy();
+    // 이벤트통장 잔액(750,000) − 다른 청구(324,000)가 넉넉해 오늘 돌려줘요
+    expect(within(dialog).getByText('준호에게 18,000원, 오늘 돌려주세요')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    await screen.findByText('반찬 18,000원 기록했어요 · 준호가 12월 1일에 18,000원 돌려받아요');
+    await screen.findByText('반찬 18,000원 기록했어요 · 준호에게 18,000원, 오늘 돌려주세요');
     const added = current(h).ledger.data!.expenses.find((e) => e.memo === '반찬')!;
-    expect(added).toMatchObject({ accountId: 'demo-acc-fixed', paidBy: '준호', claimDue: '2026-12-01' });
+    expect(added).toMatchObject({ accountId: 'demo-acc-event', paidBy: '준호', claimDue: '2026-11-20' });
     // 실제로 쓴 사람은 낸 사람(준호), 기록한 사람이 다르면 'OO가 기록', 아직 안 돌려준 청구는 '돌려줄 돈'
     const row = within(list()).getAllByText('반찬')[0]!.closest('li') as HTMLElement;
     expect(within(row).getByText(/^준호 · 식비/)).toBeTruthy();
@@ -144,7 +162,7 @@ describe('지출 화면', () => {
     const h = await open();
     await act(async () => {
       await current(h).ledger.addExpense({
-        date: '2026-11-20', amount: 9_000, accountId: 'demo-acc-fixed', categoryId: null, memo: '예전 청구', paidBy: '가온',
+        date: '2026-11-20', amount: 9_000, accountId: 'demo-acc-event', categoryId: null, memo: '예전 청구', paidBy: '가온',
       });
     });
     expect(current(h).ledger.claimPayers).toEqual(['민지', '준호']);
@@ -160,24 +178,36 @@ describe('지출 화면', () => {
     expect(names()).toEqual(['민지', '준호', '가온']);
   });
 
-  it('개인 돈으로 냈어요를 고른 채 청구할 수 없는 통장으로 바꾸면 기록하지 않고 알려 줘요', async () => {
+  it('개인 돈으로 냈어요를 끄면 다시 고를 수 있고, 고칠 때 켜면 통장이 이벤트통장으로 바뀌어요', async () => {
     const h = await open();
-    const before = current(h).ledger.data!.expenses.length;
     fireEvent.click(screen.getAllByRole('button', { name: '지출 추가' })[0]!);
     const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
     openDetails(dialog);
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '18000' } });
+    fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '장보기' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '식비' }));
-    // 개인 돈은 접지 않고 늘 보여요
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
-    pickAccount(within(dialog).getByLabelText(/^통장/), 'demo-acc-savings');
-    fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    expect(await within(dialog).findByText('개인 돈으로 낸 지출은 이벤트통장 · 고정지출통장 · 저수지통장 중에서 골라 주세요')).toBeTruthy();
-    expect(current(h).ledger.data!.expenses).toHaveLength(before);
-    // 체크를 끄면 보통 지출로 기록할 수 있어요
+    expect(choiceOf(dialog)).toBe('이벤트');
+    // 끄면 카테고리에 맞춘 쪽(생활비)으로 돌아가고 보통 지출로 기록해요
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
+    expect(choiceOf(dialog)).toBe('생활비');
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    await waitFor(() => expect(current(h).ledger.data!.expenses).toHaveLength(before + 1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const added = current(h).ledger.data!.expenses.find((e) => e.memo === '장보기' && e.amount === 18_000)!;
+    expect(added.accountId).toBe('demo-acc-fixed');
+    expect(added.paidBy ?? null).toBeNull();
+
+    // 고칠 때는 실제 통장이 보이고(통장 고르기), 개인 돈으로 냈어요를 켜면 이벤트통장으로 바뀌어요
+    const row = within(list()).getAllByText('장보기').map((el) => el.closest('li') as HTMLElement).find((li) => within(li).queryByText(/18,000/))!;
+    fireEvent.click(within(row).getByRole('button'));
+    const edit = await screen.findByRole('dialog', { name: '지출 고치기' });
+    const account = within(edit).getByLabelText(/^통장/) as HTMLSelectElement;
+    expect(account.value).toBe('demo-acc-fixed');
+    fireEvent.click(within(edit).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
+    expect(account.value).toBe('demo-acc-event');
+    fireEvent.click(within(edit).getByRole('button', { name: '저장하기' }));
+    await screen.findByText('지출을 고쳤어요');
+    expect(current(h).ledger.data!.expenses.find((e) => e.id === added.id)).toMatchObject({ accountId: 'demo-acc-event', paidBy: '민지' });
   });
 
   it('일정과 여행은 하나만 연결해요', async () => {
@@ -203,7 +233,7 @@ describe('지출 화면', () => {
     fireEvent.change(within(dialog).getByLabelText(/이벤트 일정 연결/), { target: { value: 'demo-event-holiday' } });
     expect((within(dialog).getByLabelText(/금액/) as HTMLInputElement).value).toBe('400,000');
     expect((within(dialog).getByLabelText(/내용/) as HTMLInputElement).value).toBe('명절 부모님 용돈');
-    expect((within(dialog).getByLabelText(/^통장/) as HTMLSelectElement).value).toBe('demo-acc-event');
+    expect(choiceOf(dialog)).toBe('이벤트');
     expect((within(dialog).getByRole('checkbox', { name: /완료로 바꿔요/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
     await screen.findByText('명절 부모님 용돈 400,000원 기록하고 일정을 완료했어요');
@@ -220,7 +250,7 @@ describe('지출 화면', () => {
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '500000' } });
     // 생활비 통장 지출에는 보이지 않아요
     expect(within(dialog).queryByRole('checkbox', { name: /예외 \(평소 지출 아님\)/ })).toBeNull();
-    pickAccount(within(dialog).getByLabelText(/^통장/), 'demo-acc-event');
+    choose(dialog, '이벤트');
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '친구 결혼식' } });
     const toggle = within(dialog).getByRole('checkbox', { name: /예외 \(평소 지출 아님\)/ }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
@@ -249,7 +279,7 @@ describe('지출 화면', () => {
     // 민지가 기록했지만 준호가 개인 돈으로 낸 청구 → 준호로 걸러져요
     await act(async () => {
       await current(h).ledger.addExpense({
-        date: '2026-11-20', amount: 7_000, accountId: 'demo-acc-fixed', categoryId: null, memo: '준호가 낸 것', paidBy: '준호',
+        date: '2026-11-20', amount: 7_000, accountId: 'demo-acc-event', categoryId: null, memo: '준호가 낸 것', paidBy: '준호',
       });
     });
     fireEvent.click(screen.getByRole('button', { name: '필터' }));
@@ -264,8 +294,8 @@ describe('지출 화면', () => {
     expect(within(list()).getAllByText('준호가 낸 것').length).toBeGreaterThan(0);
     expect(screen.getByText('2026년 11월 지출 (필터 적용)')).toBeTruthy();
 
-    // 이벤트통장 + 준호 → 없음
-    fireEvent.click(within(screen.getByRole('group', { name: '통장' })).getByRole('button', { name: '이벤트통장' }));
+    // 저수지통장 + 준호 → 없음
+    fireEvent.click(within(screen.getByRole('group', { name: '통장' })).getByRole('button', { name: '저수지통장' }));
     expect(await screen.findByText('조건에 맞는 지출이 없어요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '필터 지우기' }));
     expect(screen.queryByText('조건에 맞는 지출이 없어요')).toBeNull();

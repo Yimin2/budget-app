@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckScreen } from './CheckScreen';
 import { CheckView } from './CheckView';
 import { makeHarness } from './testUtils';
+import { recordChoiceOf } from '../_components/__tests__/recordChoice';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), params: new URLSearchParams() }));
 
@@ -141,7 +142,7 @@ describe('CheckView — 사도 돼?', () => {
     const dialog = await screen.findByRole('dialog', { name: '지출로 기록할게요' });
     expect((within(dialog).getByLabelText(/날짜/) as HTMLInputElement).value).toBe('2026-11-20');
     expect(within(within(dialog).getByRole('group', { name: '카테고리' })).getByRole('button', { name: '쇼핑' }).getAttribute('aria-pressed')).toBe('true');
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe('demo-acc-fixed');
+    expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '양말' } });
 
     const before = h.probe.ledger!.data!.expenses.length;
@@ -184,7 +185,7 @@ describe('CheckView — 사도 돼?', () => {
     const h = await renderCheck({ initialAmount: 50_000, initialSource: 'event' });
     fireEvent.click(screen.getByRole('button', { name: /샀어요/ }));
     const dialog = await screen.findByRole('dialog', { name: '지출로 기록할게요' });
-    expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe('demo-acc-event');
+    expect(recordChoiceOf(dialog)).toBe('이벤트');
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
     });
