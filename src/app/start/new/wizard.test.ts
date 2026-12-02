@@ -70,7 +70,7 @@ describe('저장할 행', () => {
     const rules = wantedRules({ incomeAccountId: 'inc', month: '2026-11', day: 25 }, [
       { role: 'fixed', accountId: 'f', amount: 2_000_000 },
       { role: 'event', accountId: 'e', amount: null },
-      { role: 'savings', accountId: null, amount: 100 },
+      { role: 'reservoir', accountId: null, amount: 100 },
     ]);
     expect(rules).toEqual([
       { key: 'fixed', input: { fromAccountId: 'inc', toAccountId: 'f', amount: 2_000_000, dayOfMonth: 25, startMonth: '2026-11', endMonth: null } },

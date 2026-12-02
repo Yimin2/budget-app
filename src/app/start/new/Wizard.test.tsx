@@ -36,9 +36,12 @@ describe('새 가계부 만들기 마법사', () => {
 
     // ② 시작 잔액
     await screen.findByRole('heading', { level: 1, name: '통장 시작 잔액' });
-    await screen.findByLabelText('수입통장');
+    // 잔액은 함께 쓰는 월급 · 이벤트 · 저수지만 (각자 생활비 · 용돈은 보낼 곳이라 잔액을 묻지 않아요)
+    await screen.findByLabelText('월급통장');
+    expect(screen.queryByLabelText(/생활비/)).toBeNull();
+    expect(screen.queryByLabelText(/저축투자/)).toBeNull();
     expect(current(h).ledger.data?.settings.name).toBe('테스트 가계부');
-    typeMoney('수입통장', '1,000,000');
+    typeMoney('월급통장', '1,000,000');
     typeMoney('이벤트통장', '600000');
     fireEvent.click(screen.getByRole('button', { name: /다음/ }));
 
@@ -53,7 +56,9 @@ describe('새 가계부 만들기 마법사', () => {
     const money = (group: HTMLElement, label: string, value: string) =>
       fireEvent.change(within(group).getByLabelText(label), { target: { value } });
     money(minji, '한 달 월급', '3000000');
-    money(minji, '고정지출통장', '2000000');
+    // 저축투자통장은 없어요 (2026-12): 생활비 · 이벤트 · 용돈 (+ 남은 돈은 저수지)
+    expect(within(minji).queryByLabelText(/저축투자/)).toBeNull();
+    money(minji, '생활비', '2000000');
     money(minji, '이벤트통장', '1500000');
     expect(within(minji).getByText(/배분 합계가 월급보다 500,000원 많아요/)).toBeTruthy();
     money(minji, '이벤트통장', '300000');
@@ -76,10 +81,12 @@ describe('새 가계부 만들기 마법사', () => {
     fireEvent.change(within(second).getByLabelText('이름'), { target: { value: '준호' } });
     const junho = screen.getByRole('group', { name: '준호' });
     fireEvent.change(within(junho).getByLabelText('월급날'), { target: { value: '21' } });
-    money(junho, '고정지출통장', '800000');
-    money(junho, '저축투자통장', '1500000');
+    money(junho, '생활비', '800000');
+    // 남은 돈을 저수지로 모두 보내지 않으면 저수지에 보낼 금액을 정해요
+    fireEvent.click(within(junho).getByLabelText('남은 돈은 모두 저수지통장으로 보내기'));
+    money(junho, '저수지통장', '1500000');
     expect(within(junho).getByText(/배분 합계가 월급보다 300,000원 많아요/)).toBeTruthy();
-    money(junho, '저축투자통장', '1200000');
+    money(junho, '저수지통장', '1200000');
     expect(within(junho).getByText('월급을 남김없이 나눴어요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /다음/ }));
 
@@ -93,10 +100,17 @@ describe('새 가계부 만들기 마법사', () => {
     expect(await screen.findByText('금액을 입력해 주세요')).toBeTruthy();
     const rent = screen.getByRole('group', { name: '월세' });
     fireEvent.change(within(rent).getByLabelText('금액'), { target: { value: '800000' } });
+    // 두 사람이면 누가 내는지 골라요 (그 사람 생활비에서 나가요)
+    const payer = within(rent).getByLabelText('누가 내나요?') as HTMLSelectElement;
+    expect([...payer.options].map((o) => o.text)).toEqual(['민지 생활비', '준호 생활비']);
+    fireEvent.change(payer, { target: { value: [...payer.options].find((o) => o.text === '준호 생활비')!.value } });
     fireEvent.click(screen.getByRole('button', { name: /다음/ }));
 
     // ⑤ 생활비: 기본 항목이 비어 있는 금액으로 있어요
     await screen.findByRole('heading', { level: 1, name: '생활비 예산' });
+    // 누구 생활비인지 골라요 (처음엔 첫 사람)
+    const owner = screen.getByRole('group', { name: '누구 생활비인가요' });
+    expect(within(owner).getByRole('button', { name: '민지' }).getAttribute('aria-pressed')).toBe('true');
     for (const n of ['식비', '카페', '교통', '생활', '쇼핑', '의료', '문화']) expect(screen.getByRole('group', { name: n })).toBeTruthy();
     money(screen.getByRole('group', { name: '식비' }), '한 달 예산', '300000');
     money(screen.getByRole('group', { name: '쇼핑' }), '한 달 예산', '50000');
@@ -112,6 +126,11 @@ describe('새 가계부 만들기 마법사', () => {
     const data = current(h).ledger.data!;
     const byRole = (role: string) => data.accounts.find((a) => !a.deleted && a.role === role)!;
     const incomes = data.accounts.filter((a) => !a.deleted && a.role === 'income');
+    // 사람마다 생활비 · 용돈 (2026-12). 함께 쓰는 고정지출 · 저축투자통장은 없어요
+    const own = (role: string) => data.accounts.filter((a) => !a.deleted && a.role === role).map((a) => [a.name, a.ownerName, a.ownerEmail]);
+    expect(own('fixed')).toEqual([['민지 생활비', '민지', 'minji@demo'], ['준호 생활비', '준호', null]]);
+    expect(data.accounts.some((a) => !a.deleted && a.role === 'savings')).toBe(false);
+    const livingOf = (name: string) => data.accounts.find((a) => !a.deleted && a.role === 'fixed' && a.ownerName === name)!.id;
     expect(incomes.map((a) => [a.name, a.ownerName, a.ownerEmail])).toEqual([['월급통장', null, null]]);
     expect(incomes[0]!.openingBalance).toBe(1_000_000);
     expect(byRole('event').openingBalance).toBe(600_000);
@@ -122,15 +141,14 @@ describe('새 가계부 만들기 마법사', () => {
     ]);
     const rules = data.rules.filter((r) => !r.deleted);
     const wallets = data.accounts.filter((a) => !a.deleted && a.role === 'allowance');
-    expect(wallets.map((a) => [a.name, a.ownerName, a.ownerEmail])).toEqual([['민지 용돈', '민지', 'minji@demo']]);
+    expect(wallets.map((a) => [a.name, a.ownerName, a.ownerEmail])).toEqual([['민지 용돈', '민지', 'minji@demo'], ['준호 용돈', '준호', null]]);
     expect(rules.map((r) => [r.fromAccountId, r.toAccountId, r.kind ?? 'fixed', r.amount, r.dayOfMonth])).toEqual([
-      [incomes[0]!.id, byRole('fixed').id, 'fixed', 2_000_000, 25],
+      [incomes[0]!.id, livingOf('민지'), 'fixed', 2_000_000, 25],
       [incomes[0]!.id, byRole('event').id, 'fixed', 300_000, 25],
-      [incomes[0]!.id, byRole('fixed').id, 'fixed', 800_000, 21],
-      [incomes[0]!.id, byRole('savings').id, 'fixed', 1_200_000, 21],
+      [incomes[0]!.id, livingOf('준호'), 'fixed', 800_000, 21],
+      [incomes[0]!.id, byRole('reservoir').id, 'fixed', 1_200_000, 21],
       [incomes[0]!.id, wallets[0]!.id, 'fixed', 300_000, 25],
       [incomes[0]!.id, byRole('reservoir').id, 'remainder', 0, 25],
-      [incomes[0]!.id, byRole('reservoir').id, 'remainder', 0, 21],
     ]);
     expect(rules.every((r) => r.startMonth === '2026-11')).toBe(true);
     // 용돈 배분은 '알아서 맞추기'로 바뀌지 않게 표시한 id
@@ -146,16 +164,19 @@ describe('새 가계부 만들기 마법사', () => {
     ]);
     const cat = (n: string) => data.categories.find((c) => c.name === n)!.id;
     expect(fixed.filter((f) => f.kind === 'living').map((f) => f.categoryId)).toEqual([cat('식비'), cat('카페'), cat('쇼핑')]);
+    // 월세는 준호 생활비에서, 생활비 항목은 민지 생활비에서
+    expect(fixed.find((f) => f.name === '월세')!.accountId).toBe(livingOf('준호'));
+    expect(fixed.filter((f) => f.kind === 'living').every((f) => f.accountId === livingOf('민지'))).toBe(true);
   });
 
   it('이전 단계로 돌아가 다시 저장해도 배분 규칙 · 수입 계획이 중복되지 않고, 뺀 사람의 계획은 지워요', async () => {
     const h = renderApp(<NewLedgerPage />);
     await startDemo(h);
     fireEvent.click(screen.getByRole('button', { name: '가계부 만들기' }));
-    await screen.findByLabelText('수입통장');
+    await screen.findByLabelText('월급통장');
     fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
     await screen.findByRole('heading', { level: 1, name: '매달 배분' });
-    fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('저축투자통장'), {
+    fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('이벤트통장'), {
       target: { value: '1000000' },
     });
     fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('용돈'), { target: { value: '200000' } });
@@ -171,14 +192,17 @@ describe('새 가계부 만들기 마법사', () => {
     expect(incomes().map((a) => a.name)).toEqual(['월급통장']);
     expect(plans().map((p) => p.personName)).toEqual(['준호']);
     const wallets = () => current(h).ledger.data!.accounts.filter((a) => !a.deleted && a.role === 'allowance');
-    expect(wallets().map((a) => a.name)).toEqual(['민지 용돈']);
+    // 사람마다 생활비 · 용돈 통장 (민지 것은 가계부를 만들 때 생겼어요)
+    expect(wallets().map((a) => a.name)).toEqual(['민지 용돈', '준호 용돈']);
+    const livings = () => current(h).ledger.data!.accounts.filter((a) => !a.deleted && a.role === 'fixed');
+    expect(livings().map((a) => a.name)).toEqual(['민지 생활비', '준호 생활비']);
 
     fireEvent.click(screen.getByRole('button', { name: /이전/ }));
     await screen.findByRole('heading', { level: 1, name: '매달 배분' });
-    fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('저축투자통장'), {
+    fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('이벤트통장'), {
       target: { value: '1200000' },
     });
-    // 용돈을 비우면 배분과 마법사가 만든 용돈 통장을 함께 빼요
+    // 용돈을 비우면 배분을 빼요. 뺀 사람(준호)의 생활비 · 용돈 통장은 지움 표시
     fireEvent.change(within(screen.getByRole('group', { name: '민지' })).getByLabelText('용돈'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: '준호 빼기' }));
     fireEvent.click(screen.getByRole('button', { name: /다음/ }));
@@ -190,7 +214,8 @@ describe('새 가계부 만들기 마법사', () => {
     ]);
     expect(incomes().map((a) => a.name)).toEqual(['월급통장']);
     expect(plans()).toEqual([]);
-    expect(wallets()).toEqual([]);
+    expect(wallets().map((a) => a.name)).toEqual(['민지 용돈']);
+    expect(livings().map((a) => a.name)).toEqual(['민지 생활비']);
     fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
     await screen.findByRole('heading', { level: 1, name: '생활비 예산' });
     fireEvent.click(screen.getByRole('button', { name: '나중에 할게요' }));

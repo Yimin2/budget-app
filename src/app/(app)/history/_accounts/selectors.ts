@@ -1,6 +1,6 @@
 /* 통장 화면의 순수 함수. 화면과 떼어 테스트해요. */
 import {
-  expenseBalanceAccountId, isClaimExpense, isAutoFixedRecord, isCountedTransfer, isMonthActive, isRemainderRule, monthOf, paydayPlans, ruleAmountIn,
+  ACCOUNT_ROLE_LABEL, expenseBalanceAccountId, isClaimExpense, isAutoFixedRecord, isCountedTransfer, isMonthActive, isRemainderRule, monthOf, paydayPlans, ruleAmountIn,
   plannedIncome,
 } from '@/domain';
 import type { Account, AccountRole, Expense, Id, ISODate, LedgerData, Transfer, Won, YearMonth } from '@/domain/types';
@@ -10,15 +10,7 @@ import { incomeSummaries, referenceIncome, type IncomeSummary } from '../../sett
 /* ───────── 통장 역할 ───────── */
 
 /** 카드에 붙이는 짧은 역할 이름 */
-export const ROLE_LABEL: Record<AccountRole, string> = {
-  income: '수입',
-  fixed: '고정지출',
-  event: '이벤트',
-  reservoir: '저수지',
-  savings: '저축투자',
-  allowance: '용돈',
-  other: '기타',
-};
+export const ROLE_LABEL: Record<AccountRole, string> = ACCOUNT_ROLE_LABEL;
 
 /** 역할별 아이콘 (홈·설정과 같은 모양) */
 export const ROLE_ICON = ACCOUNT_ROLE_ICON;

@@ -162,6 +162,9 @@
 .s_living {
   background: var(--chart-1);
 }
+.s_allowance {
+  background: var(--chart-2);
+}
 .s_event {
   background: var(--chart-3);
 }

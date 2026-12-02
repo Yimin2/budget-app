@@ -10,7 +10,7 @@ import { useBrowserEnv } from './useBrowserEnv';
 
 const FEATURES: { icon: IconName; title: string; desc: string }[] = [
   { icon: 'cart', title: '사도 돼? 를 신호등으로', desc: '오늘 생활비와 앞으로의 일정을 보고 바로 알려 드려요' },
-  { icon: 'wallet', title: '통장 쪼개기 그대로', desc: '수입·고정지출·이벤트·저수지·저축투자 통장별 잔액을 자동으로 계산해요' },
+  { icon: 'wallet', title: '통장 쪼개기 그대로', desc: '월급·이벤트·저수지 통장 잔액과 각자 생활비·용돈을 자동으로 계산해요' },
   { icon: 'calendar', title: '모자라는 달을 미리', desc: '12개월 이벤트 일정을 보고 이벤트통장이 모자라는 달을 알려 드려요' },
 ];
 

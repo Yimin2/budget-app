@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { monthOf, newId } from '@/domain';
+import { livingAccountName, monthOf, newId } from '@/domain';
 import type { Account, AllocationRule, FixedExpense, IncomePlan, LedgerKind } from '@/domain/types';
 import { useLedger, useSession } from '@/state';
 import type { LedgerRef } from '@/storage/types';
@@ -18,6 +18,9 @@ import {
   type BillDraft, type DraftErrors, type EarnerDraft, type LivingDraft,
 } from './wizard';
 
+/** 사람의 생활비 · 용돈 통장 (created: 마법사가 만든 통장 — 사람을 빼면 지움 표시) */
+type PersonWallets = { living?: { row: Account; created: boolean }; allowance?: { row: Account; created: boolean } };
+
 const STEPS: Record<LedgerKind, string[]> = {
   shared: ['종류·이름', '시작 잔액', '매달 배분', '고정 지출', '생활비'],
   personal: ['종류·이름', '시작 잔액'],
@@ -31,9 +34,9 @@ const HEADS: Record<string, { title: string; desc: string }> = {
   },
   '매달 배분': {
     title: '매달 배분',
-    desc: '버는 사람마다 월급과 월급날을 적어 주세요. 월급은 모두 월급통장 하나로 들어와요. 월급날마다 각 통장과 용돈 통장으로 보낼 금액을 정해요.',
+    desc: '버는 사람마다 월급과 월급날을 적어 주세요. 월급은 모두 월급통장 하나로 들어와요. 월급날마다 각자 생활비 · 용돈과 이벤트 · 저수지로 보낼 금액을 정해요.',
   },
-  '고정 지출': { title: '고정 지출', desc: '월세·통신비처럼 매달 나가는 돈을 정해 주세요.' },
+  '고정 지출': { title: '고정 지출', desc: '월세·통신비처럼 매달 나가는 돈을 정해 주세요. 내는 사람의 생활비에서 나가요.' },
   '생활비': {
     title: '생활비 예산',
     desc: '항목마다 한 달 예산을 정해 주세요. 매일 쓰는 건 하루에 나눠 쓰고, 가끔 쓰는 건 한 달 한도만 봐요.',
@@ -75,8 +78,8 @@ export function Wizard() {
   /** 사람 키 → 저장한 수입 계획 */
   const [savedPlans, setSavedPlans] = useState<Record<string, IncomePlan>>({});
   const [savedRules, setSavedRules] = useState<Record<string, AllocationRule>>({});
-  /** 사람 키 → 마법사가 만든 용돈 통장 */
-  const [savedWallets, setSavedWallets] = useState<Record<string, Account>>({});
+  /** 사람 키 → 그 사람의 생활비 · 용돈 통장 (마법사가 만들었거나 가계부를 만들 때 생긴 것) */
+  const [savedWallets, setSavedWallets] = useState<Record<string, PersonWallets>>({});
 
   // ④ 고정 지출
   const [bills, setBills] = useState<BillDraft[]>([]);
@@ -94,6 +97,9 @@ export function Wizard() {
   const ledgerReady = created !== null && ledger.ref?.id === created.id && ledger.data !== null;
   const month = monthOf(ledger.today);
   const livingDrafts = livingRows ?? [];
+  const owners = activeEarners(earners).map((e, i) => ({ key: e.key, name: e.name.trim() || (i === 0 ? '나' : `${i + 1}번째 사람`) }));
+  const [livingOwner, setLivingOwner] = useState<string | null>(null);
+  const shownOwner = owners.some((o) => o.key === livingOwner) ? livingOwner! : (owners[0]?.key ?? '');
   // 사람 고르기: 만드는 나 + (이미 있으면) 이 가계부 멤버
   const people = peopleOptions(ledgerReady ? ledger.data : null, user ? [{ name: user.name ?? '', email: user.email }] : []);
 
@@ -113,7 +119,9 @@ export function Wizard() {
       return;
     }
     // 생활비 단계에 처음 들어갈 때 기본 항목을 채워요 (금액은 비워 둬요)
-    if (steps[step + 1] === '생활비' && livingRows === null) setLivingRows(defaultLivingDrafts(ledger.activeCategories));
+    if (steps[step + 1] === '생활비' && livingRows === null) {
+      setLivingRows(defaultLivingDrafts(ledger.activeCategories).map((r) => ({ ...r, owner: owners[0]?.key })));
+    }
     setStep((s) => s + 1);
   }
 
@@ -157,21 +165,38 @@ export function Wizard() {
     return acc;
   }
 
-  /** 용돈이 있는 사람마다 '<이름> 용돈' 통장 (역할 용돈, 주인 = 그 사람). 이미 만든 통장은 이름 · 주인만 맞춰요 */
-  async function saveWallets(list: EarnerDraft[]): Promise<Record<string, Account>> {
+  /**
+   * 사람의 생활비 · 용돈 통장 (2026-12: 사람마다 둘 다). 이미 있으면(가계부를 만들 때 생긴 내 통장 · 앞서 만든 통장) 이름 · 주인만 맞춰요.
+   * 둘 다 '보낼 곳'이에요 (잔액은 관리하지 않고 월급에서 보내기만)
+   */
+  async function saveWallets(list: EarnerDraft[]): Promise<Record<string, PersonWallets>> {
     const next = { ...savedWallets };
+    const lower = (v: string | null | undefined) => (v ?? '').trim().toLowerCase();
+    const existing = (role: 'fixed' | 'allowance', e: EarnerDraft): Account | undefined =>
+      ledger.activeAccounts.find(
+        (a) =>
+          a.role === role &&
+          ((e.email.trim() && lower(a.ownerEmail) === lower(e.email)) || (!e.email.trim() && e.name.trim() && (a.ownerName ?? '').trim() === e.name.trim())),
+      );
     try {
       for (const e of list) {
-        if (!(e.allowance && e.allowance > 0)) continue;
-        const fields = { name: allowanceAccountName(e.name), ownerName: e.name.trim() || null, ownerEmail: e.email.trim() || null };
-        const prev = next[e.key];
-        if (!prev) {
-          next[e.key] = await ledger.addAccount({ ...fields, role: 'allowance', openingBalance: 0 });
-        } else if (prev.name !== fields.name || prev.ownerName !== fields.ownerName || prev.ownerEmail !== fields.ownerEmail) {
-          const row = { ...prev, ...fields };
-          await ledger.saveAccount(row);
-          next[e.key] = row;
+        const owner = { ownerName: e.name.trim() || null, ownerEmail: e.email.trim() || null };
+        const cur: PersonWallets = { ...next[e.key] };
+        for (const role of ['fixed', 'allowance'] as const) {
+          const field = role === 'fixed' ? 'living' : 'allowance';
+          const fields = { ...owner, name: role === 'fixed' ? livingAccountName(e.name) : allowanceAccountName(e.name) };
+          const prev = cur[field]?.row ?? existing(role, e);
+          if (!prev) {
+            cur[field] = { row: await ledger.addAccount({ ...fields, role, openingBalance: 0 }), created: true };
+          } else if (prev.name !== fields.name || prev.ownerName !== fields.ownerName || prev.ownerEmail !== fields.ownerEmail) {
+            const row = { ...prev, ...fields };
+            await ledger.saveAccount(row);
+            cur[field] = { row, created: cur[field]?.created ?? false };
+          } else {
+            cur[field] = { row: prev, created: cur[field]?.created ?? false };
+          }
         }
+        next[e.key] = cur;
       }
     } finally {
       setSavedWallets(next);
@@ -179,19 +204,32 @@ export function Wizard() {
     return next;
   }
 
-  /** 용돈을 뺀 사람의 (마법사가 만든) 용돈 통장은 지움 표시 */
-  async function dropWallets(list: EarnerDraft[], wallets: Record<string, Account>) {
+  /** 뺀 사람의 (마법사가 만든) 생활비 · 용돈 통장은 지움 표시 */
+  async function dropWallets(list: EarnerDraft[], wallets: Record<string, PersonWallets>) {
     const next = { ...wallets };
     try {
-      for (const [key, acc] of Object.entries(wallets)) {
-        const e = list.find((x) => x.key === key);
-        if (e && e.allowance && e.allowance > 0) continue;
-        await ledger.saveAccount({ ...acc, deleted: true });
+      for (const [key, w] of Object.entries(wallets)) {
+        if (list.some((x) => x.key === key)) continue;
+        for (const x of [w.living, w.allowance]) if (x?.created) await ledger.saveAccount({ ...x.row, deleted: true });
         delete next[key];
       }
     } finally {
       setSavedWallets(next);
     }
+  }
+
+  /** 사람(버는 사람 키)의 생활비 통장: 마법사가 맞춘 통장 → 그 사람이 주인인 생활비 통장 → 첫 생활비 통장 */
+  function livingAccountFor(owner: string | undefined): Account | null {
+    const key = owner ?? owners[0]?.key;
+    const saved = key ? savedWallets[key]?.living?.row : undefined;
+    if (saved) return saved;
+    const e = earners.find((x) => x.key === key);
+    const email = (e?.email ?? '').trim().toLowerCase();
+    return (
+      (email ? ledger.activeAccounts.find((a) => a.role === 'fixed' && (a.ownerEmail ?? '').toLowerCase() === email) : undefined) ??
+      ledger.accountByRole('fixed') ??
+      null
+    );
   }
 
   /** false 면 입력 오류가 있어 멈춰요 */
@@ -205,7 +243,7 @@ export function Wizard() {
     const list = activeEarners(earners);
     const salary = await saveSalaryAccount();
     const incomeAccountId = salary?.id ?? null;
-    const wallets = incomeAccountId ? await saveWallets(list) : savedWallets;
+    const wallets = await saveWallets(list);
 
     // 수입 계획 (사람마다)
     const plans = diffByKey(savedPlans, wantedIncomePlans({ accountId: incomeAccountId, month }, list));
@@ -229,10 +267,15 @@ export function Wizard() {
       ...list.flatMap((e) =>
         wantedRules(
           { incomeAccountId, month, day: e.day, keyPrefix: e.key },
-          fixedTargets(e).map((t) => ({ role: t.role, accountId: ledger.accountByRole(t.role)?.id ?? null, amount: e.alloc[t.role] })),
+          fixedTargets(e).map((t) => ({
+            role: t.role,
+            // 생활비는 그 사람의 생활비 통장으로 (2026-12)
+            accountId: t.role === 'fixed' ? (wallets[e.key]?.living?.row.id ?? null) : (ledger.accountByRole(t.role)?.id ?? null),
+            amount: e.alloc[t.role],
+          })),
         ),
       ),
-      ...wantedAllowanceRules({ incomeAccountId, month }, list, (e) => wallets[e.key]?.id ?? null),
+      ...wantedAllowanceRules({ incomeAccountId, month }, list, (e) => wallets[e.key]?.allowance?.row.id ?? null),
       ...wantedRestRules({ incomeAccountId, reservoirAccountId: ledger.accountByRole('reservoir')?.id ?? null, month }, list),
     ];
     const { add, update, remove } = diffByKey(savedRules, wanted);
@@ -267,9 +310,10 @@ export function Wizard() {
       toast.error('입력한 내용을 확인해 주세요');
       return false;
     }
-    const account = ledger.accountByRole('fixed') ?? ledger.activeAccounts[0];
+    const account = livingAccountFor(undefined) ?? ledger.activeAccounts[0];
     if (!account) throw new Error('고정 지출을 기록할 통장이 없어요');
-    const wanted = wantedFixed({ accountId: account.id, month }, bills);
+    // 고정비는 내는 사람의 생활비에서 나가요 (2026-12)
+    const wanted = wantedFixed({ accountId: account.id, month, accountFor: (o) => livingAccountFor(o)?.id ?? null }, bills);
     const { add, update, remove } = diffByKey(savedFixed, wanted);
     const next = { ...savedFixed };
     try {
@@ -289,9 +333,9 @@ export function Wizard() {
   }
 
   async function saveLiving() {
-    const account = ledger.accountByRole('fixed') ?? ledger.activeAccounts[0];
+    const account = livingAccountFor(undefined) ?? ledger.activeAccounts[0];
     if (!account) throw new Error('생활비를 쓸 통장이 없어요');
-    const wanted = wantedLiving({ accountId: account.id, month }, livingDrafts);
+    const wanted = wantedLiving({ accountId: account.id, month, accountFor: (o) => livingAccountFor(o)?.id ?? null }, livingDrafts);
     const { add, update, remove } = diffByKey(savedLiving, wanted);
     const next = { ...savedLiving };
     try {
@@ -358,7 +402,7 @@ export function Wizard() {
   } else if (stepName === '시작 잔액') {
     body = (
       <StepBalances
-        accounts={ledger.activeAccounts}
+        accounts={kind === 'shared' ? ledger.activeAccounts.filter((a) => !a.payee) : ledger.activeAccounts}
         values={balances}
         onValue={(id, v) => setBalances((m) => ({ ...m, [id]: v }))}
         date={openingDate || ledger.today}
@@ -371,7 +415,7 @@ export function Wizard() {
         earners={earners}
         setEarners={setEarners}
         errors={earnerErrors}
-        accountName={(role) => ledger.accountByRole(role)?.name ?? null}
+        accountName={(role) => (role === 'fixed' ? '생활비' : (ledger.accountByRole(role)?.name ?? null))}
         salaryAccountName={SALARY_ACCOUNT_NAME}
         people={people}
       />
@@ -379,15 +423,30 @@ export function Wizard() {
   } else if (stepName === '생활비') {
     body = (
       <StepLiving
-        rows={livingDrafts}
-        setRows={(update) => setLivingRows((prev) => update(prev ?? []))}
+        rows={livingDrafts.filter((r) => (r.owner ?? owners[0]?.key) === shownOwner)}
+        setRows={(update) =>
+          setLivingRows((prev) => {
+            const all = prev ?? [];
+            const mine = (r: LivingDraft) => (r.owner ?? owners[0]?.key) === shownOwner;
+            return [...all.filter((r) => !mine(r)), ...update(all.filter(mine))];
+          })
+        }
         categories={ledger.activeCategories}
-        accountName={(ledger.accountByRole('fixed') ?? ledger.activeAccounts[0])?.name ?? null}
+        accountName={livingAccountFor(shownOwner)?.name ?? null}
+        owners={owners}
+        owner={shownOwner}
+        onOwner={(key) => {
+          setLivingOwner(key);
+          // 처음 고른 사람은 기본 항목을 채워 둬요 (금액은 비워요)
+          if (!livingDrafts.some((r) => (r.owner ?? owners[0]?.key) === key)) {
+            setLivingRows((prev) => [...(prev ?? []), ...defaultLivingDrafts(ledger.activeCategories).map((r) => ({ ...r, owner: key }))]);
+          }
+        }}
       />
     );
   } else {
     body = (
-      <StepFixed bills={bills} setBills={setBills} billErrors={billErrors} />
+      <StepFixed bills={bills} setBills={setBills} billErrors={billErrors} owners={owners} />
     );
   }
 
