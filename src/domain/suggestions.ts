@@ -50,7 +50,7 @@ export function isSuggestableExpense(e: Expense): boolean {
 }
 
 /** today 에서 months 개월 전 같은 날 (그 달에 그날이 없으면 말일) */
-function monthsBefore(today: ISODate, months: number): ISODate {
+export function monthsBefore(today: ISODate, months: number): ISODate {
   const m = addMonths(monthOf(today), -months);
   const day = Math.min(Number(today.slice(8, 10)) || 1, daysInMonth(m));
   return `${m}-${String(day).padStart(2, '0')}`;
