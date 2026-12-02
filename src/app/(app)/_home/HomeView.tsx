@@ -96,7 +96,7 @@ function HomeBody() {
       {/* 모두 합친 화면(나를 고르기 전)에서는 항목이 사람마다 겹쳐 보여서 빼요 */}
       {showItems ? (
         <div className={styles.col}>
-          <LivingItemsCard key={selected?.accountId ?? ''} living={living!} owner={selected?.name ?? null} event={event} />
+          <LivingItemsCard key={selected?.accountId ?? ''} living={living!} accountId={selected?.accountId} owner={selected?.name ?? null} event={event} />
         </div>
       ) : null}
     </>

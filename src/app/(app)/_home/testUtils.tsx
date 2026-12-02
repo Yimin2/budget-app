@@ -23,7 +23,7 @@ export interface Probe {
   session: SessionApi | null;
 }
 
-export function makeHarness(opts: { autoStart?: boolean; couple?: boolean } = {}) {
+export function makeHarness(opts: { autoStart?: boolean; couple?: boolean; history?: boolean } = {}) {
   const probe: Probe = { ledger: null, session: null };
   const autoStart = opts.autoStart ?? true;
 
@@ -49,7 +49,8 @@ export function makeHarness(opts: { autoStart?: boolean; couple?: boolean } = {}
     restoreTimeoutMs: 20,
     // 기본은 예전 체험 예시(사람별 수입통장), couple 이면 부부 예시(월급통장 하나 · 사람별 생활비)
     demoCouple: opts.couple ?? false,
-    demoHistory: false,
+    // history 면 지난 기록(지난 달 생활비 · 이벤트)이 있는 체험 가계부
+    demoHistory: opts.history ?? false,
   };
   function Wrapper({ children }: { children: ReactNode }) {
     return (
