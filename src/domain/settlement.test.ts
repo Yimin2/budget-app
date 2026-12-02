@@ -401,7 +401,7 @@ describe('정산 화면 · 한 줄 요약 (settleRoster · settlementSummary · 
     const sum = settlementSummary(s);
     expect(sum.total).toBe(1_224_000);
     expect(sum.people).toEqual([{ name: '가람', amount: 1_200_000 }, { name: '나래', amount: 24_000 }]);
-    expect(sum).toMatchObject({ fromEvent: 324_000, fromFixed: 0, fromReservoir: 0, borrow: 0, rest: 900_000, payable: 600_000 });
+    expect(sum).toMatchObject({ fromEvent: 324_000, fromReservoir: 0, borrow: 0, rest: 900_000, payable: 600_000 });
     expect(sum.date).toBe('2026-11-21');
     expect(sum.carry?.amount).toBe(900_000);
     expect(sum.next).toEqual({ date: '2026-12-21', amount: 10_000 });
@@ -701,7 +701,7 @@ describe('이번 달 줄 돈 = 이번 달 돌려줄 전체 (지금 줄 수 있�
     expect(
       eventUsageNoteText({ ...u, unpaid: 700_000, unpaidPeople: [{ name: '민구', amount: 550_000 }, { name: '기쁜', amount: 150_000 }] }, sum),
     ).toBe('못 준 돈 70만은 다음 달로 (민구 55만 · 기쁜 15만)');
-    expect(eventUsageNoteText(u, { ...sum, fromFixed: 30_000, borrow: 24_000 })).toBe('생활비 통장에서 3만 · 저수지에서 빌려 2.4만');
+    expect(eventUsageNoteText(u, { ...sum, fromReservoir: 30_000, borrow: 24_000 })).toBe('저수지에서 3만 · 저수지에서 빌려 2.4만');
     expect(eventUsageNoteText(u, { ...sum, total: 0 })).toBe('이번 달 정산할 돈은 없어요');
   });
 });

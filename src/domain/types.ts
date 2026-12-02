@@ -12,14 +12,17 @@ export type Id = string;
 
 export type LedgerKind = 'shared' | 'personal';
 
-/** 통장 역할. personal 가계부의 기본 통장은 allowance(용돈). */
+/**
+ * 통장 역할 (2026-12 구성: 사람마다 생활비 · 용돈, 함께 월급 · 이벤트 · 저수지). personal 가계부의 기본 통장은 allowance(용돈).
+ * 시트와 맞추려고 값은 그대로 둬요 — 'fixed' 가 사람마다 있는 생활비 통장이에요
+ */
 export type AccountRole =
-  | 'income' // 수입통장
-  | 'fixed' // 고정지출통장 (생활비 포함)
-  | 'event' // 이벤트통장
-  | 'reservoir' // 저수지통장
-  | 'savings' // 저축투자통장
-  | 'allowance' // 용돈 (개인 가계부)
+  | 'income' // 월급통장 (예전 사람별 수입통장)
+  | 'fixed' // 생활비 (사람마다, 주인 = 그 사람). 주인 없는 것은 예전 함께 쓰는 고정지출통장 — 열 때 정리로 닫아요
+  | 'event' // 이벤트통장 (함께)
+  | 'reservoir' // 저수지통장 (함께)
+  | 'savings' // 저축투자통장 (예전 — 열 때 정리로 닫고 배분은 저수지로, 새로 만들지 않아요)
+  | 'allowance' // 용돈 (사람마다 · 개인 가계부)
   | 'other';
 
 export interface Account {
@@ -170,7 +173,7 @@ export interface FixedExpense {
   id: Id;
   name: string;
   amount: Won;
-  accountId: Id; // 기본 고정지출통장
+  accountId: Id; // 내는 사람의 생활비 통장
   /**
    * living 은 예산 항목을 정하는 카테고리. null 이면 예전 방식의 '생활비' 한 줄
    * (예산 없는 카테고리 지출과 카테고리 없는 지출이 모두 이 항목으로 들어간다)

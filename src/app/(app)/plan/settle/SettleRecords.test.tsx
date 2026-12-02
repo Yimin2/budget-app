@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { claimLoanTransferId, claimTransferId, expenseLoanTransferId, isClaimSettled, loanRepayId, settleEditHref } from '@/domain';
+import { claimAccountFor, claimLoanTransferId, claimTransferId, computeClaimDue, expenseLoanTransferId, isClaimSettled, loanRepayId, settleEditHref } from '@/domain';
 import { TransfersScreen } from '../../history/TransfersScreen';
 import { makeHarness, TEST_NOW } from '../testHarness';
 import { SettleScreen } from './SettleScreen';
@@ -54,11 +54,19 @@ async function loanCard() {
   return card;
 }
 
+/** 예전에 저수지통장에 적은 청구 (새 청구는 이벤트통장만이라 시트에 바로 넣어요) */
 async function addReservoirClaim(h: H, memo: string, amount = 120_000) {
+  const data = L(h).data!;
+  const id = `old-res-${memo}`;
   await act(async () => {
-    await L(h).addExpense({ date: '2026-10-02', amount, accountId: 'demo-acc-reservoir', categoryId: eventCat(h), memo, paidBy: '민지' });
+    await h.local.open(L(h).ref!).insert('expenses', [{
+      id, date: '2026-10-02', amount, accountId: 'demo-acc-reservoir', categoryId: eventCat(h), memo, eventId: null, fixedExpenseId: null,
+      paidBy: '민지', claimAccountId: claimAccountFor(data, '민지'), claimDue: computeClaimDue(data, { accountId: 'demo-acc-reservoir', amount }, L(h).today),
+      author: 'minji@demo', createdAt: TEST_NOW.toISOString(), updatedAt: TEST_NOW.toISOString(), deleted: false,
+    }]);
+    await L(h).reload();
   });
-  return L(h).data!.expenses.find((e) => e.memo === memo)!.id;
+  return id;
 }
 
 describe('지급한 줄 (전체 기록 · #paid)', () => {

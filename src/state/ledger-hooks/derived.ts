@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import {
-  allBalances, installmentPlans, judgeInstallment, canClaimOnAccount, unlinkedOwnerNames, memberName,
+  allBalances, installmentPlans, judgeInstallment, unlinkedOwnerNames, memberName,
   categoryUseScores, claimPayers as claimPayersDomain, computeSettlement,
   loanCandidates as loanCandidatesDomain, computeClaimDue, computeLiving, judgeEvent, judgeLiving,
   monthOf, pendingMonthEnd as pendingMonthEndDomain, projectEventAccount, suggestShortageFixes, summarizeClaims, tripStatuses,
@@ -104,7 +104,8 @@ export function useLedgerDerived(ctx: LedgerCoreCtx) {
   );
   const previewClaimDue = useCallback<LedgerApi['previewClaimDue']>(
     (accountId, amount, expenseId) => {
-      if (!data || !canClaimOnAccount(data, accountId)) return null;
+      // 청구는 늘 이벤트통장에서 돌려줘요 (2026-12): 이벤트통장이 없으면 미리 보기도 없어요
+      if (!data || !data.accounts.some((a) => !a.deleted && a.role === 'event')) return null;
       return computeClaimDue(data, { accountId, amount: Math.max(0, amount), expenseId }, today);
     },
     [data, today],

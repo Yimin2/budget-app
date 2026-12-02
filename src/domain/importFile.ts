@@ -15,7 +15,7 @@
  *   skipHolidays(true/false), perWeek(1~7). 모두 선택이고, 비우면 매일 (예전과 같다)
  */
 import { isClaimExpense } from './balances';
-import { canClaimOnAccount, claimAccountFor, claimTransferId, computeClaimDue, isReservoirEventExpense } from './claims';
+import { canClaimOnAccount, claimAccountFor, claimPayAccountId, claimTransferId, computeClaimDue, isReservoirEventExpense } from './claims';
 import { addMonths, dateInMonth, isValidDate, isValidMonth, monthOf } from './dates';
 import { canAutoFill } from './allocation';
 import { normalizeBill } from './bills';
@@ -200,6 +200,7 @@ const KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SOURCE_RE = /^[A-Za-z0-9_.-]{1,40}$/;
 const ICON_RE = /^[a-z0-9-]{1,40}$/;
 
+/** 파일의 통장 역할 (예전 'savings' 도 읽어요 — 열 때 정리가 저수지로 옮겨요) */
 const ROLES: AccountRole[] = ['income', 'fixed', 'event', 'reservoir', 'savings', 'allowance', 'other'];
 const FIXED_KINDS = ['bill', 'living', 'allowance'] as const;
 const EVENT_STATUSES: EventStatus[] = ['planned', 'done', 'canceled'];
@@ -668,7 +669,7 @@ function emptyRows(): ImportRows {
 }
 
 const ROLE_KO: Record<AccountRole, string> = {
-  income: '수입', fixed: '고정지출', event: '이벤트', reservoir: '저수지', savings: '저축투자', allowance: '용돈', other: '기타',
+  income: '월급', fixed: '생활비', event: '이벤트', reservoir: '저수지', savings: '저축투자 (예전)', allowance: '용돈', other: '기타',
 };
 
 /** 이 가계부에 파일을 더하면 무엇이 생기는지 (쓰지 않는다) */
@@ -948,8 +949,9 @@ export function planImport(
     };
     if (e.claim) {
       const payer = e.claim.payer;
-      if (!canClaimOnAccount(work, acc)) {
-        errors.push(`지출 '${e.memo || e.key}' 는 청구인데 이벤트통장 · 고정지출통장 · 저수지통장이 아니에요`);
+      // 청구는 이벤트통장 지출이에요 (2026-12). 파일에 적힌 지난 저수지 청구는 이미 있는 기록이라 그대로 가져와요
+      if (!canClaimOnAccount(work, acc) && accountRow(acc)?.role !== 'reservoir') {
+        errors.push(`지출 '${e.memo || e.key}' 는 청구인데 이벤트통장 · 저수지통장이 아니에요`);
         continue;
       }
       const claimAccountId = claimAccountFor(work, payer);
@@ -969,7 +971,8 @@ export function planImport(
         row = { ...row, paidBy: payer, claimAccountId, claimDue: e.claim.due ?? settledOn };
         const what = e.memo || '지출';
         const settle: Transfer = {
-          id: claimTransferId(id), date: settledOn, kind: 'transfer', fromAccountId: acc, toAccountId: claimAccountId,
+          // 돌려준 돈은 앱과 같이 이벤트통장에서 나가요 (claimPayAccountId)
+          id: claimTransferId(id), date: settledOn, kind: 'transfer', fromAccountId: claimPayAccountId(work, acc), toAccountId: claimAccountId,
           amount: e.amount, status: 'done', ruleId: null, memo: `${payer}에게 돌려줌 · ${what}`, ...stamp,
         };
         if (!has(data.transfers, settle.id)) {

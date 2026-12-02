@@ -86,19 +86,23 @@ describe('청구 — 기록 · 돌려주기', () => {
     await startDemo(r);
     const L = () => r.result.current.ledger;
     const fixedBefore = L().balances['demo-acc-fixed']!;
+    const eventBefore = L().balances['demo-acc-event']!;
 
-    // 고정지출통장(생활비) → 다음 월급날 (체험 예시의 이벤트 적립일 1일 → 12월 1일)
-    expect(L().previewClaimDue('demo-acc-fixed', 30_000)).toBe('2026-12-01');
-    expect(L().previewClaimDue('demo-acc-savings', 30_000)).toBeNull();
+    // 개인 돈으로 낸 지출은 이벤트통장 지출만 (2026-12): 생활비 · 저축투자에는 적지 않아요
+    await expect(
+      L().addExpense({ date: '2026-11-20', amount: 30_000, accountId: 'demo-acc-fixed', categoryId: 'demo-cat-food', paidBy: '준호' }),
+    ).rejects.toThrow('개인 돈으로 낸 지출은 이벤트통장에 기록해요');
+    // 정산일은 늘 이벤트통장으로 셈해요: 잔액 750,000 − 다른 청구 324,000 이 넉넉하면 오늘
+    expect(L().previewClaimDue('demo-acc-event', 30_000)).toBe('2026-11-20');
     let created!: Awaited<ReturnType<ReturnType<typeof L>['addExpense']>>;
     await act(async () => {
       created = await L().addExpense({
-        date: '2026-11-20', amount: 30_000, accountId: 'demo-acc-fixed', categoryId: 'demo-cat-food', memo: '장보기', paidBy: '준호',
+        date: '2026-11-20', amount: 30_000, accountId: 'demo-acc-event', categoryId: 'demo-cat-gift', memo: '선물', paidBy: '준호',
       });
     });
-    expect(created).toMatchObject({ paidBy: '준호', claimAccountId: 'demo-acc-income-junho', claimDue: '2026-12-01' });
-    // 돌려주기 전: 고정지출통장 잔액은 그대로, 준호 수입통장에서 빠져요
-    expect(L().balances['demo-acc-fixed']).toBe(fixedBefore);
+    expect(created).toMatchObject({ paidBy: '준호', claimAccountId: 'demo-acc-income-junho', claimDue: '2026-11-20' });
+    // 돌려주기 전: 이벤트통장 잔액은 그대로, 준호 수입통장에서 빠져요
+    expect(L().balances['demo-acc-event']).toBe(eventBefore);
     expect(L().claims!.total).toBe(354_000);
 
     // 이벤트통장은 잔액(750,000: 제주 여행 숙소 예약금 150,000 뺌) − 다른 청구(354,000: 생활비 청구도 이벤트통장에서 돌려줘요)가 넉넉하면 오늘
@@ -108,7 +112,7 @@ describe('청구 — 기록 · 돌려주기', () => {
     // 청구할 수 없는 통장은 거절
     await expect(
       L().addExpense({ date: '2026-11-20', amount: 1_000, accountId: 'demo-acc-savings', categoryId: null, paidBy: '민지' }),
-    ).rejects.toThrow('이벤트통장 · 고정지출통장 · 저수지통장');
+    ).rejects.toThrow('이벤트통장');
 
     // 돌려주기: 처음 저장이 실패해도 다시 누르면 이체가 하나만
     r.local.failOnce = 'upsert:transfers';
@@ -122,9 +126,10 @@ describe('청구 — 기록 · 돌려주기', () => {
     const saved = await stored(r);
     const rows = saved.transfers.filter((t) => t.id === claimTransferId(created.id));
     expect(rows).toHaveLength(1);
-    // 생활비 통장에 기록했어도 돌려주는 돈은 이벤트통장에서 나가요 (2026-11)
+    // 돌려주는 돈은 이벤트통장에서 나가요
     expect(rows[0]).toMatchObject({ fromAccountId: 'demo-acc-event', toAccountId: 'demo-acc-income-junho', amount: 30_000, status: 'done' });
     expect(L().balances['demo-acc-fixed']).toBe(fixedBefore);
+    expect(L().balances['demo-acc-event']).toBe(eventBefore - 30_000);
     expect(L().claims!.total).toBe(324_000);
 
     // 되돌리기 → 다시 돌려받을 돈, 다시 돌려주면 같은 행을 되살려요
@@ -235,7 +240,8 @@ describe('청구 — 기록 · 돌려주기', () => {
     await act(async () => {
       await r.result.current.ledger.saveSettleDay(25);
     });
-    expect(r.result.current.ledger.previewClaimDue('demo-acc-fixed', 1_000)).toBe('2026-11-25');
+    // 이벤트통장이 감당하지 못하는 금액이면 다음 정산일 (설정한 25일)
+    expect(r.result.current.ledger.previewClaimDue('demo-acc-event', 500_000)).toBe('2026-11-25');
     expect((await stored(r)).settings.settleDay).toBe(25);
   });
 });

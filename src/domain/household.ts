@@ -7,7 +7,7 @@
  * - 나 = 로그인한 멤버와 이어진 생활비 통장. 없으면 생활비 통장이 하나일 때만 그 통장 (체험 모드는 첫 사람),
  *   여럿이면 고를 때까지 없음
  */
-import { livingAccountIdsFor } from './internal';
+import { activeAccountsSorted, livingAccountIdsFor } from './internal';
 import { ledgerPeople, nameMatchesOwner, type LedgerPerson } from './people';
 import type { Account, Id, LedgerData, YearMonth } from './types';
 
@@ -103,7 +103,11 @@ export function spenderOptions(data: LedgerData, month: YearMonth): Spender[] {
     key: p.email,
     name: p.name,
     email: p.email,
-    livingAccountId: owners.find((o) => o.person && lower(o.person.email) === lower(p.email))?.accountId ?? null,
+    // 그달 생활비 항목이 없어도 그 사람이 주인인 생활비 통장이 있으면 그 통장 (2026-12: 사람마다 생활비 통장)
+    livingAccountId:
+      owners.find((o) => o.person && lower(o.person.email) === lower(p.email))?.accountId ??
+      activeAccountsSorted(data).find((a) => a.role === 'fixed' && accountBelongsTo(a, p))?.id ??
+      null,
   }));
   for (const o of owners) {
     if (o.person || out.some((s) => s.livingAccountId === o.accountId)) continue;

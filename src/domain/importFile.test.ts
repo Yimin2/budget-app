@@ -11,8 +11,16 @@ const TODAY = '2026-11-10';
 const NOW = '2026-11-10T01:00:00.000Z';
 const CTX = { today: TODAY, author: 'tester@example.test', now: NOW };
 
+/** 예전 5통장 구성의 가계부 (수입 · 고정지출 · 이벤트 · 저수지 · 저축투자) — 파일 합치기 확인용 */
 function base(): LedgerData {
-  return createDefaultLedger('shared', '테스트 가계부', '2026-11-01', NOW, 'tester@example.test', '테스트');
+  const data = createDefaultLedger('shared', '테스트 가계부', '2026-11-01', NOW, 'tester@example.test', '테스트');
+  const old: [string, LedgerData['accounts'][number]['role']][] = [
+    ['수입통장', 'income'], ['고정지출통장', 'fixed'], ['이벤트통장', 'event'], ['저수지통장', 'reservoir'], ['저축투자통장', 'savings'],
+  ];
+  data.accounts = old.map(([name, role], i) => ({
+    id: `old-${role}`, name, role, openingBalance: 0, openingDate: '2026-11-01', order: i, ownerName: null, ownerEmail: null, deleted: false,
+  }));
+  return data;
 }
 
 /** 가짜 가져오기 파일 (사람 이름 · 항목 · 금액 모두 만든 값) */
@@ -192,6 +200,19 @@ describe('planImport', () => {
     expect(plan.claims.reservoirLoanSettled).toEqual({ count: 1, amount: 200_000 });
   });
 
+  it('돌려준 청구의 이체는 앱과 같이 이벤트통장에서 나가요 (저수지 청구여도). 생활비 통장 청구는 가져오지 않아요', () => {
+    const raw = sample();
+    (raw.expenses as unknown[]).push(
+      { key: 'r9', date: '2026-10-02', amount: 40_000, account: 'res', memo: '수리', claim: { payer: '나래', status: 'settled', settledDate: '2026-10-25' } },
+      { key: 'f9', date: '2026-10-03', amount: 9_000, account: 'fixed', memo: '반찬', claim: { payer: '나래', status: 'pending' } },
+    );
+    const plan = planImport(base(), parsed(raw), CTX);
+    const r9 = plan.rows.expenses.find((e) => e.id.endsWith(':r9'))!;
+    expect(r9.accountId).toBe('imp:sample-1:acc:res');
+    expect(plan.rows.transfers.find((t) => t.id === `claim:${r9.id}`)).toMatchObject({ fromAccountId: 'old-event', amount: 40_000 });
+    expect(plan.errors).toContain("지출 '반찬' 는 청구인데 이벤트통장 · 저수지통장이 아니에요");
+  });
+
   it('월급은 시작일 뒤 첫 월급날에 수입 한 건으로 들어가요', () => {
     const plan = planImport(base(), parsed(), CTX);
     expect(plan.rows.transfers.find((t) => t.kind === 'income')).toMatchObject({
@@ -255,7 +276,7 @@ describe('planImport', () => {
     raw.accounts = [...(raw.accounts as object[]), { key: 'sav', name: '저축통장', role: 'savings', openingDate: '2026-11-09' }];
     raw.expenses = [{ key: 'bad', date: '2026-11-01', amount: 5000, account: 'sav', memo: '잘못', claim: { payer: '가람', status: 'pending' } }];
     const plan = planImport(base(), parsed(raw), CTX);
-    expect(plan.errors).toEqual(["지출 '잘못' 는 청구인데 이벤트통장 · 고정지출통장 · 저수지통장이 아니에요"]);
+    expect(plan.errors).toEqual(["지출 '잘못' 는 청구인데 이벤트통장 · 저수지통장이 아니에요"]);
   });
 
   it('일정과 여행에 함께 묶인 지출은 여행에만 묶어요', () => {

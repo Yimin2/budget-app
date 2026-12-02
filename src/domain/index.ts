@@ -48,3 +48,4 @@ export * from './sendList';
 // 보낼 곳 (잔액 관리 안 하는 각자 생활비 · 용돈, 2026-11)
 export { accountsToPayee, incomeAccountsToMerge, isPayeeAccount, managedAccounts } from './internal';
 export * from './pasteExpenses';
+export * from './accountModel';

@@ -71,7 +71,7 @@ export interface NewExpense {
   eventId?: Id | null;
   /**
    * 개인 돈으로 낸 사람 이름 (청구, PLAN 4-9). 주면 돌려받을 통장(그 사람 수입통장)과 정산일을 정해 함께 적어요.
-   * 이벤트통장 · 고정지출통장 · 저수지통장 지출만 돼요
+   * 이벤트통장 지출만 돼요 (2026-12)
    */
   paidBy?: string | null;
   /** 여행에 쓴 돈이면 여행 id (PLAN 4-11). 통장은 실제로 나간 통장 그대로 */
@@ -187,7 +187,7 @@ export interface LedgerApi {
   claims: ClaimSummary | null;
   /** 낸 사람으로 고를 수 있는 이름 (이 가계부의 멤버, 이어진 통장 주인 이름으로 한 번씩) */
   claimPayers: string[];
-  /** 이 통장에서 이 금액을 개인 돈으로 내면 돌려줄 날 (청구할 수 없는 통장이면 null). expenseId: 고치는 지출 */
+  /** 이 금액을 개인 돈으로 내면 돌려줄 날 (늘 이벤트통장에서 돌려줘요. 이벤트통장이 없으면 null). expenseId: 고치는 지출 */
   previewClaimDue(accountId: Id, amount: Won, expenseId?: Id): ISODate | null;
   /**
    * 돌려줬어요: 청구마다 이체 claim:<지출id> (함께 쓰는 통장 → 낸 사람 통장, 없으면 받는 통장 없이)를 남겨요.

@@ -222,7 +222,7 @@ describe('flowSummary — 월급통장 하나 · 수입 계획 · 나머지 배�
     const d = createDemoLedger('2026-11-10', '2026-11-10T01:00:00.000Z', { couple: true });
     const flow = flowSummary(d, '2026-11');
     expect(flow.income).toEqual({ month: '2026-11', amount: 6_000_000 });
-    expect(flow.items.find((i) => i.accountId === 'demo-acc-reservoir')?.amount).toBe(1_950_000);
+    expect(flow.items.find((i) => i.accountId === 'demo-acc-reservoir')?.amount).toBe(2_950_000);
     expect(flow.total).toBe(6_000_000);
     expect(flow.left).toBe(0);
     expect(flow.over).toBe(0);

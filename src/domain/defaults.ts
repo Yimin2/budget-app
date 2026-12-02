@@ -1,4 +1,5 @@
-import { claimTransferId, computeClaimDue } from './claims';
+import { livingAccountName, walletAccountName } from './accountModel';
+import { claimTransferId, computeClaimDue, nextSettleDate } from './claims';
 import { addDays, addMonths, dateInMonth, daysInMonth, monthOf } from './dates';
 import { newId } from './ids';
 import { buildInstallmentRows } from './installments';
@@ -30,12 +31,11 @@ export const DEFAULT_CATEGORIES: { key: string; name: string; icon: string; role
 /** 기본 카테고리가 쓰는 아이콘 이름 목록 (UI 키트가 이 이름들을 그릴 수 있어야 함) */
 export const CATEGORY_ICON_NAMES: string[] = DEFAULT_CATEGORIES.map((c) => c.icon);
 
+/** 함께 쓰는 통장 3개 (2026-12): 월급(두 사람 월급이 모두 들어오는 하나) · 이벤트 · 저수지. 고정지출 · 저축투자통장은 없어요 */
 const SHARED_ACCOUNTS: { name: string; role: AccountRole }[] = [
-  { name: '수입통장', role: 'income' },
-  { name: '고정지출통장', role: 'fixed' },
+  { name: '월급통장', role: 'income' },
   { name: '이벤트통장', role: 'event' },
   { name: '저수지통장', role: 'reservoir' },
-  { name: '저축투자통장', role: 'savings' },
 ];
 
 function buildCategories(kind: LedgerKind, makeId: (key: string) => string): Category[] {
@@ -51,7 +51,8 @@ function buildCategories(kind: LedgerKind, makeId: (key: string) => string): Cat
 
 /**
  * 새 가계부 기본 데이터.
- * shared: 통장 5개(수입/고정지출/이벤트/저수지/저축투자, 시작 잔액 0, openingDate=today), 기본 카테고리, 규칙·고정지출 없음
+ * shared: 함께 쓰는 통장 3개(월급/이벤트/저수지) + 만든 사람의 생활비 · 용돈 통장(주인 = 만든 사람, 보낼 곳),
+ *   시작 잔액 0, openingDate=today. 기본 카테고리, 규칙·고정지출 없음. 다른 사람의 생활비 · 용돈은 마법사에서 사람을 더할 때 만들어요
  * personal: 통장 1개(용돈, role='allowance'), 기본 카테고리(기본 통장 역할 allowance)
  * 기본 카테고리 (PLAN 5): 식비 카페 교통 생활 쇼핑 의료 문화 → fixed / 경조사 여행 명절 선물 큰구매 → event / 기타 → fixed
  * members: [{ email: authorEmail, displayName }]
@@ -64,7 +65,16 @@ export function createDefaultLedger(
   authorEmail: string,
   displayName: string,
 ): LedgerData {
-  const defs = kind === 'shared' ? SHARED_ACCOUNTS : [{ name: '용돈', role: 'allowance' as AccountRole }];
+  const owner = displayName.trim() || authorEmail.split('@')[0] || '나';
+  const defs: { name: string; role: AccountRole; own?: boolean }[] =
+    kind === 'shared'
+      ? [
+          SHARED_ACCOUNTS[0]!,
+          { name: livingAccountName(owner), role: 'fixed', own: true },
+          { name: walletAccountName(owner), role: 'allowance', own: true },
+          ...SHARED_ACCOUNTS.slice(1),
+        ]
+      : [{ name: '용돈', role: 'allowance' }];
   const accounts: Account[] = defs.map((d, i) => ({
     id: newId(),
     name: d.name,
@@ -72,9 +82,11 @@ export function createDefaultLedger(
     openingBalance: 0,
     openingDate: today,
     order: i,
-    ownerName: null,
-    ownerEmail: null,
+    ownerName: d.own ? owner : null,
+    ownerEmail: d.own ? authorEmail : null,
     deleted: false,
+    // 각자 생활비 · 용돈은 잔액을 관리하지 않고 월급에서 보내기만 하는 곳 (2026-11)
+    ...(d.own ? { payee: true } : {}),
   }));
   return {
     settings: { name, kind, sharedLedgerId: null, schemaVersion: SCHEMA_VERSION, createdAt: now },
@@ -154,9 +166,10 @@ export const DEMO_TRIP_ID = 'demo-trip-jeju';
  * 부부 체험 예시 (opts.couple, 체험 모드에서 켬) — PLAN 4-13 · 4-14 의 돈 흐름.
  * - 함께 쓰는 월급통장 하나: 민지 월급 3,200,000 (21일) · 준호 월급 2,800,000 (25일) 수입 계획
  * - 21일: 월급통장 → 생활비(민지) 900,000 · 생활비(준호) 1,100,000 · 이벤트 300,000, 나머지 전부 → 저수지 (900,000)
- * - 25일: 월급통장 → 용돈(민지) 400,000 · 용돈(준호) 350,000 · 저축투자 1,000,000, 나머지 전부 → 저수지 (1,050,000)
+ * - 25일: 월급통장 → 용돈(민지) 400,000 · 용돈(준호) 350,000, 나머지 전부 → 저수지 (2,050,000)
+ * - 함께 쓰는 통장은 월급 · 이벤트 · 저수지 셋 (2026-12, 저축투자통장 없음)
  * - 사람마다 생활비 통장(고정비 · 생활비 항목)과 용돈 통장. 회비 · 보험 · 통신비는 사람마다 따로 한 줄
- * - 하루 지출은 기록한 사람의 생활비 통장에서 나간다
+ * - 하루 지출은 기록한 사람의 생활비 통장에서 나간다. 청구(개인 돈으로 낸 지출)는 이벤트통장 지출만 (제주 항공권)
  */
 export const DEMO_COUPLE = {
   income: [
@@ -171,7 +184,6 @@ export const DEMO_COUPLE = {
     ['reservoir', null, 21],
     ['allowance-minji', 400_000, 25],
     ['allowance-junho', 350_000, 25],
-    ['savings', 1_000_000, 25],
     ['reservoir', null, 25],
   ] as [string, number | null, number][],
   /** 사람마다 고정비 [key, 이름, 금액, 결제일, 카테고리] */
@@ -251,9 +263,9 @@ export function createDemoLedger(
         acc('allowance-junho', '용돈(준호)', 'allowance', 250_000, 4, DEMO_MEMBERS[1]),
         acc('event', '이벤트통장', 'event', 600_000, 5),
         acc('reservoir', '저수지통장', 'reservoir', 5_200_000, 6),
-        acc('savings', '저축투자통장', 'savings', 12_400_000, 7),
       ]
     : [
+        // 예전 5통장 시트 예시 (테스트 · 자동 정리 확인용, 앱의 체험은 부부 예시): 함께 쓰는 고정지출 · 저축투자통장이 있어요
         acc('income', '민지 수입통장', 'income', 0, 0, DEMO_MEMBERS[0]),
         acc('income-junho', '준호 수입통장', 'income', 0, 1, DEMO_MEMBERS[1]),
         acc('fixed', '고정지출통장', 'fixed', 1_350_000, 2),
@@ -266,7 +278,7 @@ export function createDemoLedger(
   const incomeJunho = couple ? byKey('income') : byKey('income-junho');
   const event = byKey('event');
   const reservoir = byKey('reservoir');
-  const savings = byKey('savings');
+  const savings = couple ? null : byKey('savings');
   /** 사람(0 민지 · 1 준호)의 생활비 통장 (예전 예시는 함께 쓰는 고정지출통장) */
   const livingOf = (w: 0 | 1) => (couple ? byKey(w === 0 ? 'living-minji' : 'living-junho') : byKey('fixed'));
   /** 청구를 돌려받을 통장 (예전 예시는 그 사람 수입통장, 부부 예시는 용돈 통장) */
@@ -292,10 +304,10 @@ export function createDemoLedger(
     : [
         rule('fixed', incomeMinji, fixed, 1_200_000),
         rule('event', incomeMinji, event, 300_000),
-        rule('savings', incomeMinji, savings, 900_000),
+        rule('savings', incomeMinji, savings!, 900_000),
         rule('reservoir', incomeMinji, reservoir, 600_000),
         rule('junho-fixed', incomeJunho, fixed, 800_000),
-        rule('junho-savings', incomeJunho, savings, 600_000),
+        rule('junho-savings', incomeJunho, savings!, 600_000),
         rule('junho-reservoir', incomeJunho, reservoir, 600_000),
       ];
   const incomePlans: IncomePlan[] = couple
@@ -604,11 +616,16 @@ export function createDemoLedger(
         }
       : claim('jeju', atFirst(addDays(today, -2)), 300_000, event, 'travel', '제주 항공권', DEMO_MEMBERS[0], payerAccountOf(0), 'demo-event-jeju'),
   );
+  // 부부 예시(지금 구성)는 생활비 청구가 없어요: '개인 돈으로 냈어요'는 이벤트통장 지출만 (2026-12)
+  if (couple) return data;
+  // 예전 예시: 생활비 통장 청구 (예전 기록 읽기 확인용)
   // 1일에는 어제가 지난달이라 오늘 날짜가 돼요. 오늘 써도 되는 돈이 0원 아래로 가지 않게 한 달 한도 항목(쇼핑)으로
   const martDate = atFirst(addDays(today, -1));
-  data.expenses.push(
-    claim('mart', martDate, 24_000, livingOf(1), martDate === today ? 'shopping' : 'food', '마트 장보기', DEMO_MEMBERS[1], payerAccountOf(1)),
-  );
+  // 예전 기록이라 그때 적힌 정산일(다음 월급날) 그대로예요
+  data.expenses.push({
+    ...claim('mart', martDate, 24_000, livingOf(1), martDate === today ? 'shopping' : 'food', '마트 장보기', DEMO_MEMBERS[1], payerAccountOf(1)),
+    claimDue: nextSettleDate(data, today, true),
+  });
   // 이미 돌려준 청구 (1일에 준호가 낸 생활용품, 같은 날 돌려줌)
   const done: Expense = { ...claim('done', first, 8_000, livingOf(1), 'living', '세제·휴지', DEMO_MEMBERS[1], payerAccountOf(1)), claimDue: first };
   data.expenses.push(done);

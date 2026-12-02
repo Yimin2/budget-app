@@ -1,6 +1,7 @@
 /**
  * 청구(돌려받기) — PLAN 4-9.
- * 누군가 이벤트통장·고정지출통장(생활비 포함)·저수지통장에 쓸 돈을 개인 돈으로 내면, 함께 쓰는 통장이 나중에 돌려준다.
+ * 누군가 이벤트에 쓸 돈을 개인 돈으로 내면, 이벤트통장이 나중에 돌려준다 (2026-12: '개인 돈으로 냈어요'는 늘 이벤트).
+ * 예전 기록(생활비 · 저수지에 적은 청구)은 그대로 읽고, 돌려줄 때도 이벤트통장에서 준다 (claimPayAccountId).
  * - 지출 행에 낸 사람(paidBy) · 돌려받을 통장(claimAccountId) · 정산일(claimDue)을 적는다
  * - 돌려주면 이체 claim:<지출id> (함께 쓰는 통장 → 낸 사람 통장, 없으면 받는 통장 없이) 를 남긴다.
  *   이 이체가 있으면(지워지지 않은 완료 이체) 돌려준 것으로 본다 — 지출 행을 다시 쓰지 않아도 되고 다시 시도해도 하나만 생긴다
@@ -176,25 +177,24 @@ export function pendingClaimsTotal(data: LedgerData, accountId: Id, today: ISODa
 }
 
 /**
- * 새 청구의 정산일 (PLAN 4-9).
- * - 이벤트통장 · 저수지통장 지출: 그 통장 잔액 − 다른 청구가 금액을 감당하면 오늘, 아니면 다음 월급날(오늘 뒤)
- *   (expenseId 를 주면 그 지출은 잔액 · 다른 청구 어느 쪽에도 세지 않는다 — 보통 지출을 청구로 바꿀 때도 맞게)
- * - 그 밖의 통장(고정지출 · 생활비): 늘 다음 월급날(오늘 포함)
+ * 새 청구의 정산일 (PLAN 4-9). 청구는 늘 이벤트통장에서 돌려주므로(claimPayAccountId) 이벤트통장으로 셈해요:
+ * 이벤트통장 잔액 − 다른 청구가 금액을 감당하면 오늘, 아니면 다음 월급날(오늘 뒤).
+ * (expenseId 를 주면 그 지출은 잔액 · 다른 청구 어느 쪽에도 세지 않는다 — 보통 지출을 청구로 바꿀 때도 맞게)
+ * 이벤트통장이 없으면 다음 월급날(오늘 포함)
  */
 export function computeClaimDue(
   data: LedgerData,
   input: { accountId: Id; amount: Won; expenseId?: Id },
   today: ISODate,
 ): ISODate {
-  const account = data.accounts.find((a) => a.id === input.accountId);
-  if (account?.role === 'event' || account?.role === 'reservoir') {
-    // 고치는 지출은 없는 것으로 보고 센다: 보통 지출을 청구로 바꾸면 그 지출은 더 이상 이 통장 잔액에서 빠지지 않는다
-    const base = input.expenseId ? { ...data, expenses: data.expenses.filter((e) => e.id !== input.expenseId) } : data;
-    const free = accountBalance(base, account.id, today) - pendingClaimsTotal(base, account.id, today);
-    if (free >= input.amount) return today;
-    return nextSettleDate(data, today, false);
-  }
-  return nextSettleDate(data, today, true);
+  const payId = claimPayAccountId(data, input.accountId);
+  const pay = data.accounts.find((a) => a.id === payId);
+  if (pay?.role !== 'event') return nextSettleDate(data, today, true);
+  // 고치는 지출은 없는 것으로 보고 센다: 보통 지출을 청구로 바꾸면 그 지출은 더 이상 이 통장 잔액에서 빠지지 않는다
+  const base = input.expenseId ? { ...data, expenses: data.expenses.filter((e) => e.id !== input.expenseId) } : data;
+  const free = accountBalance(base, pay.id, today) - pendingClaimsTotal(base, pay.id, today);
+  if (free >= input.amount) return today;
+  return nextSettleDate(data, today, false);
 }
 
 /**
@@ -221,11 +221,18 @@ export function claimPayers(data: LedgerData): string[] {
   return out;
 }
 
-/** 청구할 수 있는 통장인지: 이벤트통장 · 고정지출통장(생활비 포함) · 저수지통장 */
-export function canClaimOnAccount(data: LedgerData, accountId: Id): boolean {
+/**
+ * 청구할 수 있는 통장인지 (2026-12): '개인 돈으로 냈어요'는 늘 이벤트통장 지출이에요.
+ * keep = 이미 있는 청구의 지금 통장 — 예전 청구(생활비 · 저수지에 적은 것)는 그 통장 그대로 고칠 수 있어요 (다른 비이벤트 통장으로 옮기지는 못해요)
+ */
+export function canClaimOnAccount(data: LedgerData, accountId: Id, keep?: Id | null): boolean {
   const role = data.accounts.find((a) => a.id === accountId)?.role;
-  return role === 'event' || role === 'fixed' || role === 'reservoir';
+  if (role === 'event') return true;
+  return !!keep && keep === accountId;
 }
+
+/** 청구할 통장이 아닐 때 보여 줄 말 */
+export const CLAIM_ACCOUNT_ERROR = '개인 돈으로 낸 지출은 이벤트통장에 기록해요';
 
 export { withSubject } from './korean';
 

@@ -68,7 +68,7 @@ export function makeHarness(opts: { history?: boolean } = {}) {
       </ToastProvider>
     );
   }
-  return { probe, Wrapper };
+  return { probe, Wrapper, local: deps.local as LocalBackend };
 }
 
 /** 화면 머리의 [+ 추가 ▾] 버튼 (이벤트 화면의 하나뿐인 추가 버튼) */

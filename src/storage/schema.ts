@@ -281,9 +281,10 @@ const tripItems: Codec = {
   },
 };
 
-/** 코드값 <-> 한글 표시값. 읽을 때는 한글·코드 둘 다 받는다 */
-function enumCodec<T extends string>(labels: Record<T, string>, fallback: T): Codec {
+/** 코드값 <-> 한글 표시값. 읽을 때는 한글·코드 둘 다 받는다 (aliases: 예전에 쓰던 한글 표시값) */
+function enumCodec<T extends string>(labels: Record<T, string>, fallback: T, aliases: Record<string, T> = {}): Codec {
   const reverse = new Map<string, T>();
+  for (const [label, code] of Object.entries(aliases) as [string, T][]) reverse.set(label.replace(/\s/g, ''), code);
   for (const [code, label] of Object.entries(labels) as [T, string][]) {
     reverse.set(label.replace(/\s/g, ''), code);
     reverse.set(code.toLowerCase(), code);
@@ -329,8 +330,9 @@ const memberRole: Codec = {
   },
 };
 
+/** 통장 역할 (2026-12: fixed 는 사람마다 있는 생활비 통장. 예전 시트의 '고정지출'도 그대로 읽어요) */
 export const ROLE_LABELS: Record<AccountRole, string> = {
-  income: '수입', fixed: '고정지출', event: '이벤트', reservoir: '저수지',
+  income: '수입', fixed: '생활비', event: '이벤트', reservoir: '저수지',
   savings: '저축투자', allowance: '용돈', other: '기타',
 };
 export const TRANSFER_KIND_LABELS: Record<TransferKind, string> = { income: '수입', transfer: '이체', adjustment: '조정' };
@@ -345,7 +347,7 @@ export const SPREAD_LABELS: Record<LivingSpread, string> = { daily: '하루', mo
 /** 매달 배분 방식. 빈 셀은 고정 (예전 배분은 모두 정한 금액) */
 export const RULE_KIND_LABELS: Record<RuleKind, string> = { fixed: '고정', remainder: '나머지', auto: '자동' };
 
-const role = enumCodec(ROLE_LABELS, 'other');
+const role = enumCodec(ROLE_LABELS, 'other', { 고정지출: 'fixed' });
 
 /* 생활비 쓰는 날 (PLAN 4-1). 나중에 더한 열이라 빈 칸 = 매일 · 공휴일 포함 · 주 N회 없음 (없는 값으로 읽는다) */
 const DAY_CHARS = ['일', '월', '화', '수', '목', '금', '토'];

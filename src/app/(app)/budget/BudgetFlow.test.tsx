@@ -32,7 +32,7 @@ describe('예산 — 월급날 돈 흐름 (8-3)', () => {
     await startDemo(h);
     expect(screen.getAllByTestId('payday-flow')).toHaveLength(2);
     expect(flowLabels(21)).toEqual(['민지 생활비 90만', '준호 생활비 110만', '이벤트 30만', '저수지 남는 돈 90만']);
-    expect(flowLabels(25)).toEqual(['민지 용돈 40만', '준호 용돈 35만', '저축투자 100만', '저수지 남는 돈 105만']);
+    expect(flowLabels(25)).toEqual(['민지 용돈 40만', '준호 용돈 35만', '저수지 남는 돈 205만']);
     expect(screen.getByText('월급통장에 320만 들어와요 (민지)')).toBeTruthy();
 
     // 금액 = 월급날 미리보기 (paydayPlans) 그대로
@@ -118,18 +118,18 @@ describe('예산 — 통장별 들어오는 돈 · 나가는 돈 (8-3)', () => {
       diff < 0 ? `들어오는 돈보다 나가는 돈이 ${formatMan(-diff)} 많아요` : `나가는 돈을 빼고 ${formatMan(diff)} 남아요`,
     );
 
-    // 함께 탭: 이벤트 · 저수지 · 저축투자 (들어오는 돈만, 21일 · 25일 남는 돈 전부는 두 번)
+    // 함께 탭: 이벤트 · 저수지 (들어오는 돈만, 21일 · 25일 남는 돈 전부는 두 번)
     fireEvent.click(within(tabs).getByRole('radio', { name: '함께' }));
-    expect(within(accountCard('저수지통장')).getByTestId('incoming-summary').textContent).toBe('한 달 195만');
+    expect(within(accountCard('저수지통장')).getByTestId('incoming-summary').textContent).toBe('한 달 295만');
     expect(within(accountCard('저수지통장')).getAllByTestId('incoming-row').map((r) => r.textContent)).toEqual([
       '21일 · 월급통장에서남는 돈 전부90만',
-      '25일 · 월급통장에서남는 돈 전부105만',
+      '25일 · 월급통장에서남는 돈 전부205만',
     ]);
     // 월급통장 카드: 들어오는 돈 = 수입 계획, 보내는 배분 합
     const salary = accountCard('월급통장');
     expect(within(salary).getByTestId('incoming-summary').textContent).toBe('한 달 600만');
     expect(within(salary).getAllByTestId('income-row').map((r) => r.textContent)).toEqual(['21일 · 민지수입 계획320만', '25일 · 준호수입 계획280만']);
-    expect(within(salary).getByTestId('income-sent').textContent).toBe('매달 배분으로 보내는 돈 405만 · 남는 돈 전부 → 저수지');
+    expect(within(salary).getByTestId('income-sent').textContent).toBe('매달 배분으로 보내는 돈 305만 · 남는 돈 전부 → 저수지');
     expect(within(salary).queryByText(/수입보다/)).toBeNull();
     expect(within(accountCard('이벤트통장')).getByTestId('outgoing-total').textContent).toBe('나가는 고정 지출이 없어요');
   });
