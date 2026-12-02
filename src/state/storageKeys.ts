@@ -65,3 +65,7 @@ export const REPAY_MONTHS_KEY = 'budget:repayMonths';
 export const RECENT_ACCOUNTS_KEY = 'budget:recentAccounts';
 /** 이벤트 '일정' 카드의 '지난 기록에서 매년 반복되는 일 N건을 찾았어요' 안내를 이 기기에서 닫았는지 ('1'). 시트 칸 없음 */
 export const RECURRING_HINT_KEY = 'budget:recurringHintDismissed';
+/** 여러 건 붙여넣어 기록: 마지막으로 쓴 환율 (1엔에 몇 원, 글자 그대로). 기기마다, 시트 칸 없음 */
+export const PASTE_JPY_RATE_KEY = 'budget:pasteJpyRate';
+/** 여러 건 붙여넣어 기록: 마지막으로 고른 낸 사람 ('' = 통장에서 바로). 기기마다, 시트 칸 없음 */
+export const PASTE_PAYER_KEY = 'budget:pastePayer';

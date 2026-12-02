@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { addMonths, eventRecordStatus, formatMan, formatManShort, formatShortDate, formatWon, liveTransferIds, lunarRepeatLabel, monthOf, tripPeriodText } from '@/domain';
+import { addMonths, daysBetween, eventRecordStatus, formatMan, formatManShort, formatShortDate, formatWon, liveTransferIds, lunarRepeatLabel, monthOf, tripEndDate, tripPeriodText } from '@/domain';
 import type { Category, EventRecordStatus, Expense, Id, ISODate, LedgerData, PlannedEvent, TripStatus, Won, YearMonth } from '@/domain';
-import { RECURRING_HINT_KEY } from '@/state';
+import { RECURRING_HINT_KEY, useLedger } from '@/state';
 import { Badge, Button, Card, Icon, cx } from '@/ui';
 import { AnnualCard } from './AnnualCard';
 import { EmptyEvents } from './EmptyEvents';
@@ -13,6 +13,8 @@ import { CardHead, cardStyles } from './CardHead';
 import { RecurringCard } from './RecurringCard';
 import { dateLabel, monthLabel, REPEAT_LABEL, weekdayShort, type EventSections } from './selectors';
 import { remainingText, tripHref, tripPhaseText } from './trips/selectors';
+import { PasteExpensesPanel } from './trips/PasteExpensesPanel';
+import { isLedgerReady } from '../_components/RequireLedger';
 import shared from './events.module.css';
 import styles from './ScheduleCard.module.css';
 
@@ -70,7 +72,19 @@ function writeHintDismissed(): void {
   }
 }
 
-export type SchedulePanel = 'annual' | 'recurring' | null;
+export type SchedulePanel = 'annual' | 'recurring' | 'paste' | null;
+
+/**
+ * 이벤트 화면 머리의 '여러 건 붙여넣기': 여행 고르기가 있는 붙여넣기 칸. 처음 고른 여행은 여행 중인 여행,
+ * 없으면 2주 안에 다녀온 여행 (없으면 여행 없이)
+ */
+function PasteFromEvents({ trips, today, onClose }: { trips: TripStatus[]; today: ISODate; onClose: () => void }) {
+  const ledger = useLedger();
+  if (!isLedgerReady(ledger)) return null;
+  const ongoing = trips.find((t) => t.phase === 'ongoing');
+  const recent = trips.find((t) => t.phase === 'past' && daysBetween(tripEndDate(t.trip), today) <= 14);
+  return <PasteExpensesPanel ledger={ledger} tripId={(ongoing ?? recent)?.trip.id ?? null} onClose={onClose} />;
+}
 
 /** 다가오는 줄: 일정 또는 여행 (날짜순으로 섞어요) */
 type Entry = { kind: 'event'; date: ISODate; event: PlannedEvent } | { kind: 'trip'; date: ISODate; trip: TripStatus };
@@ -169,7 +183,11 @@ export function ScheduleCard(props: ScheduleCardProps) {
         title={count > 0 ? `연간 일정 · ${count}건 ${formatMan(total)}` : '연간 일정'}
       />
 
-      {panel ? (
+      {panel === 'paste' ? (
+        <div id={`${ids}-panel`} ref={panelRef} tabIndex={-1} className={styles.panelWrap}>
+          <PasteFromEvents trips={trips} today={today} onClose={onClosePanel} />
+        </div>
+      ) : panel ? (
         <div id={`${ids}-panel`} ref={panelRef} tabIndex={-1} className={styles.panelWrap}>
           <div className={styles.panelBar}>
             <Button variant="ghost" plain icon="x" onClick={onClosePanel} aria-label={`${panelName} 닫기`}>
