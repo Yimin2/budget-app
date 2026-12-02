@@ -11,7 +11,7 @@ describe('schema', () => {
     expect(canonicalHeaders('transfers')).toEqual([
       'id', '날짜', '종류', '출금통장', '입금통장', '금액', '상태', '월배분id', '메모', '작성자', '생성일시', '수정일시', '삭제됨', '보냄',
     ]);
-    expect(canonicalHeaders('monthEnds')).toEqual(['월', '남은생활비', '처리', '처리자', '처리일시', '항목별', '넘친돈이월', '넘긴항목']);
+    expect(canonicalHeaders('monthEnds')).toEqual(['월', '남은생활비', '처리', '처리자', '처리일시', '항목별', '넘친돈이월', '넘긴항목', '안넘긴항목']);
     expect(canonicalHeaders('accounts')).toEqual(['id', '이름', '역할', '시작잔액', '시작일', '순서', '주인', '주인이메일', '삭제됨', '은행', '계좌번호', '보낼곳']);
     expect(canonicalHeaders('fixedExpenses')).toContain('나눠쓰기');
     expect(canonicalHeaders('forecasts')).toEqual([
@@ -48,7 +48,7 @@ describe('schema', () => {
       '2026-11-09T10:00:00.000Z', '2026-11-09T10:00:00.000Z', false, '',
     ]);
     expect(encodeRow('accounts', d.accounts[3]!)[2]).toBe('저수지');
-    expect(encodeRow('monthEnds', d.monthEnds[1]!)).toEqual(['2026-09', 0, '미정', '', '', '', '', '']);
+    expect(encodeRow('monthEnds', d.monthEnds[1]!)).toEqual(['2026-09', 0, '미정', '', '', '', '', '', '']);
     expect(encodeRow('monthEnds', d.monthEnds[0]!)[5]).toBe('{"c1":55000,"":-3000,"a-al|c1":1000}');
     expect(encodeRow('fixedExpenses', d.fixedExpenses[1]!)).toContain('한달');
   });
@@ -416,6 +416,31 @@ describe('schema', () => {
     expect(decodeTable('monthEnds', [canonicalHeaders('monthEnds'), encoded])).toEqual([row]);
     const old = decodeTable('monthEnds', [['월', '남은생활비', '처리'], ['2026-10', 1000, '저수지']]);
     expect(old[0]!.carried).toBeUndefined();
+  });
+
+  it('월말 안넘긴항목 · 처리 그대로: 통장에 그대로 둔 남은 항목을 항목별과 같은 JSON 으로, 빈 칸 = 안 넘긴 항목 없음', () => {
+    const row = {
+      month: '2026-10', leftover: 47000, choice: 'keep' as const, decidedBy: 'a', decidedAt: '2026-11-01T00:00:00.000Z', overCarried: true,
+      items: [{ categoryId: 'food', leftover: 32000 }, { categoryId: 'cafe', leftover: 15000, accountId: 'liv-b' }],
+      carried: [{ categoryId: 'food', leftover: 32000 }],
+      kept: [{ categoryId: 'cafe', leftover: 15000, accountId: 'liv-b' }],
+    };
+    const encoded = encodeRow('monthEnds', row);
+    expect(encoded[2]).toBe('그대로');
+    expect(encoded[8]).toBe('{"liv-b|cafe":15000}');
+    expect(decodeTable('monthEnds', [canonicalHeaders('monthEnds'), encoded])).toEqual([row]);
+    // 예전 행(안넘긴항목 열 없음 · 빈 칸)은 예전 그대로 읽어요
+    const old = decodeTable('monthEnds', [
+      ['월', '남은생활비', '처리', '처리자', '처리일시', '항목별', '넘친돈이월', '넘긴항목'],
+      ['2026-10', 1000, '저수지', 'a', '', '{"food":1000}', '예', ''],
+      ['2026-11', 500, '이월', 'a', '', '{"food":500}', '예', ''],
+    ]);
+    expect(old.map((r) => [r.choice, r.kept, r.carried])).toEqual([
+      ['reservoir', undefined, undefined],
+      ['carryover', undefined, undefined],
+    ]);
+    const blank = decodeTable('monthEnds', [canonicalHeaders('monthEnds'), ['2026-10', 1000, '용돈', '', '', '', '', '', '']]);
+    expect(blank[0]!.kept).toBeUndefined();
   });
 
   it('TAB_NAMES 는 TABLE_NAMES 전부를 덮는다', () => {

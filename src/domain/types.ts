@@ -309,8 +309,11 @@ export interface Trip {
   deleted: boolean;
 }
 
-/** allowance = 남은 돈을 주인 용돈 통장으로 (개인 지출용, 2026-11) */
-export type MonthEndChoice = 'pending' | 'reservoir' | 'carryover' | 'allowance';
+/**
+ * allowance = 남은 돈을 주인 용돈 통장으로 (개인 지출용, 2026-11).
+ * keep = 보낸 돈 없음 (2026-12): 남은 항목을 모두 안 넘겼거나, 일부는 넘기고 나머지는 안 넘긴 달. 안 넘긴 돈은 생활비 통장에 그대로 있어요
+ */
+export type MonthEndChoice = 'pending' | 'reservoir' | 'carryover' | 'allowance' | 'keep';
 
 /** 월말 항목별 남은 돈. categoryId=null 은 예전 '생활비' 한 줄 또는 '기타(예산 없음)' 묶음 */
 export interface MonthEndItem {
@@ -343,9 +346,15 @@ export interface MonthEnd {
   /**
    * 저수지 · 용돈으로 보낸 달에도 다음 달로 넘긴 남은 항목 (월말에 그때그때 체크, 항목별 설정은 남기지 않음).
    * 이 항목들은 다음 달 같은 항목 예산에 더해지고, 나머지 남은 항목만 보낸다. 없거나 null = 넘긴 항목 없음 (예전 기록).
-   * 이월(carryover)이면 모든 항목이 넘어가므로 쓰지 않는다
+   * 이월(carryover)이면 모든 항목이 넘어가므로 쓰지 않는다. 그대로(keep)인 달도 넘긴 항목은 여기에 적는다
    */
   carried?: MonthEndItem[] | null;
+  /**
+   * 안 넘긴 남은 항목 (2026-12, 월말에 그때그때 고름): 보내지도 넘기지도 않고 생활비 통장에 그대로 둔 돈.
+   * 다음 달 예산에 더하지 않고 이체도 없다. 보낸 돈 = 남은 항목 합 − 넘긴 항목 합 − 안 넘긴 항목 합.
+   * 없거나 null = 안 넘긴 항목 없음 (예전 기록)
+   */
+  kept?: MonthEndItem[] | null;
 }
 
 export interface Category {
