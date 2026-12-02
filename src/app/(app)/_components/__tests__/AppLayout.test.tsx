@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDemoLedger, formatMan, livingLeftover } from '@/domain';
+import { createDemoLedger, formatMan, formatWon, livingLeftover } from '@/domain';
 import { DEMO_LEDGER_ID } from '@/state';
 import { createMemoryStorage, LocalBackend } from '@/storage';
 import { current, renderApp, startDemo } from './harness';
@@ -174,15 +174,19 @@ describe('앱 틀 (app)/layout', () => {
     expect(rows.length).toBe(current(h).ledger.pendingMonthEnd!.items.length);
     expect(rows[0]!.textContent).toContain('식비');
 
-    // 모두 빼고 저수지로 = 예전 '저수지로 보내기'
-    fireEvent.click(within(dialog).getByRole('button', { name: '모두 빼기' }));
-    expect(within(dialog).getAllByRole('checkbox').every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    // 보낼 곳은 보내기 항목이 있을 때만 보여요
+    expect(within(dialog).queryByRole('radiogroup', { name: '보낼 곳' })).toBeNull();
+    // 모두 보내고 저수지로 = 예전 '저수지로 보내기'
+    fireEvent.click(within(dialog).getByRole('button', { name: '모두 보내기' }));
+    const sendRadios = within(items).getAllByRole('radio', { name: '보내기' });
+    expect(sendRadios.every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
+    expect(within(dialog).getByRole('radiogroup', { name: '보낼 곳' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '저수지로 보내기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const data = current(h).ledger.data!;
     expect(data.monthEnds.find((m) => m.month === '2026-10')).toMatchObject({ choice: 'reservoir', decidedBy: 'minji@demo' });
     expect(data.transfers.some((t) => t.id === 'monthend:2026-10' && t.amount === leftover)).toBe(true);
-    expect(await screen.findByText(/저수지로 .*원을 보냈어요/)).toBeTruthy();
+    expect(await screen.findByText(/원은 저수지로 보냈어요/)).toBeTruthy();
   });
 
   it('월말 처리: 이월하면 항목마다 같은 항목의 이번 달 예산에 더해요', async () => {
@@ -198,10 +202,10 @@ describe('앱 틀 (app)/layout', () => {
     await startDemo(h);
     const dialog = await screen.findByRole('dialog');
     const pending = current(h).ledger.pendingMonthEnd!;
-    // 처음엔 남은 항목이 모두 체크돼 있어요 (= 모두 넘기기). 넘친 항목은 체크 칸이 없어요
-    const boxes = within(dialog).getAllByRole('checkbox') as HTMLInputElement[];
-    expect(boxes).toHaveLength(pending.items.filter((i) => i.leftover > 0).length);
-    expect(boxes.every((c) => c.checked)).toBe(true);
+    // 처음엔 남은 항목이 모두 넘기기예요. 넘친 항목은 고르는 칸이 없어요
+    const carryRadios = within(within(dialog).getByRole('list', { name: '항목별 남은 돈' })).getAllByRole('radio', { name: '넘기기' });
+    expect(carryRadios).toHaveLength(pending.items.filter((i) => i.leftover > 0).length);
+    expect(carryRadios.every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: '이번 달로 넘기기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const row = current(h).ledger.data!.monthEnds.find((m) => m.month === '2026-10')!;
@@ -211,7 +215,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(current(h).ledger.living!.items.find((i) => i.name === '식비')!.carryIn).toBe(food.leftover);
   });
 
-  it('월말 처리: 그때그때 체크 — 체크를 푼 항목만 고른 곳으로 보내고 나머지는 넘겨요, 합계는 바로 바뀌어요', async () => {
+  it('월말 처리: 항목마다 넘기기 · 보내기 · 안 넘기기 — 보낸 돈만 이체 한 건, 넘긴 항목만 이번 달 예산에 더해요', async () => {
     const ledgerStorage = createMemoryStorage();
     const lastMonth = createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z');
     await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
@@ -225,45 +229,78 @@ describe('앱 틀 (app)/layout', () => {
     const dialog = await screen.findByRole('dialog');
     const pending = current(h).ledger.pendingMonthEnd!;
     const positives = pending.items.filter((i) => i.leftover > 0);
-    expect(positives.length).toBeGreaterThan(1);
-    const food = positives.find((i) => i.name === '식비')!;
+    expect(positives.length).toBeGreaterThan(2);
+    const [a, b, c] = positives as [(typeof positives)[0], (typeof positives)[0], (typeof positives)[0]];
     const total = positives.reduce((s, i) => s + i.leftover, 0);
     const man = (n: number) => formatMan(n);
-    const totals = within(dialog).getByLabelText('넘기는 돈 · 빼는 돈');
-    expect(totals.textContent).toContain(`넘기는 돈 ${man(total)} (${positives.length}개 항목)`);
-    expect(totals.textContent).toContain(`빼는 돈 0원 → 저수지`);
+    const row = (i: typeof a) => within(dialog).getByRole('radiogroup', { name: `${i.name} 남은 돈 ${man(i.leftover)}` });
+    const totals = within(dialog).getByLabelText('넘기는 돈 · 보내는 돈 · 안 넘기는 돈');
+    expect(totals.textContent).toContain(`넘기는 돈 ${man(total)} (${positives.length}개)`);
+    expect(totals.textContent).toContain('보내는 돈 0원 → 저수지');
+    expect(totals.textContent).toContain('안 넘기는 돈 0원 (통장에 그대로)');
+    expect(within(dialog).queryByRole('radiogroup', { name: '보낼 곳' })).toBeNull();
 
-    // '식비 남은 돈 ○만 → 이번 달로 넘기기' 체크를 풀어요
-    const foodBox = within(dialog).getByRole('checkbox', { name: `식비 남은 돈 ${man(food.leftover)} → 이번 달로 넘기기` }) as HTMLInputElement;
-    expect(foodBox.checked).toBe(true);
-    fireEvent.click(foodBox);
-    expect(foodBox.checked).toBe(false);
-    expect(within(dialog).getByRole('checkbox', { name: `식비 남은 돈 ${man(food.leftover)} → 저수지로 보내기` })).toBe(foodBox);
-    expect(totals.textContent).toContain(`넘기는 돈 ${man(total - food.leftover)} (${positives.length - 1}개 항목)`);
-    expect(totals.textContent).toContain(`빼는 돈 ${man(food.leftover)} → 저수지`);
-    expect(within(dialog).getByText(`넘길 항목은 이번 달로 · 뺀 항목 ${man(food.leftover)}은`)).toBeTruthy();
-    const dest = within(dialog).getByRole('radiogroup', { name: '뺀 항목을 보낼 곳' });
+    // a 넘기기(그대로) · b 보내기 · c 안 넘기기 (나머지는 넘기기)
+    expect(within(row(a)).getByRole('radio', { name: '넘기기' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(row(b)).getByRole('radio', { name: '보내기' }));
+    fireEvent.click(within(row(c)).getByRole('radio', { name: '안 넘기기' }));
+    expect(within(row(b)).getByRole('radio', { name: '보내기' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(row(c)).getByRole('radio', { name: '안 넘기기' }).getAttribute('aria-checked')).toBe('true');
+    const carriedTotal = total - b.leftover - c.leftover;
+    expect(totals.textContent).toContain(`넘기는 돈 ${man(carriedTotal)} (${positives.length - 2}개)`);
+    expect(totals.textContent).toContain(`보내는 돈 ${man(b.leftover)} → 저수지`);
+    expect(totals.textContent).toContain(`안 넘기는 돈 ${man(c.leftover)} (통장에 그대로)`);
+    const dest = within(dialog).getByRole('radiogroup', { name: '보낼 곳' });
     expect(within(dest).getByRole('radio', { name: '저수지' }).getAttribute('aria-checked')).toBe('true');
 
     fireEvent.click(within(dialog).getByRole('button', { name: '이대로 정하기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const data = current(h).ledger.data!;
-    const row = data.monthEnds.find((m) => m.month === '2026-10')!;
-    expect(row.choice).toBe('reservoir');
-    expect(row.carried?.map((i) => i.categoryId)).toEqual(positives.filter((i) => i !== food).map((i) => i.categoryId));
-    expect(data.transfers.filter((t) => t.id.startsWith('monthend:2026-10')).map((t) => t.amount)).toEqual([food.leftover]);
+    const saved = data.monthEnds.find((m) => m.month === '2026-10')!;
+    expect(saved.choice).toBe('reservoir');
+    expect(saved.carried?.map((i) => i.categoryId)).toEqual(positives.filter((i) => i !== b && i !== c).map((i) => i.categoryId));
+    expect(saved.kept?.map((i) => [i.categoryId, i.leftover])).toEqual([[c.categoryId, c.leftover]]);
+    // 이체는 보낸 돈만 한 건
+    expect(data.transfers.filter((t) => t.id.startsWith('monthend:2026-10')).map((t) => t.amount)).toEqual([b.leftover]);
     const living = current(h).ledger.living!;
-    expect(living.items.find((i) => i.name === '식비')!.carryIn).toBe(0);
-    for (const i of positives.filter((x) => x !== food)) expect(living.items.find((x) => x.categoryId === i.categoryId)!.carryIn).toBe(i.leftover);
-    expect(await screen.findByText(/이번 달로 넘기고, 저수지로 .*원을 보냈어요/)).toBeTruthy();
+    expect(living.items.find((x) => x.categoryId === b.categoryId)!.carryIn).toBe(0);
+    expect(living.items.find((x) => x.categoryId === c.categoryId)!.carryIn).toBe(0);
+    for (const i of positives.filter((x) => x !== b && x !== c)) expect(living.items.find((x) => x.categoryId === i.categoryId)!.carryIn).toBe(i.leftover);
+    expect(
+      await screen.findByText(`${formatWon(carriedTotal)}은 이번 달로, ${formatWon(b.leftover)}은 저수지로, ${formatWon(c.leftover)}은 그대로 뒀어요`),
+    ).toBeTruthy();
 
     // 다시 정해도(같은 달) 아무것도 늘지 않아요
     await act(async () => {
       await current(h).ledger.decideMonthEnd('reservoir', [], '2026-10');
     });
     const again = current(h).ledger.data!;
-    expect(again.monthEnds.filter((m) => m.month === '2026-10')).toEqual([row]);
+    expect(again.monthEnds.filter((m) => m.month === '2026-10')).toEqual([saved]);
     expect(again.transfers.filter((t) => t.id.startsWith('monthend:2026-10'))).toHaveLength(1);
+  });
+
+  it('월말 처리: 모두 안 넘기기 — 이체 없이 처리 그대로, 이번 달 예산에 더하지 않아요', async () => {
+    const ledgerStorage = createMemoryStorage();
+    await new LocalBackend(ledgerStorage).create(createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z'), DEMO_LEDGER_ID);
+    const h = renderApp(
+      <AppLayout>
+        <p>홈</p>
+      </AppLayout>,
+      { ledgerStorage },
+    );
+    await startDemo(h);
+    const dialog = await screen.findByRole('dialog');
+    const pending = current(h).ledger.pendingMonthEnd!;
+    fireEvent.click(within(dialog).getByRole('button', { name: '모두 안 넘기기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '통장에 그대로 두기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const data = current(h).ledger.data!;
+    expect(data.monthEnds.find((m) => m.month === '2026-10')).toMatchObject({ choice: 'keep' });
+    expect(data.transfers.some((t) => t.id.startsWith('monthend:2026-10'))).toBe(false);
+    for (const i of pending.items.filter((x) => x.leftover > 0)) {
+      expect(current(h).ledger.living!.items.find((x) => x.categoryId === i.categoryId)!.carryIn).toBe(0);
+    }
+    expect(await screen.findByText(`${formatWon(pending.leftover)}은 통장에 그대로 뒀어요`)).toBeTruthy();
   });
 
   it('월말 처리: 나중에 고를게요로 닫으면 이번 접속 동안은 다시 묻지 않아요', async () => {

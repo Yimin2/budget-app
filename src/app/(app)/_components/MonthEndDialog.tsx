@@ -2,16 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  addMonths, allowanceTargets, directionParticle, formatMan, formatMonthKo, formatWon, monthEndItemKey, monthOf, splitMonthEnd, withTopic,
+  addMonths, allowanceTargets, directionParticle, formatMan, formatMonthKo, formatWon, monthEndItemKey, monthEndOutcome, monthEndSummaryText,
+  monthOf, splitMonthEnd, withTopic, type MonthEndItemMode,
 } from '@/domain';
 import { useLedger, useSession } from '@/state';
 import { Button, Dialog, Icon, isIconName, SegmentedControl, useToast } from '@/ui';
 import './screens.css';
 
-/** 뺀 항목(체크 해제)을 보낼 곳 */
+/** 보내기로 고른 항목을 보낼 곳 */
 type Destination = 'reservoir' | 'allowance';
+type Mode = MonthEndItemMode;
 
 const DEST_LABEL: Record<Destination, string> = { reservoir: '저수지', allowance: '개인 지출용' };
+const MODE_LABEL: Record<Mode, string> = { carry: '넘기기', send: '보내기', keep: '안 넘기기' };
 const toward = (s: string) => `${s}${directionParticle(s)}`;
 
 /**
@@ -19,9 +22,11 @@ const toward = (s: string) => `${s}${directionParticle(s)}`;
  * 고르지 않은 달이 여럿이면 오래된 달부터 차례로 물어요 (한 달을 고르면 다음 달이 이어서 보여요).
  * '나중에 고를게요' 로 닫으면 이번 접속 동안은 다시 열지 않아요 (다음에 열면 다시 물어요).
  * 이월하는 달은 남은 달의 다음 달이에요 — 지난달이면 '이번 달', 더 앞이면 '12월'처럼 달 이름으로 적어요.
- * 남은 항목마다 체크 칸이 있어요 (처음엔 모두 체크 = 모두 다음 달로 넘기기). 체크를 푼 항목은 그달만 넘기지 않고
- * 고른 곳(개인 지출용 = 주인 용돈 통장, 없으면 고를 수 없음 · 저수지)으로 보내요. 체크는 저장하지 않아서 다음 달은 다시 모두 체크예요.
- * 넘친 항목은 체크 없이 다음 달 같은 항목 예산에서 저절로 빠져요.
+ * 남은 항목마다 [넘기기 · 보내기 · 안 넘기기]를 골라요 (처음엔 모두 넘기기):
+ * - 넘기기: 다음 달 같은 항목 예산에 더해요
+ * - 보내기: 한 번 고른 곳(개인 지출용 = 주인 용돈 통장, 없으면 고를 수 없음 · 저수지)으로 이체해요. 보낼 곳은 보내기 항목이 있을 때만 보여요
+ * - 안 넘기기: 이체도 이월도 없이 생활비 통장에 그대로 둬요
+ * 고른 것은 저장하지 않아서 다음 달은 다시 모두 넘기기예요. 넘친 항목은 고르지 않고 다음 달 같은 항목 예산에서 저절로 빠져요.
  */
 export function MonthEndDialog() {
   const ledger = useLedger();
@@ -29,8 +34,8 @@ export function MonthEndDialog() {
   const toast = useToast();
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 그달 체크를 푼 항목 키 (달이 바뀌면 다시 모두 체크)
-  const [excluded, setExcluded] = useState<{ key: string; keys: string[] } | null>(null);
+  // 그달 항목마다 고른 것 (넘기기는 적지 않아요. 달이 바뀌면 다시 모두 넘기기)
+  const [picked, setPicked] = useState<{ key: string; modes: Record<string, Mode> } | null>(null);
   const [destination, setDestination] = useState<Destination | null>(null);
   // 고른 뒤 실제로 적용된 선택(다른 사람이 먼저 골랐을 수도 있어요)을 알리기 위해 기억해요
   const watching = useRef<{ ledgerId: string; month: string } | null>(null);
@@ -54,17 +59,9 @@ export function MonthEndDialog() {
     const row = data.monthEnds.find((m) => m.month === w.month && m.choice !== 'pending');
     if (!row) return;
     watching.current = null;
-    const target = toward(targetLabel(w.month, ledger.today));
-    const carried = row.choice === 'carryover' ? 0 : (row.carried ?? []).reduce((s, i) => s + Math.max(0, i.leftover), 0);
-    const sent = formatWon(row.leftover - carried);
-    const sentTo =
-      row.choice === 'reservoir' ? `저수지로 ${sent}을 보냈어요` : row.choice === 'allowance' ? `용돈 통장으로 ${sent}을 보냈어요` : '';
-    const what =
-      row.choice === 'carryover'
-        ? `${formatWon(row.leftover)}을 ${target} 생활비로 넘겼어요`
-        : carried > 0
-          ? `${formatWon(carried)}은 ${target} 넘기고, ${sentTo}`
-          : sentTo;
+    const target = targetLabel(w.month, ledger.today);
+    const dest = row.choice === 'allowance' ? '용돈 통장' : '저수지';
+    const what = monthEndSummaryText(monthEndOutcome(row), target, dest) || '월말 처리를 마쳤어요';
     const byOther = row.decidedBy !== null && row.decidedBy.toLowerCase() !== me;
     if (byOther) toast.show(`${ledger.displayName(row.decidedBy!)}님이 먼저 골랐어요. ${what}`, { tone: 'info' });
     else toast.success(what);
@@ -80,22 +77,29 @@ export function MonthEndDialog() {
   const allowance = data ? allowanceTargets(data, pending.month, pending.items) : null;
   const overText = pending.over < 0 ? formatWon(-pending.over) : null;
 
-  // 뺀 항목을 보낼 곳: 고른 곳이 막혔으면 저수지 → 개인 지출용 순으로. 둘 다 없으면 뺄 수 없어요(모두 넘기기)
+  // 보낼 곳: 고른 곳이 막혔으면 저수지 → 개인 지출용 순으로. 둘 다 없으면 보낼 수 없어요(넘기기 · 안 넘기기만)
   const usable = (d: Destination) => (d === 'reservoir' ? !!reservoir : !!allowance);
   const dest: Destination | null = destination && usable(destination) ? destination : reservoir ? 'reservoir' : allowance ? 'allowance' : null;
   const destText = dest ? DEST_LABEL[dest] : null;
-  const excludedKeys = dest && excluded?.key === key ? excluded.keys : [];
-  const split = splitMonthEnd(pending.items, excludedKeys);
+  const modes = picked?.key === key ? picked.modes : {};
   const positives = pending.items.filter((i) => i.leftover > 0);
-  const allCarried = split.excluded.length === 0;
-  const noneCarried = split.carried.length === 0;
+  // 보낼 곳이 없으면 보내기는 넘기기로 봐요
+  const modeOf = (itemKey: string): Mode => {
+    const m = modes[itemKey] ?? 'carry';
+    return m === 'send' && !dest ? 'carry' : m;
+  };
+  const keysOf = (m: Mode) => positives.map(monthEndItemKey).filter((k) => modeOf(k) === m);
+  const sendKeys = keysOf('send');
+  const keepKeys = keysOf('keep');
+  const split = splitMonthEnd(pending.items, sendKeys, keepKeys);
+  const allOf = (m: Mode) => positives.length > 0 && positives.every((i) => modeOf(monthEndItemKey(i)) === m);
+  const same: Mode | null = allOf('carry') ? 'carry' : allOf('send') ? 'send' : allOf('keep') ? 'keep' : null;
 
-  function setKeys(keys: string[]) {
-    if (key) setExcluded({ key, keys });
+  function setMode(itemKey: string, m: Mode) {
+    if (key) setPicked({ key, modes: { ...modes, [itemKey]: m } });
   }
-  function toggle(itemKey: string, carry: boolean) {
-    const rest = excludedKeys.filter((k) => k !== itemKey);
-    setKeys(carry ? rest : [...rest, itemKey]);
+  function setAll(m: Mode) {
+    if (key) setPicked({ key, modes: Object.fromEntries(positives.map((i) => [monthEndItemKey(i), m])) });
   }
 
   async function decide() {
@@ -103,8 +107,9 @@ export function MonthEndDialog() {
     setBusy(true);
     watching.current = { ledgerId, month: pending.month };
     try {
-      if (allCarried || !dest) await ledger.decideMonthEnd('carryover', null, pending.month);
-      else await ledger.decideMonthEnd(dest, split.excluded.map(monthEndItemKey), pending.month);
+      if (sendKeys.length === 0 && keepKeys.length === 0) await ledger.decideMonthEnd('carryover', null, pending.month);
+      else if (sendKeys.length > 0 && dest) await ledger.decideMonthEnd(dest, sendKeys, pending.month, keepKeys);
+      else await ledger.decideMonthEnd('keep', [], pending.month, keepKeys);
     } catch (e) {
       watching.current = null;
       toast.error(e instanceof Error && e.message ? e.message : '월말 처리를 저장하지 못했어요');
@@ -113,15 +118,17 @@ export function MonthEndDialog() {
     }
   }
 
-  const confirmLabel = allCarried || !destText ? `${toward(target)} 넘기기` : noneCarried ? `${toward(destText)} 보내기` : '이대로 정하기';
+  const confirmLabel =
+    same === 'carry' ? `${toward(target)} 넘기기` : same === 'send' && destText ? `${toward(destText)} 보내기` : same === 'keep' ? '통장에 그대로 두기' : '이대로 정하기';
   const destDetail =
     dest === 'reservoir' && reservoir
       ? ledger.livingViews.length > 1
-        ? `뺀 돈은 사람마다 각자의 생활비 통장 → ${reservoir.name} 이체로 기록해요`
-        : `뺀 돈은 ${livingAccountName ?? '생활비 통장'} → ${reservoir.name} 이체로 기록해요`
+        ? `보내는 돈은 사람마다 각자의 생활비 통장 → ${reservoir.name} 이체로 기록해요`
+        : `보내는 돈은 ${livingAccountName ?? '생활비 통장'} → ${reservoir.name} 이체로 기록해요`
       : dest === 'allowance' && allowance
-        ? `뺀 돈은 ${allowance.map((a) => a.to.name).join(' · ')}으로 보내요 (생활비 통장 → 용돈 통장 이체로 기록)`
+        ? `보내는 돈은 ${allowance.map((a) => a.to.name).join(' · ')}으로 보내요 (생활비 통장 → 용돈 통장 이체로 기록)`
         : null;
+  const intro = `남은 항목마다 넘기기 · 보내기 · 안 넘기기를 골라요. 안 넘긴 돈은 생활비 통장에 그대로 있어요.`;
 
   return (
     <Dialog
@@ -130,11 +137,7 @@ export function MonthEndDialog() {
       dismissible={!busy}
       wide
       title={`${isLastMonth ? '지난달' : monthText} 생활비가 ${amountText} 남았어요`}
-      description={
-        overText
-          ? `넘친 항목 ${overText}은 ${target} 같은 항목 예산에서 저절로 빼요. 남은 항목은 체크한 것만 ${toward(target)} 넘겨요.`
-          : `남은 항목은 체크한 것만 ${toward(target)} 넘겨요. 체크를 풀면 그 돈은 이번에만 다른 곳으로 보내요.`
-      }
+      description={overText ? `넘친 항목 ${overText}은 ${target} 같은 항목 예산에서 저절로 빼요. ${intro}` : intro}
       actions={
         <>
           <Button variant="ghost" onClick={() => setDismissedKey(key)} disabled={busy}>
@@ -151,6 +154,21 @@ export function MonthEndDialog() {
           <span className="lbl">{monthText}에 남은 생활비</span>
           <span className="val">{amountText}</span>
         </div>
+        {positives.length > 1 ? (
+          <div className="me-all-row" role="group" aria-label="한 번에 고르기">
+            <Button variant="ghost" className="me-all" disabled={busy || same === 'carry'} onClick={() => setAll('carry')}>
+              모두 넘기기
+            </Button>
+            {dest ? (
+              <Button variant="ghost" className="me-all" disabled={busy || same === 'send'} onClick={() => setAll('send')}>
+                모두 보내기
+              </Button>
+            ) : null}
+            <Button variant="ghost" className="me-all" disabled={busy || same === 'keep'} onClick={() => setAll('keep')}>
+              모두 안 넘기기
+            </Button>
+          </div>
+        ) : null}
         <ul className="me-items" aria-label="항목별 남은 돈">
           {pending.items.map((i) => {
             const itemKey = monthEndItemKey(i);
@@ -166,33 +184,41 @@ export function MonthEndDialog() {
                 </li>
               );
             }
-            const on = !excludedKeys.includes(itemKey);
+            const mode = modeOf(itemKey);
             return (
-              <li key={itemKey} className="me-check-row">
-                <label className="me-check">
-                  <input type="checkbox" checked={on} disabled={busy || !dest} onChange={(e) => toggle(itemKey, e.target.checked)} />
+              <li key={itemKey} className="me-mode-row">
+                <span className="name">
                   {icon}
-                  <span className="txt">
-                    {`${i.name} 남은 돈 ${formatMan(i.leftover)} `}
-                    <span className={on ? 'to' : 'to off'}>{on ? `→ ${toward(target)} 넘기기` : `→ ${toward(destText ?? '')} 보내기`}</span>
-                  </span>
-                </label>
+                  <span className="txt">{i.name}</span>
+                  <span className="amt">{formatMan(i.leftover)}</span>
+                </span>
+                <SegmentedControl
+                  ariaLabel={`${i.name} 남은 돈 ${formatMan(i.leftover)}`}
+                  className="me-mode"
+                  options={(['carry', 'send', 'keep'] as const).map((m) => ({
+                    value: m,
+                    label: MODE_LABEL[m],
+                    disabled: busy || (m === 'send' && !dest),
+                  }))}
+                  value={mode}
+                  onChange={(m) => setMode(itemKey, m)}
+                />
               </li>
             );
           })}
         </ul>
-        {dest && destText ? (
+        {!dest ? (
+          <p className="me-note">
+            <Icon name="piggy-bank" size={16} />
+            <span>{`저수지통장 · 용돈 통장이 없어서 보낼 수는 없어요. 넘기거나 통장에 그대로 둘 수 있어요. 설정에서 통장을 추가할 수 있어요.`}</span>
+          </p>
+        ) : sendKeys.length > 0 && destText ? (
           <div className="me-dest">
             <div className="me-dest-head">
-              <span>{`넘길 항목은 ${toward(target)} · 뺀 항목 ${withTopic(formatMan(split.excludedTotal))}`}</span>
-              {positives.length > 1 ? (
-                <Button variant="ghost" className="me-all" disabled={busy} onClick={() => setKeys(noneCarried ? [] : positives.map(monthEndItemKey))}>
-                  {noneCarried ? '모두 넘기기' : '모두 빼기'}
-                </Button>
-              ) : null}
+              <span>{`보내기로 고른 ${withTopic(formatMan(split.excludedTotal))}`}</span>
             </div>
             <SegmentedControl
-              ariaLabel="뺀 항목을 보낼 곳"
+              ariaLabel="보낼 곳"
               block
               options={[
                 { value: 'allowance', label: DEST_LABEL.allowance, icon: 'wallet', disabled: !allowance || busy },
@@ -203,23 +229,22 @@ export function MonthEndDialog() {
             />
             {destDetail ? <p className="me-dest-note">{destDetail}</p> : null}
           </div>
-        ) : (
-          <p className="me-note">
-            <Icon name="piggy-bank" size={16} />
-            <span>{`저수지통장 · 용돈 통장이 없어서 남은 돈은 모두 ${toward(target)} 넘겨요. 설정에서 통장을 추가할 수 있어요.`}</span>
-          </p>
-        )}
-        <div className="me-totals" aria-live="polite" aria-label="넘기는 돈 · 빼는 돈">
+        ) : null}
+        <div className="me-totals" aria-live="polite" aria-label="넘기는 돈 · 보내는 돈 · 안 넘기는 돈">
           <p>
             <Icon name="repeat" size={16} />
-            <span>{`넘기는 돈 ${formatMan(split.carriedTotal)} (${split.carried.length}개 항목)`}</span>
+            <span>{`넘기는 돈 ${formatMan(split.carriedTotal)} (${split.carried.length}개) → ${target}`}</span>
           </p>
           {destText ? (
             <p>
               <Icon name={dest === 'allowance' ? 'wallet' : 'piggy-bank'} size={16} />
-              <span>{`빼는 돈 ${formatMan(split.excludedTotal)} → ${destText}`}</span>
+              <span>{`보내는 돈 ${formatMan(split.excludedTotal)} → ${destText}`}</span>
             </p>
           ) : null}
+          <p>
+            <Icon name="wallet" size={16} />
+            <span>{`안 넘기는 돈 ${formatMan(split.keptTotal)} (통장에 그대로)`}</span>
+          </p>
         </div>
         {isShared ? (
           <p className="me-note">

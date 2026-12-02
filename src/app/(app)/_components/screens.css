@@ -332,44 +332,54 @@
 .me-items .amt.bad {
   color: var(--danger-text);
 }
-/* 남은 항목 체크 (넘기기 / 빼기). 줄 전체가 44px 누르는 칸 */
-.me-items li.me-check-row {
-  padding: 0;
-}
-.me-check {
-  display: flex;
-  align-items: center;
+/* 남은 항목마다 [넘기기 · 보내기 · 안 넘기기]. 칸마다 44px 누르는 칸, 좁은 화면은 이름 아래 한 줄 */
+.me-items li.me-mode-row {
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-1) 0;
-  cursor: pointer;
 }
-.me-check input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--primary);
-  cursor: inherit;
+.me-mode-row .name {
+  justify-content: flex-start;
 }
-.me-check input:disabled {
-  cursor: not-allowed;
-}
-.me-check .icon {
-  flex: none;
-  color: var(--primary-text);
-}
-.me-check .txt {
+.me-mode-row .name .txt {
   min-width: 0;
-  font-variant-numeric: tabular-nums;
+  flex: 1;
+  overflow-wrap: anywhere;
 }
-.me-check .to {
-  font-weight: 700;
-  color: var(--primary-text);
+.me-mode {
+  display: flex;
+  width: 100%;
 }
-.me-check .to.off {
-  color: var(--text-muted);
+.me-mode button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+}
+@media (min-width: 600px) {
+  .me-items li.me-mode-row {
+    flex-direction: row;
+    align-items: center;
+  }
+  .me-mode-row .name {
+    flex: 1;
+  }
+  .me-mode {
+    width: auto;
+    flex: none;
+  }
+  .me-mode button {
+    flex: none;
+    padding: 0 var(--space-3);
+  }
+}
+.me-all-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+.me-all-row .me-all {
+  min-height: 44px;
+  padding: 0 var(--space-2);
 }
 .me-dest {
   display: flex;

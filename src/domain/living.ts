@@ -171,7 +171,7 @@ interface Bucket {
 function carryItems(data: LedgerData, month: YearMonth, accountId: Id | null, primary: Id | null): MonthEndItem[] {
   const prev = data.monthEnds.find((m) => m.month === addMonths(month, -1) && m.choice !== 'pending');
   if (!prev) return [];
-  // 이월이면 모든 항목, 저수지 · 용돈으로 보낸 달은 넘친 항목 + 그달 체크해 넘긴 남은 항목만
+  // 이월이면 모든 항목, 저수지 · 용돈으로 보냈거나 그대로 둔 달은 넘친 항목 + 그달 골라 넘긴 남은 항목만 (안 넘긴 항목은 더하지 않아요)
   // (넘친 돈은 언제나 다음 달에서 빼요, overCarried 기록만)
   if (prev.choice !== 'carryover' && !prev.overCarried) return [];
   const all: MonthEndItem[] =

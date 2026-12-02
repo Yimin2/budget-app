@@ -234,7 +234,7 @@ const monthEndItems: Codec = {
   },
 };
 
-/** 나중에 더한 항목별 칸 (넘긴항목): 빈 칸 = 없음(undefined) */
+/** 나중에 더한 항목별 칸 (넘긴항목 · 안넘긴항목): 빈 칸 = 없음(undefined) */
 const optMonthEndItems: Codec = { enc: monthEndItems.enc, dec: (c) => monthEndItems.dec(c) ?? undefined };
 
 /* 여행 항목 (코드 ↔ 한글: 항공 · 숙박 · 교통 · 식비 · 투어 · 쇼핑 · 기타) */
@@ -343,7 +343,8 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = { done: '�
 export const FIXED_KIND_LABELS: Record<FixedKind, string> = { bill: '일반', living: '생활비', allowance: '용돈', installment: '할부' };
 export const EVENT_STATUS_LABELS: Record<EventStatus, string> = { planned: '예정', done: '완료', canceled: '취소' };
 export const REPEAT_LABELS: Record<Repeat, string> = { none: '없음', monthly: '매월', yearly: '매년' };
-export const MONTH_END_LABELS: Record<MonthEndChoice, string> = { pending: '미정', reservoir: '저수지', carryover: '이월', allowance: '용돈' };
+/** 그대로 = 보낸 돈 없이 남은 돈을 생활비 통장에 둔 달 (2026-12, 안 넘긴 항목) */
+export const MONTH_END_LABELS: Record<MonthEndChoice, string> = { pending: '미정', reservoir: '저수지', carryover: '이월', allowance: '용돈', keep: '그대로' };
 export const LEDGER_KIND_LABELS: Record<LedgerKind, string> = { shared: '공용', personal: '개인' };
 /** 생활비 항목 쓰는 방식. 빈 셀은 하루 (예전 생활비 한 줄도 지금처럼 하루에 나눠 써요) */
 export const SPREAD_LABELS: Record<LivingSpread, string> = { daily: '하루', monthly: '한달' };
@@ -581,6 +582,8 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('overCarried', '넘친돈이월', yesFlag),
       // 저수지 · 용돈으로 보낸 달에 다음 달로 넘긴 남은 항목 (항목별과 같은 JSON). 나중에 더한 열이라 빈 칸 = 넘긴 항목 없음
       c('carried', '넘긴항목', optMonthEndItems),
+      // 안 넘기고 생활비 통장에 그대로 둔 남은 항목 (2026-12, 항목별과 같은 JSON). 나중에 더한 열이라 빈 칸 = 안 넘긴 항목 없음
+      c('kept', '안넘긴항목', optMonthEndItems),
     ],
   },
   categories: {

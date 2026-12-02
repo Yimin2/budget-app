@@ -13,7 +13,12 @@ export function useMonthEndActions(ctx: NextMonthActionsCtx) {
   /* ---------- 월말 ---------- */
 
   const decideMonthEnd = useCallback(
-    async (choice: MonthEndDecision, excludedKeys: readonly string[] | null = null, forMonth: YearMonth | null = null) => {
+    async (
+      choice: MonthEndDecision,
+      excludedKeys: readonly string[] | null = null,
+      forMonth: YearMonth | null = null,
+      keptKeys: readonly string[] | null = null,
+    ) => {
       requireOnline();
       const { repo, data: d } = requireData();
       const day = todayRef.current;
@@ -40,8 +45,9 @@ export function useMonthEndActions(ctx: NextMonthActionsCtx) {
         authorRef.current,
         nowIso(),
         pending.items.map((i) => ({ categoryId: i.categoryId, leftover: i.leftover, ...(i.accountId ? { accountId: i.accountId } : {}) })),
-        // 그달만 체크 해제한 항목 (저장하는 항목별 설정 없음). 이 키가 지금 남은 항목에 없으면 넘겨요
+        // 그달만 고른 보낼 항목 · 안 넘길 항목 (저장하는 항목별 설정 없음). 이 키가 지금 남은 항목에 없으면 넘겨요
         excludedKeys,
+        keptKeys,
       );
       // 이어지는 달이 넘친 돈만 있으면 함께 처리해요 (다음 달 예산에서 빼기)
       const after = { ...latest, monthEnds: upsertIn(latest.monthEnds, monthEnd), transfers: insertIn(latest.transfers, endTransfers) };
