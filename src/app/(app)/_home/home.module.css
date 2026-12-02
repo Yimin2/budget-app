@@ -269,6 +269,33 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.itemsMonth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-width: 0;
+  margin: calc(var(--space-2) * -1) 0 0 calc(var(--space-3) * -1);
+}
+.itemsMonthLabel {
+  min-width: 4.5em;
+  text-align: center;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.itemsMonthNow {
+  margin-left: auto;
+}
+.itemsMonthNote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .itemPanelNote {
   margin: 0;
   font-size: 14px;

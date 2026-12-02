@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatWon, livingItemExpenses } from '@/domain';
+import { formatNumber, formatWon, livingForMonth, livingItemExpenses } from '@/domain';
 import { HomeView } from './HomeView';
 import { makeHarness } from './testUtils';
 
@@ -452,5 +452,102 @@ describe('HomeView — 항목별 생활비 펼쳐 보기 (부부 예시)', () =>
     const dialog = await screen.findByRole('dialog', { name: '지출 고치기' });
     expect((within(dialog).getByLabelText(/^금액/) as HTMLInputElement).value.replace(/,/g, '')).toBe(String(first.amount));
     expect((within(dialog).getByLabelText(/통장/) as HTMLSelectElement).value).toBe(MINJI);
+  });
+});
+
+describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · 지난 기록)', () => {
+  const MINJI = 'demo-acc-living-minji';
+  const amountOf = (b: HTMLElement) => Number((b.getAttribute('aria-label') ?? '').match(/([\d,]+)원 고치기$/)![1]!.replace(/,/g, ''));
+
+  async function renderHistory(opts: { history?: boolean } = {}) {
+    const h = makeHarness({ couple: true, history: opts.history ?? true });
+    await act(async () => {
+      render(<HomeView />, { wrapper: h.Wrapper });
+    });
+    const card = await screen.findByRole('region', { name: '항목별 생활비 · 민지' });
+    const monthLabel = () => within(card).getByTestId('items-month');
+    return { h, card, monthLabel };
+  }
+
+  it('처음은 이번 달, 이전 달을 누르면 그달 항목의 쓴 돈 / 예산과 월말 남은 돈을 보여 줘요', async () => {
+    const { h, card, monthLabel } = await renderHistory();
+    expect(monthLabel().textContent).toBe('11월');
+    expect(monthLabel().getAttribute('aria-live')).toBe('polite');
+    expect(within(card).queryByRole('button', { name: '이번 달' })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: '이전 달' }));
+    expect(monthLabel().textContent).toBe('10월');
+    const oct = livingForMonth(h.probe.ledger!.data!, h.probe.ledger!.today, '2026-10', MINJI);
+    expect(oct.month).toBe('2026-10');
+    expect(oct.spent).toBeGreaterThan(0);
+    const food = oct.items.find((i) => i.name === '식비')!;
+    const foodRow = itemRow(card, '식비');
+    expect(within(foodRow).getByText(`${formatNumber(food.spent)} / ${formatWon(food.monthBudget)}`)).toBeTruthy();
+    // 이번 달 식비 숫자와 달라요 (그달 지출만 세요)
+    const nov = h.probe.ledger!.livingViews.find((v) => v.accountId === MINJI)!.status.items.find((i) => i.name === '식비')!;
+    expect(food.spent).not.toBe(nov.spent);
+    expect(within(card).getByText(new RegExp(`10월 말 기준 · ${formatNumber(oct.spent)} / ${formatWon(oct.monthBudget)} 썼어요`))).toBeTruthy();
+    // 이번 달로 돌아와요
+    fireEvent.click(within(card).getByRole('button', { name: '이번 달' }));
+    expect(monthLabel().textContent).toBe('11월');
+  });
+
+  it('지난 달은 하루 예산 · 남은 일수 줄을 숨기고, 펼친 지출 합 = 그달 쓴 돈', async () => {
+    const { h, card } = await renderHistory();
+    fireEvent.click(within(card).getByRole('button', { name: '이전 달' }));
+    const oct = livingForMonth(h.probe.ledger!.data!, h.probe.ledger!.today, '2026-10', MINJI);
+    expect(within(card).queryByText(/오늘 써도 되는 돈|써도 되는 돈/)).toBeNull();
+    expect(within(card).queryByText(/쓰는 날이|이번 주 남은/)).toBeNull();
+    const foodBtn = itemToggle(card, '식비');
+    fireEvent.click(foodBtn);
+    const panel = document.getElementById(foodBtn.getAttribute('aria-controls')!)!;
+    expect(panel.getAttribute('aria-label')).toBe('10월 식비 지출');
+    const food = oct.items.find((i) => i.name === '식비')!;
+    const rows = within(panel).getAllByRole('button', { name: /고치기$/ });
+    expect(rows).toHaveLength(livingItemExpenses(h.probe.ledger!.data!, oct, food).length);
+    expect(rows.reduce((s, b) => s + amountOf(b), 0)).toBe(food.spent);
+    const note = panel.querySelector('p')!.textContent!;
+    expect(note).toBe(food.remaining < 0 ? `10월 말 넘은 돈 ${formatWon(-food.remaining)}` : `10월 말 남은 돈 ${formatWon(food.remaining)}`);
+    expect(note).not.toMatch(/하루|일 남음/);
+  });
+
+  it('내역 보기 · 항목 내역 전체 보기 링크는 고른 달(?month=)을 따라가요', async () => {
+    const { card } = await renderHistory();
+    fireEvent.click(within(card).getByRole('button', { name: '이전 달' }));
+    expect(within(card).getByRole('link', { name: /^내역 보기/ }).getAttribute('href')).toBe(`/history?month=2026-10&account=${MINJI}`);
+    fireEvent.click(itemToggle(card, '식비'));
+    const all = within(card).getByRole('link', { name: /식비 내역 전체 보기/ }).getAttribute('href')!;
+    expect(all).toContain('month=2026-10');
+    expect(all).toContain(`account=${MINJI}`);
+  });
+
+  it('다음 달까지만: 다음 달은 예산만(막대 없음), 다음 달 단추는 꺼져요', async () => {
+    const { h, card, monthLabel } = await renderHistory();
+    const next = within(card).getByRole('button', { name: '다음 달' });
+    fireEvent.click(next);
+    expect(monthLabel().textContent).toBe('12월');
+    expect((within(card).getByRole('button', { name: '다음 달' }) as HTMLButtonElement).disabled).toBe(true);
+    const dec = livingForMonth(h.probe.ledger!.data!, h.probe.ledger!.today, '2026-12', MINJI);
+    expect(dec.spent).toBe(0);
+    expect(card.querySelectorAll('.bar')).toHaveLength(0);
+    const food = dec.items.find((i) => i.name === '식비')!;
+    expect(within(itemRow(card, '식비')).getByText('예산')).toBeTruthy();
+    expect(within(itemRow(card, '식비')).getAllByText(formatWon(food.monthBudget)).length).toBeGreaterThan(0);
+    expect(within(card).getByRole('link', { name: /^내역 보기/ }).getAttribute('href')).toContain('month=2026-12');
+    // 나머지 홈은 오늘 그대로예요
+    expect(screen.getByRole('region', { name: /써도 되는 돈/ })).toBeTruthy();
+  });
+
+  it('지난 기록이 없으면 가계부를 만든 이번 달이 가장 앞이라 이전 달 단추가 꺼져요', async () => {
+    const { card } = await renderHistory({ history: false });
+    expect((within(card).getByRole('button', { name: '이전 달' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('사람을 바꾸면 이번 달로 돌아와요', async () => {
+    const { card, monthLabel } = await renderHistory();
+    fireEvent.click(within(card).getByRole('button', { name: '이전 달' }));
+    expect(monthLabel().textContent).toBe('10월');
+    fireEvent.click(screen.getByRole('radio', { name: '준호' }));
+    const junho = await screen.findByRole('region', { name: '항목별 생활비 · 준호' });
+    expect(within(junho).getByTestId('items-month').textContent).toBe('11월');
   });
 });

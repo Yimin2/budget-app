@@ -1,4 +1,4 @@
-import { addMonths, daysInMonth, daysLeftInMonth, formatDateKo, isMonthActive, monthOf } from './dates';
+import { addMonths, compareMonth, daysInMonth, daysLeftInMonth, formatDateKo, isMonthActive, isValidMonth, monthOf } from './dates';
 import { activeAccountsSorted, livingAccountIdsFor } from './internal';
 import { orderedCategories } from './categories';
 import { livingOwnerName } from './household';
@@ -428,6 +428,45 @@ export function hasLegacyLivingRow(data: LedgerData, month: YearMonth): boolean 
 
 function lastDayOf(month: YearMonth): ISODate {
   return `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+}
+
+export type LivingMonthKind = 'past' | 'current' | 'next';
+
+/** 홈 항목별 생활비에서 고른 달이 이번 달보다 앞인지 · 이번 달인지 · 뒤(다음 달)인지 */
+export function livingMonthKind(today: ISODate, month: YearMonth): LivingMonthKind {
+  const c = compareMonth(month, monthOf(today));
+  return c === 0 ? 'current' : c < 0 ? 'past' : 'next';
+}
+
+/**
+ * 홈 항목별 생활비에서 거슬러 볼 수 있는 가장 앞 달: 가계부를 만든 달 · 생활비 예산 행이 시작한 달 · 생활비 지출이 있는 달 중 가장 앞
+ * (이번 달보다 뒤면 이번 달, 최대 10년 전). accountId 를 주면 그 생활비 통장의 행 · 지출만 봐요 (사람별 생활비)
+ */
+export function earliestLivingMonth(data: LedgerData, today: ISODate, accountId?: Id | null): YearMonth {
+  const cur = monthOf(today);
+  const floor = addMonths(cur, -120);
+  let min = cur;
+  const consider = (m: unknown) => {
+    if (isValidMonth(m) && compareMonth(m, min) < 0) min = m;
+  };
+  consider(data.settings.createdAt?.slice(0, 7));
+  const rows = data.fixedExpenses.filter((f) => !f.deleted && f.kind === 'living' && (accountId == null || f.accountId === accountId));
+  for (const f of rows) consider(f.startMonth);
+  const ids = new Set<Id>(accountId != null ? [accountId] : [...rows.map((f) => f.accountId), ...livingAccountIds(data, cur)]);
+  for (const e of data.expenses) {
+    if (!e.deleted && e.fixedExpenseId === null && e.eventId === null && ids.has(e.accountId)) consider(monthOf(e.date));
+  }
+  return compareMonth(min, floor) < 0 ? floor : min;
+}
+
+/**
+ * 고른 달의 생활비 (홈 항목별 생활비 달 넘기기). computeLiving 을 그달 기준 날짜로 그대로 써요:
+ * 이번 달 = 오늘, 지난 달 = 그달 말일(남은 돈 = 월말 남은 돈, livingLeftover 와 같음), 다음 달 = 그달 1일(예산 행 그대로, 쓴 돈은 그달 지출)
+ */
+export function livingForMonth(data: LedgerData, today: ISODate, month: YearMonth, accountId?: Id | null): LivingStatus {
+  const kind = livingMonthKind(today, month);
+  const asOf = kind === 'current' ? today : kind === 'past' ? lastDayOf(month) : `${month}-01`;
+  return accountId === undefined ? computeLiving(data, asOf) : computeLiving(data, asOf, accountId);
 }
 
 /** 특정 달의 생활비 남은 돈 (월말 처리용). 그달 말일 기준 */

@@ -1,5 +1,5 @@
 import { claimTransferId, computeClaimDue } from './claims';
-import { addDays, addMonths, dateInMonth, monthOf } from './dates';
+import { addDays, addMonths, dateInMonth, daysInMonth, monthOf } from './dates';
 import { newId } from './ids';
 import { buildInstallmentRows } from './installments';
 import { pendingAutoRecords } from './recurring';
@@ -508,6 +508,35 @@ export function createDemoLedger(
   data.expenses.push(...auto.expenses);
 
   if (opts.history) addDemoEventHistory(data, event, M, who, (k) => cat(k), ev);
+  if (opts.history) {
+    // 지난 기록: 생활비 항목도 몇 달 앞부터 있었고 그달 생활비 지출이 있어요 (홈 항목별 생활비 · 통계에서 지난 달을 넘겨 봐요).
+    // 생활비 통장은 이번 달 1일에 시작한 잔액이라 그 앞 지출은 잔액에 들어가지 않아요
+    const from = addMonths(M, -DEMO_LIVING_HISTORY_MONTHS);
+    for (const f of data.fixedExpenses) if (f.kind === 'living' && !f.deleted) f.startMonth = from;
+    for (let i = DEMO_LIVING_HISTORY_MONTHS; i >= 1; i--) {
+      const month = addMonths(M, -i);
+      for (let d = 1; d <= daysInMonth(month); d++) {
+        const date = dateInMonth(month, d);
+        // 달마다 조금씩 다르게 (첫 달은 무늬를 하루 밀어요)
+        DAILY_PATTERN[(d - 1 + i) % DAILY_PATTERN.length]!.forEach(([w, key, amount, memo], k) => {
+          data.expenses.push({
+            id: `demo-history-living-${date}-${k}`,
+            date,
+            amount,
+            accountId: livingOf(w).id,
+            categoryId: cat(key),
+            memo,
+            eventId: null,
+            fixedExpenseId: null,
+            author: who[w]!,
+            createdAt: `${date}T12:00:00.000Z`,
+            updatedAt: `${date}T12:00:00.000Z`,
+            deleted: false,
+          });
+        });
+      }
+    }
+  }
 
   const atFirst = (date: string) => (date < first ? first : date);
   if (opts.trips) {
@@ -606,6 +635,8 @@ const DEMO_HISTORY_EVENTS: [offset: number, day: number, name: string, amount: n
   [-1, 25, '회사 동료 결혼식', 150_000, 'occasion'],
 ];
 const DEMO_HISTORY_MONTHS = 12;
+/** 체험 지난 기록: 생활비 항목 · 지출이 있는 지난 달 수 */
+const DEMO_LIVING_HISTORY_MONTHS = 3;
 const DEMO_HISTORY_MONTHLY = 300_000;
 /** 지난 달 예측 기록 (실제와의 차이, 원). 오래된 순으로 최근 6개월 */
 const DEMO_FORECAST_DIFFS = [-50_000, 40_000, 120_000, 250_000, -30_000, 60_000];

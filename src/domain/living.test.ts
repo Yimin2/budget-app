@@ -1,7 +1,7 @@
 import { account, emptyLedger, expense, fixed } from './_fixtures';
 import {
-  computeLiving, defaultSpreadFor, findLivingItem, hasLegacyLivingRow, hasLivingBudget, LIVING_ETC_NAME, livingByAccount, livingDayNote,
-  livingItemExpenses, livingLeftover, livingLeftoverItems, previewLivingItem, schedulePreviewText,
+  computeLiving, defaultSpreadFor, earliestLivingMonth, findLivingItem, hasLegacyLivingRow, hasLivingBudget, LIVING_ETC_NAME, livingByAccount, livingDayNote,
+  livingForMonth, livingItemExpenses, livingLeftover, livingLeftoverItems, livingMonthKind, previewLivingItem, schedulePreviewText,
 } from './living';
 import { createDemoLedger } from './defaults';
 import type { Category, Expense, LedgerData } from './types';
@@ -381,5 +381,39 @@ describe('livingItemExpenses — 홈 항목별 생활비를 펼치면 보이는 
     expect(livingItemExpenses(data, status, foodItem).map((e) => e.id)).toEqual(['a']);
     expect(livingItemExpenses(data, status, etc).map((e) => e.id)).toEqual(['c', 'b']);
     expect(sum(livingItemExpenses(data, status, etc))).toBe(etc.spent);
+  });
+});
+
+describe('홈 항목별 생활비 달 넘기기 — livingForMonth · earliestLivingMonth', () => {
+  const TODAY = '2026-11-20';
+
+  it('지난 달 = 그달 말일 기준(남은 돈 = 월말 남은 돈), 이번 달 = 오늘 기준, 다음 달 = 예산만(쓴 돈 0)', () => {
+    const d = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z', { history: true });
+    expect(livingMonthKind(TODAY, '2026-10')).toBe('past');
+    expect(livingMonthKind(TODAY, '2026-11')).toBe('current');
+    expect(livingMonthKind(TODAY, '2026-12')).toBe('next');
+    const oct = livingForMonth(d, TODAY, '2026-10');
+    expect(oct.month).toBe('2026-10');
+    expect(oct.remaining).toBe(livingLeftover(d, '2026-10'));
+    const octSpent = d.expenses
+      .filter((e) => !e.deleted && e.fixedExpenseId === null && e.eventId === null && e.accountId === oct.livingAccountId && e.date.startsWith('2026-10'))
+      .reduce((s, e) => s + e.amount, 0);
+    expect(oct.spent).toBe(octSpent);
+    expect(livingForMonth(d, TODAY, '2026-11')).toEqual(computeLiving(d, TODAY));
+    const dec = livingForMonth(d, TODAY, '2026-12');
+    expect(dec.spent).toBe(0);
+    expect(dec.monthBudget).toBe(computeLiving(d, TODAY).monthBudget - computeLiving(d, TODAY).carryIn);
+  });
+
+  it('가장 앞 달 = 만든 달 · 생활비 행 시작 달 · 생활비 지출 달 중 가장 앞 (이벤트 지출은 안 셈)', () => {
+    const plain = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z');
+    expect(earliestLivingMonth(plain, TODAY)).toBe('2026-11');
+    const hist = createDemoLedger(TODAY, '2026-11-20T01:00:00.000Z', { history: true });
+    expect(earliestLivingMonth(hist, TODAY)).toBe('2026-08');
+    // 생활비 행이 없어도 생활비 통장 지출이 있는 달까지
+    const acc = plain.fixedExpenses.find((f) => f.kind === 'living')!.accountId;
+    const withOld = { ...plain, expenses: [...plain.expenses, expense({ id: 'old', date: '2026-06-03', amount: 1000, accountId: acc, categoryId: null })] };
+    expect(earliestLivingMonth(withOld, TODAY)).toBe('2026-06');
+    expect(earliestLivingMonth(withOld, TODAY, 'other-account')).toBe('2026-11');
   });
 });

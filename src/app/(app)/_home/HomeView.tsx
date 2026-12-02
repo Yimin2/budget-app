@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
-  ledgerPeople, formatDateKo, formatMan, formatNumber, formatShortDate, formatWon, hasLivingBudget, isAutoFixedRecord, livingDayNote,
-  livingItemExpenses, livingItemKey, scheduleLabel, suggestExpenses, withSubject,
+  ledgerPeople, addMonths, compareMonth, earliestLivingMonth, formatDateKo, formatMan, formatMonthKo, formatNumber, formatShortDate, formatWon,
+  hasLivingBudget, isAutoFixedRecord, livingDayNote, livingForMonth, livingItemExpenses, livingItemKey, livingMonthKind, monthOf,
+  nextBudgetMonth, scheduleLabel, suggestExpenses, withSubject,
 } from '@/domain';
-import type { Expense, ExpenseSuggestion, LivingItem, LivingStatus, LivingView } from '@/domain';
+import type { Expense, ExpenseSuggestion, LivingItem, LivingMonthKind, LivingStatus, LivingView, YearMonth } from '@/domain';
 import { useLedger, useSession } from '@/state';
 import {
   AvatarGroup, Avatar, Badge, Banner, Button, Card, Chip, ChipGroup, Field, Icon, ListRow, Money, MoneyInput, PageHeader, ProgressBar,
@@ -102,7 +103,7 @@ function HomeBody() {
         </Button>
         <QuickSuggestions />
         {/* 모두 합친 화면(나를 고르기 전)에서는 항목이 사람마다 겹쳐 보여서 빼요 */}
-        {living && living.items.length > 0 && (!multi || selected) ? <LivingItemsCard key={selected?.accountId ?? ''} living={living} owner={selected?.name ?? null} /> : null}
+        {living && living.items.length > 0 && (!multi || selected) ? <LivingItemsCard key={selected?.accountId ?? ''} living={living} accountId={selected?.accountId} owner={selected?.name ?? null} /> : null}
         {wide ? null : spentCard}
       </div>
       <div className={styles.col}>
@@ -339,15 +340,34 @@ function itemTone(i: LivingItem): 'primary' | 'warning' | 'danger' {
 }
 
 /**
- * 항목별 생활비: 항목을 누르면 창 없이 그 아래로 이번 달 그 항목 지출(새것부터)이 펼쳐져요. 여러 항목을 함께 펼칠 수 있고, 다시 누르면 접혀요.
- * 지출을 누르면 내역과 같은 고치기 창. 머리 링크는 이 사람 생활비 통장의 이번 달 내역 (예산 바꾸기는 예산 탭에서)
+ * 항목별 생활비: 항목을 누르면 창 없이 그 아래로 고른 달 그 항목 지출(새것부터)이 펼쳐져요. 여러 항목을 함께 펼칠 수 있고, 다시 누르면 접혀요.
+ * 지출을 누르면 내역과 같은 고치기 창. 머리 링크는 이 사람 생활비 통장의 고른 달 내역 (예산 바꾸기는 예산 탭에서).
+ * ◀ 11월 ▶ 로 지난 달(가장 앞 달까지) ~ 다음 달을 넘겨 봐요. 이 카드만 달이 바뀌고, 사람을 바꾸거나 다시 열면 이번 달로 돌아와요 (저장하지 않음).
+ * 지난 달은 월말 기준 남은 돈 · 넘은 돈만(하루 예산 줄 없음), 다음 달은 예산만 보여요
  */
-function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner?: string | null }) {
+function LivingItemsCard({ living: current, accountId, owner = null }: { living: LivingStatus; accountId?: string; owner?: string | null }) {
   const { today, data } = useLedger();
   const heading = useCardTitle(owner ? `항목별 생활비 · ${owner}` : '항목별 생활비');
   const uid = useId().replace(/:/g, '');
+  const [month, setMonth] = useState<YearMonth>(() => monthOf(today));
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [editing, setEditing] = useState<{ expense: Expense; toggleId: string } | null>(null);
+  const thisMonth = monthOf(today);
+  const min = useMemo(() => (data ? earliestLivingMonth(data, today, accountId) : thisMonth), [data, today, accountId, thisMonth]);
+  const max = nextBudgetMonth(today);
+  // 날짜가 바뀌어 고를 수 있는 달 밖이 되면 끝 달로 맞춰요
+  const shown = compareMonth(month, min) < 0 ? min : compareMonth(month, max) > 0 ? max : month;
+  const kind = livingMonthKind(today, shown);
+  const living = useMemo(
+    () => (kind === 'current' || !data ? current : livingForMonth(data, today, shown, accountId)),
+    [kind, data, current, today, shown, accountId],
+  );
+  const monthLabel = kind === 'current' ? '이번 달' : formatMonthKo(shown, Number(today.slice(0, 4)));
+
+  function go(next: YearMonth) {
+    setMonth(next);
+    setOpen(new Set());
+  }
 
   function toggle(key: string) {
     setOpen((prev) => {
@@ -374,6 +394,44 @@ function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner
       }
       className={cx(styles.cardGap, styles.oItems)}
     >
+      <div className={styles.itemsMonth} role="group" aria-label="항목별 생활비 달 고르기">
+        <Button
+          variant="ghost"
+          plain
+          iconOnly
+          icon="chevron-left"
+          aria-label="이전 달"
+          onClick={() => go(addMonths(shown, -1))}
+          disabled={compareMonth(shown, min) <= 0}
+        />
+        <span className={styles.itemsMonthLabel} aria-live="polite" data-testid="items-month">
+          {formatMonthKo(shown, Number(today.slice(0, 4)))}
+        </span>
+        <Button
+          variant="ghost"
+          plain
+          iconOnly
+          icon="chevron-right"
+          aria-label="다음 달"
+          onClick={() => go(addMonths(shown, 1))}
+          disabled={compareMonth(shown, max) >= 0}
+        />
+        {kind !== 'current' ? (
+          <Button variant="ghost" onClick={() => go(thisMonth)} className={styles.itemsMonthNow}>
+            이번 달
+          </Button>
+        ) : null}
+      </div>
+      {kind !== 'current' ? (
+        <p className={styles.itemsMonthNote}>
+          {kind === 'past'
+            ? `${monthLabel} 말 기준 · ${formatNumber(living.spent)} / ${formatWon(living.monthBudget)} 썼어요 · ${
+                living.remaining < 0 ? `넘은 돈 ${formatWon(-living.remaining)}` : `남은 돈 ${formatWon(living.remaining)}`
+              }`
+            : `${monthLabel} 예산이에요 · 모두 ${formatWon(living.monthBudget)}`}
+        </p>
+      ) : null}
+      {living.items.length === 0 ? <p className={styles.emptyLine}>{monthLabel}에는 생활비 항목이 없어요.</p> : null}
       <ul className={styles.items}>
         {living.items.map((i) => {
           const key = livingItemKey(i.categoryId);
@@ -401,7 +459,11 @@ function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner
                     ) : null}
                   </span>
                   <span className={styles.itemLeft}>
-                    {i.remaining < 0 ? (
+                    {kind === 'next' ? (
+                      <>
+                        <span className={styles.itemCap}>예산</span> <Money amount={i.monthBudget} className={styles.amountCell} />
+                      </>
+                    ) : i.remaining < 0 ? (
                       <span className={styles.bad}>{formatWon(-i.remaining)} 넘음</span>
                     ) : (
                       <>
@@ -411,21 +473,31 @@ function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner
                     <Icon name="chevron-down" size={20} className={cx(styles.itemChevron, isOpen && styles.itemChevronOpen)} />
                   </span>
                 </span>
-                <ProgressBar
-                  value={i.spent}
-                  max={i.monthBudget}
-                  label={`${i.name} 사용`}
-                  valueText={`${formatWon(i.monthBudget)} 중 ${formatWon(i.spent)} 썼어요`}
-                  tone={itemTone(i)}
-                  track="subtle"
-                  decorative
-                />
+                {kind === 'next' ? null : (
+                  <ProgressBar
+                    value={i.spent}
+                    max={i.monthBudget}
+                    label={`${i.name} 사용`}
+                    valueText={`${formatWon(i.monthBudget)} 중 ${formatWon(i.spent)} 썼어요`}
+                    tone={itemTone(i)}
+                    track="subtle"
+                    decorative
+                  />
+                )}
                 <span className={styles.itemMeta}>
                   <span>
-                    {formatNumber(i.spent)} / {formatWon(i.monthBudget)}
-                    {i.carryIn !== 0 ? ` · 이월 ${formatWon(i.carryIn)}` : ''}
+                    {kind === 'next'
+                      ? [i.unbudgeted ? '예산 없음' : null, i.carryIn !== 0 ? `이월 ${formatWon(i.carryIn)} 포함` : null].filter(Boolean).join(' · ')
+                      : `${formatNumber(i.spent)} / ${formatWon(i.monthBudget)}${i.carryIn !== 0 ? ` · 이월 ${formatWon(i.carryIn)}` : ''}`}
                   </span>
-                  {livingDayNote(i, today) && !(i.weekly?.usedToday) ? (
+                  {kind !== 'current' ? (
+                    // 지난 달 · 다음 달은 하루 예산 줄이 없어요 (하루씩 항목은 이름 옆 표시로 충분해요)
+                    i.unbudgeted ? (
+                      kind === 'past' ? <span>예산 없음</span> : null
+                    ) : i.spread === 'daily' || i.noDaysLeft ? null : (
+                      <span>한 달 한도</span>
+                    )
+                  ) : livingDayNote(i, today) && !(i.weekly?.usedToday) ? (
                     <span>{livingDayNote(i, today)}</span>
                   ) : i.todayAvailable !== null ? (
                     <DailyLine spent={i.spentToday} available={i.todayAvailable} />
@@ -439,6 +511,8 @@ function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner
                   id={panelId}
                   living={living}
                   item={i}
+                  kind={kind}
+                  monthLabel={monthLabel}
                   onEdit={(expense) => setEditing({ expense, toggleId })}
                 />
               ) : null}
@@ -457,16 +531,23 @@ function LivingItemsCard({ living, owner = null }: { living: LivingStatus; owner
   );
 }
 
-/** 펼친 생활비 항목: 이번 달 그 항목 지출(날짜 · 내용 · 금액) · 남은 돈 한 줄 · 그 항목 내역 전체 보기 */
+/**
+ * 펼친 생활비 항목: 고른 달 그 항목 지출(날짜 · 내용 · 금액) · 남은 돈 한 줄 · 그 항목 내역 전체 보기.
+ * 남은 돈 한 줄은 이번 달 '남은 돈 · 하루 · ○일 남음', 지난 달 '○월 말 남은 돈 / 넘은 돈', 다음 달 '○월 예산'
+ */
 function LivingItemPanel({
   id,
   living,
   item,
+  kind = 'current',
+  monthLabel = '이번 달',
   onEdit,
 }: {
   id: string;
   living: LivingStatus;
   item: LivingItem;
+  kind?: LivingMonthKind;
+  monthLabel?: string;
   onEdit: (expense: Expense) => void;
 }) {
   const ledger = useLedger();
@@ -475,14 +556,27 @@ function LivingItemPanel({
   // 기타 묶음은 예산 항목이 없는 카테고리도 들어가서, 모두 카테고리가 없을 때만 '카테고리 없음'으로 걸러요
   const category = item.categoryId ?? (rows.length > 0 && rows.every((e) => e.categoryId === null) ? 'none' : null);
   const accountId = item.accountId ?? living.livingAccountId;
-  const left =
-    item.remaining < 0 ? `이번 달 ${formatWon(-item.remaining)} 넘었어요` : `이번 달 남은 돈 ${formatWon(item.remaining)}`;
-  const daily = item.dailyBudget !== null ? `하루 ${formatWon(item.dailyBudget)}` : null;
+  const note =
+    kind === 'next'
+      ? `${monthLabel} 예산 ${formatWon(item.monthBudget)}`
+      : kind === 'past'
+        ? item.remaining < 0
+          ? `${monthLabel} 말 넘은 돈 ${formatWon(-item.remaining)}`
+          : `${monthLabel} 말 남은 돈 ${formatWon(item.remaining)}`
+        : [
+            item.remaining < 0 ? `이번 달 ${formatWon(-item.remaining)} 넘었어요` : `이번 달 남은 돈 ${formatWon(item.remaining)}`,
+            item.dailyBudget !== null ? `하루 ${formatWon(item.dailyBudget)}` : null,
+            `${living.daysLeft}일 남음`,
+          ]
+            .filter(Boolean)
+            .join(' · ');
 
   return (
-    <div id={id} className={styles.itemPanel} role="group" aria-label={`이번 달 ${item.name} 지출`}>
+    <div id={id} className={styles.itemPanel} role="group" aria-label={`${monthLabel} ${item.name} 지출`}>
       {rows.length === 0 ? (
-        <p className={styles.emptyLine}>이번 달 {item.name} 지출이 없어요.</p>
+        <p className={styles.emptyLine}>
+          {monthLabel} {item.name} 지출이 없어요.
+        </p>
       ) : (
         <ul className={styles.itemExpenses}>
           {rows.map((e) => {
@@ -504,9 +598,7 @@ function LivingItemPanel({
           })}
         </ul>
       )}
-      <p className={cx(styles.itemPanelNote, item.remaining < 0 && styles.bad)}>
-        {[left, daily, `${living.daysLeft}일 남음`].filter(Boolean).join(' · ')}
-      </p>
+      <p className={cx(styles.itemPanelNote, kind !== 'next' && item.remaining < 0 && styles.bad)}>{note}</p>
       <div className={styles.itemPanelFoot}>
         <Button href={livingHistoryHref(living.month, accountId, category)} variant="ghost" iconRight="chevron-right">
           {item.name} 내역 전체 보기
