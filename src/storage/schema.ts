@@ -234,6 +234,9 @@ const monthEndItems: Codec = {
   },
 };
 
+/** 나중에 더한 항목별 칸 (넘긴항목): 빈 칸 = 없음(undefined) */
+const optMonthEndItems: Codec = { enc: monthEndItems.enc, dec: (c) => monthEndItems.dec(c) ?? undefined };
+
 /* 여행 항목 (코드 ↔ 한글: 항공 · 숙박 · 교통 · 식비 · 투어 · 쇼핑 · 기타) */
 const TRIP_ITEM_CODES = TRIP_ITEMS;
 function tripItemOf(raw: string): TripItem | null {
@@ -574,6 +577,8 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('items', '항목별', monthEndItems),
       // 넘친 돈은 다음 달에서 빼요 (2026-11). 나중에 더한 열이라 빈 칸 = 예전 기록(합계로 셈)
       c('overCarried', '넘친돈이월', yesFlag),
+      // 저수지 · 용돈으로 보낸 달에 다음 달로 넘긴 남은 항목 (항목별과 같은 JSON). 나중에 더한 열이라 빈 칸 = 넘긴 항목 없음
+      c('carried', '넘긴항목', optMonthEndItems),
     ],
   },
   categories: {

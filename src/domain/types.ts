@@ -337,6 +337,12 @@ export interface MonthEnd {
    * 저수지 · 용돈으로 보내도 넘친 항목(음수)은 다음 달로 넘어가요. 예전 기록(없음)은 예전처럼 합계로 셈
    */
   overCarried?: boolean;
+  /**
+   * 저수지 · 용돈으로 보낸 달에도 다음 달로 넘긴 남은 항목 (월말에 그때그때 체크, 항목별 설정은 남기지 않음).
+   * 이 항목들은 다음 달 같은 항목 예산에 더해지고, 나머지 남은 항목만 보낸다. 없거나 null = 넘긴 항목 없음 (예전 기록).
+   * 이월(carryover)이면 모든 항목이 넘어가므로 쓰지 않는다
+   */
+  carried?: MonthEndItem[] | null;
 }
 
 export interface Category {
