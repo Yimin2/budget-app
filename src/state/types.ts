@@ -381,8 +381,12 @@ export interface LedgerApi {
   mergeCategory(sourceId: Id, targetId: Id): Promise<CategoryMergePlan>;
   undoCategoryMerge(plan: CategoryMergePlan): Promise<void>;
   // 월말
-  /** 지난달 남은 생활비(남은 항목)를 보낼 곳. 넘친 항목은 무엇을 골라도 다음 달 같은 항목에서 빠져요 */
-  decideMonthEnd(choice: 'reservoir' | 'carryover' | 'allowance'): Promise<void>;
+  /**
+   * 지난달 남은 생활비(남은 항목)를 보낼 곳. 넘친 항목은 무엇을 골라도 다음 달 같은 항목에서 빠져요.
+   * excludedKeys(monthEndItemKey)를 주면 그 항목만 choice(저수지 · 용돈)로 보내고 나머지는 다음 달로 넘겨요 — 그달만, 설정으로 남기지 않아요.
+   * forMonth 를 주면 그 달이 아직 처리 전일 때만 적어요 (다시 눌러도 늘어나지 않게)
+   */
+  decideMonthEnd(choice: 'reservoir' | 'carryover' | 'allowance', excludedKeys?: readonly string[] | null, forMonth?: YearMonth | null): Promise<void>;
   // 멤버
   /** 멤버 초대. incomeAccountId 를 주면 그 수입통장과 이어요 (linkMemberAccount) */
   inviteMember(email: string, displayName: string, incomeAccountId?: Id | null): Promise<void>;

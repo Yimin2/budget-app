@@ -37,6 +37,8 @@ export interface LivingMonthCarry {
   leftover: Won;
   /** 이 통장의 넘친 항목 합 (양수로). 고른 달 예산에서 빠진 돈 */
   over: Won;
+  /** 저수지 · 용돈으로 보낸 달에 그달 체크해서 다음 달로 넘긴 남은 항목 합 (leftover 중 넘긴 몫, 이월이면 0) */
+  carried?: Won;
 }
 
 export interface LivingAllocationMonth {
@@ -103,7 +105,13 @@ function carryInto(data: LedgerData, accountId: Id, month: YearMonth): LivingMon
   // 넘친 돈은 이월이거나 overCarried 기록일 때만 다음 달에서 빠져요 (computeLiving 이월과 같게)
   if (me.choice !== 'carryover' && !me.overCarried) over = 0;
   if (leftover === 0 && over === 0) return null;
-  return { month: prev, choice: me.choice, leftover, over };
+  // 저수지 · 용돈으로 보내면서 몇 항목만 넘긴 달
+  let carried = 0;
+  if (me.choice !== 'carryover' && me.overCarried) {
+    for (const i of me.carried ?? []) if (i.leftover > 0 && (i.accountId ?? primary) === accountId) carried += i.leftover;
+  }
+  carried = Math.min(carried, leftover);
+  return { month: prev, choice: me.choice, leftover, over, ...(carried > 0 ? { carried } : {}) };
 }
 
 const CARRY_TO: Record<Exclude<MonthEndChoice, 'pending' | 'carryover'>, string> = { reservoir: '저수지로', allowance: '개인 지출용으로' };
@@ -112,7 +120,8 @@ const CARRY_TO: Record<Exclude<MonthEndChoice, 'pending' | 'carryover'>, string>
  * 홈 카드에 보여 줄 배분 줄들 (남은 돈 / 넘은 돈 줄과 같은 모양):
  * '12월 배분할 돈 900,000원 · 매달 같은 금액' / '… = 고정비 ○ · 생활비 항목 ○' (알아서 맞추기 하나면 내역),
  * 기록이 있으면 '실제로 보낸 돈 ○원 · 계획보다 ○원 덜 보냈어요', 앞 달 월말이 있으면
- * '11월 남은 돈 8만원은 12월로 넘겼어요' (저수지로 · 개인 지출용으로 보냈어요) · '11월 넘은 돈 ○원은 12월 예산에서 빼요'
+ * '11월 남은 돈 8만원은 12월로 넘겼어요' (저수지로 · 개인 지출용으로 보냈어요 · 몇 항목만 넘겼으면 '… 중 ○원은 12월로 넘기고 ○원은 저수지로 보냈어요')
+ * · '11월 넘은 돈 ○원은 12월 예산에서 빼요'
  */
 export function livingAllocationNotes(a: LivingAllocationMonth, today: ISODate): string[] {
   const year = Number(today.slice(0, 4));
@@ -131,7 +140,16 @@ export function livingAllocationNotes(a: LivingAllocationMonth, today: ISODate):
   }
   if (a.carry) {
     const prev = formatMonthKo(a.carry.month, year);
-    if (a.carry.leftover > 0) {
+    const carried = a.carry.choice === 'carryover' ? 0 : (a.carry.carried ?? 0);
+    if (a.carry.leftover > 0 && carried > 0 && a.carry.choice !== 'carryover') {
+      // 그달 체크해서 몇 항목만 넘기고 나머지는 보낸 달
+      const sent = a.carry.leftover - carried;
+      out.push(
+        sent > 0
+          ? `${prev} 남은 돈 중 ${withTopic(formatWon(carried))} ${name}${directionParticle(name)} 넘기고 ${withTopic(formatWon(sent))} ${CARRY_TO[a.carry.choice]} 보냈어요`
+          : `${prev} 남은 돈 ${withTopic(formatWon(carried))} ${name}${directionParticle(name)} 넘겼어요`,
+      );
+    } else if (a.carry.leftover > 0) {
       const to = a.carry.choice === 'carryover' ? `${name}${directionParticle(name)} 넘겼어요` : `${CARRY_TO[a.carry.choice]} 보냈어요`;
       out.push(`${prev} 남은 돈 ${withTopic(formatWon(a.carry.leftover))} ${to}`);
     }

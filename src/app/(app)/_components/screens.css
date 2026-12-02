@@ -216,33 +216,6 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
-.me-choices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.me-choice {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  font-size: 15px;
-  line-height: 22px;
-}
-.me-choice .icon {
-  margin-top: 1px;
-  color: var(--primary-text);
-}
-.me-choice strong {
-  display: block;
-  font-size: 16px;
-  line-height: 24px;
-}
-.me-choice span {
-  color: var(--text-muted);
-}
 .me-note {
   display: flex;
   gap: var(--space-2);
@@ -358,6 +331,91 @@
 }
 .me-items .amt.bad {
   color: var(--danger-text);
+}
+/* 남은 항목 체크 (넘기기 / 빼기). 줄 전체가 44px 누르는 칸 */
+.me-items li.me-check-row {
+  padding: 0;
+}
+.me-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+.me-check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: inherit;
+}
+.me-check input:disabled {
+  cursor: not-allowed;
+}
+.me-check .icon {
+  flex: none;
+  color: var(--primary-text);
+}
+.me-check .txt {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.me-check .to {
+  font-weight: 700;
+  color: var(--primary-text);
+}
+.me-check .to.off {
+  color: var(--text-muted);
+}
+.me-dest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.me-dest-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.me-dest .pill button {
+  min-height: 44px;
+}
+.me-dest-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+}
+.me-totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.me-totals p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.me-totals .icon {
+  flex: none;
+  color: var(--primary-text);
 }
 
 /* ───────── 사람 고르기: 직접 입력 칸 ───────── */
