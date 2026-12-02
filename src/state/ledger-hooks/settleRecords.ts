@@ -200,9 +200,38 @@ export function useSettleRecordActions(ctx: ClaimActionsCtx) {
     [requireData, nowIso, writeExpenseWith],
   );
 
+  /**
+   * 여러 지출을 한 번에 지워요 (붙여넣어 기록의 되돌리기). 지우지 않은 지출만, 딸린 이체도 같은 시각으로 함께 지워요.
+   * 지운 건수를 돌려줘요
+   */
+  const deleteExpenses = useCallback<LedgerApi['deleteExpenses']>(
+    async (ids) => {
+      const d = requireData().data;
+      const want = new Set(ids);
+      const updatedAt = nowIso();
+      const rows = d.expenses.filter((e) => want.has(e.id) && !e.deleted).map((e) => ({ ...e, deleted: true, updatedAt }));
+      if (rows.length === 0) return 0;
+      const linkedIds = new Set(rows.flatMap((r) => [claimTransferId(r.id), claimLoanTransferId(r.id), expenseLoanTransferId(r.id)]));
+      const linked = d.transfers.filter((t) => linkedIds.has(t.id) && !t.deleted).map((t) => ({ ...t, deleted: true, updatedAt }));
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      if (linked.length > 0) {
+        await writeExpensesAndTransfers(rows, linked, '지출을 지우지 못했어요', false);
+      } else {
+        // 지출만이면 한 번에 저장해요
+        await mutate(
+          (cur) => ({ ...cur, expenses: cur.expenses.map((e) => byId.get(e.id) ?? e) }),
+          (repo) => repo.upsertMany('expenses', rows),
+          '지출을 지우지 못했어요',
+        );
+      }
+      return rows.length;
+    },
+    [requireData, nowIso, mutate, writeExpensesAndTransfers],
+  );
+
   return {
     undoClaimPayments, cancelClaimLoans, cancelLoanTransfer, updateLoanAmount, restoreRows, saveSettleDay, saveDaysOff,
-    saveDismissedRecurring, deleteExpense,
+    saveDismissedRecurring, deleteExpense, deleteExpenses,
   };
 }
 

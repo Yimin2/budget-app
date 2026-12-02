@@ -290,8 +290,15 @@ export interface LedgerApi {
 
   // 지출
   addExpense(input: NewExpense): Promise<Expense>;
+  /**
+   * 여러 건을 한 번에 기록 (붙여넣어 기록, PLAN 4-11). id 는 부르는 쪽이 정해요: 이미 저장된 id 는 건너뛰어
+   * 다시 눌러도 두 번 들어가지 않아요. 넣으려 한 행을 모두 돌려줘요
+   */
+  addExpenses(inputs: (NewExpense & { id: Id })[]): Promise<Expense[]>;
   updateExpense(expense: Expense): Promise<void>;
   deleteExpense(id: Id): Promise<void>;
+  /** 여러 지출을 한 번에 지워요 (붙여넣어 기록의 되돌리기). 지운 건수를 돌려줘요 */
+  deleteExpenses(ids: Id[]): Promise<number>;
   /**
    * 지출 여러 건의 예외(평소 지출 아님) 표시를 한 번에 저장 (PLAN 4-2 '예외 지출 빼기'). 지금과 같은 것 · 없는 지출은 건너뛰고,
    * 실제로 바꾼 건수를 돌려줘요

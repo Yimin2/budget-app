@@ -116,7 +116,7 @@ describe('이벤트 화면 머리 [+ 추가 ▾] 메뉴', () => {
     const menu = screen.getByRole('menu', { name: '무엇을 추가할까요' });
     expect(add.getAttribute('aria-controls')).toBe(menu.id);
     // 찾은 기록이 없으면 '기록에서 찾기'는 없어요
-    expect(itemNames(menu)).toEqual(['event', 'trip', 'annual']);
+    expect(itemNames(menu)).toEqual(['event', 'trip', 'paste', 'annual']);
     expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: '새 일정' }));
     // 항목마다 한 줄 설명
     expect(within(menu).getByRole('menuitem', { name: '새 일정' }).getAttribute('aria-describedby')).toBeTruthy();
@@ -184,7 +184,7 @@ describe('이벤트 화면 머리 [+ 추가 ▾] 메뉴', () => {
     await withSuggestion(h);
     fireEvent.click(add);
     const menu = screen.getByRole('menu');
-    expect(itemNames(menu)).toEqual(['event', 'trip', 'annual', 'recurring']);
+    expect(itemNames(menu)).toEqual(['event', 'trip', 'paste', 'annual', 'recurring']);
     expect(within(menu).getByRole('menuitem', { name: /^기록에서 찾기,\s?1건$/ })).toBeTruthy();
     expect(within(menu).getByText('지난 지출에서 매년 반복되는 일 추천')).toBeTruthy();
     fireEvent.keyDown(menu, { key: 'Escape' });

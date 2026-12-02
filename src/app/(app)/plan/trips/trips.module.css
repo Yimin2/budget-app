@@ -27,8 +27,21 @@
   gap: var(--space-3);
   min-width: 0;
 }
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-1);
+  min-width: 0;
+}
 .cardHead :global(.btn) {
   flex: none;
+  margin-right: calc(var(--space-3) * -1);
+}
+.headActions :global(.btn) {
+  margin-right: 0;
+}
+.headActions :global(.btn:last-child) {
   margin-right: calc(var(--space-3) * -1);
 }
 .muted {
