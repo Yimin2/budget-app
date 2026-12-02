@@ -814,6 +814,35 @@
   text-decoration: underline;
 }
 
+/* 항목별 생활비 달 고르기: '◀ 11월 ▶ [이번 달]' (단추는 44px, 왼쪽 단추 안쪽 여백만큼 당겨 제목과 줄을 맞춰요) */
+.itemsMonth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-width: 0;
+  margin: calc(var(--space-2) * -1) 0 0 calc(var(--space-3) * -1);
+}
+.itemsMonthLabel {
+  min-width: 4.5em;
+  text-align: center;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.itemsMonthNow {
+  margin-left: auto;
+}
+.itemsMonthNote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* 이벤트 줄의 예정 일정: 쓴 지출과 같은 줄 모양, 글은 흐리게 · 밑줄 없이 */
 a.itemPlanned {
   color: var(--text-muted);
