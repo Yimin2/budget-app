@@ -139,7 +139,7 @@ export function paydayPreviewLines(data: LedgerData, month: YearMonth, sourceAcc
   return paydayPlans(data, month, sourceAccountId).map((p) => {
     const parts = p.fixed.map((l) => `${short(l.rule.toAccountId)} ${formatMan(l.amount)}`);
     for (const l of p.auto) parts.push(`${short(l.rule.toAccountId)} ${formatMan(l.amount)}(자동)`);
-    if (p.remainder) parts.push(`남는 돈 전부 ${formatMan(p.remainder.amount)} → ${short(p.remainder.rule.toAccountId)}`);
+    if (p.remainder) parts.push(`남은 돈 전부 ${formatMan(p.remainder.amount)} → ${short(p.remainder.rule.toAccountId)}`);
     else if (p.left > 0 && p.income > 0) parts.push(`남는 돈 ${formatMan(p.left)}`);
     const head = p.income > 0 ? `${p.day}일: ${formatMan(p.income)}` : `${p.day}일`;
     return { day: p.day, text: parts.length > 0 ? `${head} → ${parts.join(' · ')}` : head, short: p.short };

@@ -564,7 +564,7 @@ export function remainderViews(data: LedgerData, today: ISODate): RemainderView[
     return {
       rule: e.rule,
       toName,
-      text: nextText ? `남는 돈 전부 → ${toName} · ${nextText}` : `남는 돈 전부 → ${toName}`,
+      text: nextText ? `남은 돈 전부 → ${toName} · ${nextText}` : `남은 돈 전부 → ${toName}`,
       nextText,
       empty,
       monthlyText,

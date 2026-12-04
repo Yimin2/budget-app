@@ -86,7 +86,12 @@ describe('큰 지출 빼기 링크', () => {
       }
       await h.probe.ledger!.addExpense({ date: '2026-10-12', amount: 1_000_000, accountId: 'demo-acc-event', categoryId: null, memo: '친구 결혼식' });
     });
-    const link = await within(usual).findByTestId('usual-exceptions-link');
+    // 링크는 [자세히] 안에 접혀 있어요 (기본 화면은 설명 · 안내 · 표만)
+    const more = await within(usual).findByRole('button', { name: '평소 쓰는 돈 자세히' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(within(usual).queryByTestId('usual-exceptions-link')).toBeNull();
+    fireEvent.click(more);
+    const link = within(usual).getByTestId('usual-exceptions-link');
     expect(link.getAttribute('href')).toBe('/plan/usual');
     expect(screen.queryByRole('region', { name: '해 보기' })).toBeNull();
   });

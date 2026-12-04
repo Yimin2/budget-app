@@ -104,7 +104,7 @@ const LIVING = ['demo-acc-living-minji', 'demo-acc-living-junho'];
 const ALLOWANCE = ['demo-acc-allowance-minji', 'demo-acc-allowance-junho'];
 
 describe('배분 방식 자동 고치기', () => {
-  it('생활비 배분만 한 번에 알아서 맞추기로 쓰고 한 번 알려요. 용돈은 건너뛰어요. 다시 열면 쓰지 않아요', async () => {
+  it('생활비 배분만 한 번에 쓴 만큼 채우기로 쓰고 한 번 알려요. 용돈은 건너뛰어요. 다시 열면 쓰지 않아요', async () => {
     const before = sheet();
     const s = await setup(before);
     await waitFor(() => expect(s.ruleWrites).toHaveLength(1));
@@ -156,7 +156,7 @@ function brokenSheet(): LedgerData {
 }
 
 describe('용돈 배분 되돌리기 (4-7)', () => {
-  it('용돈 배분을 매달 같은 금액으로 한 번에 되돌리고 한 번 알려요. 기록이 없으면 고정비 합 + 확인 필요. 다시 열면 쓰지 않아요', async () => {
+  it('용돈 배분을 매달 같게 한 번에 되돌리고 한 번 알려요. 기록이 없으면 고정비 합 + 확인 필요. 다시 열면 쓰지 않아요', async () => {
     const before = brokenSheet();
     const s = await setup(before);
     await waitFor(() => expect(s.ruleWrites).toHaveLength(1));

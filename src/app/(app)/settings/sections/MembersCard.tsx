@@ -131,12 +131,12 @@ function IncomeLink({ ledger, member, linkedId }: { ledger: ReadyLedger; member:
   const income = ledger.incomeAccounts;
   const value = linkedId && income.some((a) => a.id === linkedId) ? linkedId : '';
   return (
-    <Field label="수입통장" className="mb-income">
+    <Field label="월급 받는 통장" className="mb-income">
       <Select
         value={value}
         disabled={busy !== null}
         onChange={(v) =>
-          void run('link', () => ledger.linkMemberAccount(member.email, v || null), v ? '수입통장을 이었어요' : '수입통장을 풀었어요')
+          void run('link', () => ledger.linkMemberAccount(member.email, v || null), v ? '월급 받는 통장을 이었어요' : '월급 받는 통장을 풀었어요')
         }
         options={[{ value: '', label: '없음' }, ...accountOptions(income)]}
       />
@@ -213,7 +213,7 @@ function InviteCard({ ledger }: { ledger: ReadyLedger }) {
           <TextInput value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
         </Field>
         {ledger.incomeAccounts.length > 0 ? (
-          <Field label="수입통장" optional hint="이 사람 월급이 들어오는 통장이에요. 청구에서 이 통장 주인 이름으로 보여요.">
+          <Field label="월급 받는 통장" optional hint="이 사람 월급이 들어오는 통장이에요. 돌려받을 돈에서 이 통장 주인 이름으로 보여요.">
             <Select
               value={incomeId}
               onChange={setIncomeId}

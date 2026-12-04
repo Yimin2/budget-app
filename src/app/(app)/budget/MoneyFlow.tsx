@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { activeIncomePlans, formatMan, formatMonthKo, incomePlanSuggestion, monthOf, type IncomePlanSuggestion } from "@/domain";
+import { activeIncomePlans, formatMan, formatMonthKo, incomePlanSuggestion, monthOf, RULE_KIND_LABEL, type IncomePlanSuggestion } from "@/domain";
 import { useLedger } from "@/state";
 import { Button, Card, Icon, useToast } from "@/ui";
 import type { ReadyLedger } from "../_components/RequireLedger";
@@ -9,9 +9,7 @@ import { paydayFlows, type FlowKind, type PaydayFlow } from "./flow";
 import styles from "./budget.module.css";
 
 const KIND_TEXT: Record<FlowKind, string> = {
-  fixed: "매달 같은 금액",
-  auto: "알아서 맞추기",
-  remainder: "남는 돈 전부",
+  ...RULE_KIND_LABEL,
   left: "월급통장에 남아요",
 };
 
@@ -183,7 +181,7 @@ function FlowCard({
 
       {f.short > 0 ? (
         <p className={styles.warn} role="note">
-          매달 같은 금액과 알아서 맞추기가 그날 들어온 돈보다{" "}
+          매달 같게 · 쓴 만큼 채우기 배분이 그날 들어온 돈보다{" "}
           {formatMan(f.short)} 많아요
         </p>
       ) : null}

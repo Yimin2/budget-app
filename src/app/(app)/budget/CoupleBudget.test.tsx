@@ -24,9 +24,9 @@ describe('예산 — 부부 예시', () => {
     const editor = openIncoming('생활비(민지)', /^21일 · 월급통장에서/);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(editor.getAttribute('aria-label')).toBe('생활비(민지) 배분 고치기');
-    expect(within(editor).getByRole('radio', { name: '매달 같은 금액' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(editor).getByRole('radio', { name: '매달 같게' }).getAttribute('aria-checked')).toBe('true');
     // 생활비 통장은 알아서 맞추기도 고를 수 있어요
-    expect(within(editor).getByRole('radio', { name: '알아서 맞추기' })).toBeTruthy();
+    expect(within(editor).getByRole('radio', { name: '쓴 만큼 채우기' })).toBeTruthy();
     expect(within(editor).getByLabelText('보내는 통장')).toBeTruthy();
     expect((within(editor).getByLabelText('이체일') as HTMLSelectElement).value).toBe('21');
     const amount = within(editor).getByLabelText('금액') as HTMLInputElement;
@@ -43,11 +43,11 @@ describe('예산 — 부부 예시', () => {
     expect(within(accountCard('생활비(민지)')).getAllByTestId('incoming-row').some((r) => r.textContent?.includes('100만'))).toBe(true);
   });
 
-  it('알아서 맞추기로 바꾸면 줄에 자동 금액 · 내역 · 지난달과 달라진 까닭을 보여요', async () => {
+  it('쓴 만큼 채우기로 바꾸면 줄에 자동 금액 · 내역 · 지난달과 달라진 까닭을 보여요', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
     const editor = openIncoming('생활비(민지)', /^21일 · 월급통장에서/);
-    fireEvent.click(within(editor).getByRole('radio', { name: '알아서 맞추기' }));
+    fireEvent.click(within(editor).getByRole('radio', { name: '쓴 만큼 채우기' }));
     expect(within(editor).queryByLabelText('금액')).toBeNull();
     await act(async () => {
       fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
@@ -66,7 +66,7 @@ describe('예산 — 부부 예시', () => {
     const after = ruleNext(current(h).ledger.data!, rule, current(h).ledger.today)!;
     expect(after.amount - next.amount).toBe(15_000);
     const row = within(accountCard('생활비(민지)')).getAllByTestId('incoming-row')[0]!;
-    expect(within(row).getByText('알아서 맞추기')).toBeTruthy();
+    expect(within(row).getByText('쓴 만큼 채우기')).toBeTruthy();
     expect(within(row).getByText(/^고정비 /)).toBeTruthy();
     expect(within(row).getByText(/^지난달보다 \+[\d.]+만 · 넷플릭스 시작$/)).toBeTruthy();
   });
@@ -81,8 +81,8 @@ describe('예산 — 부부 예시', () => {
     let editor = within(event()).getByRole('form', { name: '이벤트통장 들어오는 돈 추가' });
     expect(screen.queryByRole('dialog')).toBeNull();
     // 이벤트통장은 생활비 통장이 아니라 매달 같은 금액 (알아서 맞추기 없음), 보내는 통장은 월급통장이 기본
-    expect(within(editor).queryByRole('radio', { name: '알아서 맞추기' })).toBeNull();
-    expect(within(editor).getByRole('radio', { name: '매달 같은 금액' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(editor).queryByRole('radio', { name: '쓴 만큼 채우기' })).toBeNull();
+    expect(within(editor).getByRole('radio', { name: '매달 같게' }).getAttribute('aria-checked')).toBe('true');
     expect((within(editor).getByLabelText('보내는 통장') as HTMLButtonElement).value).toBe('demo-acc-income');
     // 보내는 통장에는 이 통장이 없어요
     expect(listedAccounts(within(editor).getByLabelText('보내는 통장'))).not.toContain('demo-acc-event');
@@ -98,12 +98,12 @@ describe('예산 — 부부 예시', () => {
     await waitFor(() => expect(within(event()).queryByRole('form')).toBeNull());
     const added = current(h).ledger.data!.rules.find((r) => !r.deleted && r.toAccountId === 'demo-acc-event' && r.amount === 100_000)!;
     expect(added).toMatchObject({ fromAccountId: 'demo-acc-income', dayOfMonth: 28, kind: 'fixed' });
-    expect(within(event()).getAllByTestId('incoming-row').map((r) => r.textContent)).toContain('28일 · 월급통장에서매달 같은 금액10만');
+    expect(within(event()).getAllByTestId('incoming-row').map((r) => r.textContent)).toContain('28일 · 월급통장에서매달 같게10만');
 
     // 같은 날(21일) 나머지 배분을 하나 더 만들면 막아요
     fireEvent.click(within(event()).getByRole('button', { name: '이벤트통장 들어오는 돈 추가' }));
     editor = within(event()).getByRole('form', { name: '이벤트통장 들어오는 돈 추가' });
-    fireEvent.click(within(editor).getByRole('radio', { name: '남는 돈 전부' }));
+    fireEvent.click(within(editor).getByRole('radio', { name: '남은 돈 전부' }));
     expect(within(editor).queryByLabelText('금액')).toBeNull();
     fireEvent.change(within(editor).getByLabelText('이체일'), { target: { value: '21' } });
     fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
@@ -122,13 +122,13 @@ describe('예산 — 부부 예시', () => {
     expect(within(event()).getAllByTestId('incoming-row')).toHaveLength(1);
   });
 
-  it('남는 돈 전부 줄을 매달 같은 금액으로 바꿔요', async () => {
+  it('남은 돈 전부 줄을 매달 같게 바꿔요', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
     pickOwner('함께');
     const editor = openIncoming('저수지통장', /^25일 · 월급통장에서/);
-    expect(within(editor).getByRole('radio', { name: '남는 돈 전부' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(editor).getByRole('radio', { name: '매달 같은 금액' }));
+    expect(within(editor).getByRole('radio', { name: '남은 돈 전부' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(editor).getByRole('radio', { name: '매달 같게' }));
     fireEvent.change(within(editor).getByLabelText('금액'), { target: { value: '500000' } });
     await act(async () => {
       fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
@@ -137,27 +137,27 @@ describe('예산 — 부부 예시', () => {
     expect(current(h).ledger.data!.rules.find((r) => r.id === 'demo-rule-25-reservoir')!).toMatchObject({ kind: 'fixed', amount: 500_000 });
   });
 
-  it('용돈 통장은 매달 같은 금액만: 고치기 · 추가 칸에 알아서 맞추기가 없어요 (생활비 통장 새 배분은 알아서 맞추기가 기본)', async () => {
+  it('용돈 통장은 매달 같게만: 고치기 · 추가 칸에 쓴 만큼 채우기가 없어요 (생활비 통장 새 배분은 쓴 만큼 채우기가 기본)', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
     const editor = openIncoming('용돈(민지)', /^25일 · 월급통장에서/);
-    expect(within(editor).queryByRole('radio', { name: '알아서 맞추기' })).toBeNull();
-    expect(within(editor).getByRole('radio', { name: '매달 같은 금액' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(editor).getByText('용돈은 매달 같은 금액으로 보내요.')).toBeTruthy();
+    expect(within(editor).queryByRole('radio', { name: '쓴 만큼 채우기' })).toBeNull();
+    expect(within(editor).getByRole('radio', { name: '매달 같게' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(editor).getByText('용돈은 매달 같게 보내요.')).toBeTruthy();
     fireEvent.click(within(editor).getByRole('button', { name: '취소' }));
 
     fireEvent.click(within(accountCard('용돈(민지)')).getByRole('button', { name: '용돈(민지) 들어오는 돈 추가' }));
     const add = within(accountCard('용돈(민지)')).getByRole('form', { name: '용돈(민지) 들어오는 돈 추가' });
-    expect(within(add).queryByRole('radio', { name: '알아서 맞추기' })).toBeNull();
-    expect(within(add).getByRole('radio', { name: '매달 같은 금액' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(add).queryByRole('radio', { name: '쓴 만큼 채우기' })).toBeNull();
+    expect(within(add).getByRole('radio', { name: '매달 같게' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(add).getByRole('button', { name: '취소' }));
 
     fireEvent.click(within(accountCard('생활비(민지)')).getByRole('button', { name: '생활비(민지) 들어오는 돈 추가' }));
     const living = within(accountCard('생활비(민지)')).getByRole('form', { name: '생활비(민지) 들어오는 돈 추가' });
-    expect(within(living).getByRole('radio', { name: '알아서 맞추기' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(living).getByRole('radio', { name: '쓴 만큼 채우기' }).getAttribute('aria-checked')).toBe('true');
     // 가계부도 용돈 통장 알아서 맞추기는 받지 않아요
     const rule = current(h).ledger.data!.rules.find((r) => r.toAccountId === 'demo-acc-allowance-minji')!;
-    await expect(current(h).ledger.saveRule({ ...rule, kind: 'auto', amount: 0 })).rejects.toThrow('알아서 맞추기는 생활비 통장으로 보낼 때만 고를 수 있어요');
+    await expect(current(h).ledger.saveRule({ ...rule, kind: 'auto', amount: 0 })).rejects.toThrow('쓴 만큼 채우기는 생활비 통장으로 보낼 때만 고를 수 있어요');
   });
 
   it("금액을 찾지 못해 되돌린 용돈 배분 줄에 '용돈 금액을 확인해 주세요' + 그 줄 아래 금액 칸 (4-7)", async () => {

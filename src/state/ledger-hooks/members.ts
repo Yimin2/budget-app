@@ -27,7 +27,7 @@ export function useMemberActions(ctx: MonthEndActionsCtx) {
         async (repo) => {
           for (const a of changed) await repo.upsert('accounts', a);
         },
-        '수입통장을 잇지 못했어요',
+        '월급 받는 통장을 잇지 못했어요',
         { multiStep: changed.length > 1 },
       );
     },

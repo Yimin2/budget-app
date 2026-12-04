@@ -66,7 +66,7 @@ describe('통장 목록', () => {
     expect(within(flow).getByText('40%')).toBeTruthy(); // 고정지출 200만 / 수입 500만
     expect(within(flow).queryByText(/수입보다/)).toBeNull();
     // 월급통장은 하나만 (2026-11): 두 사람 월급 · 배분이 한 통장에 모여요
-    const sources = within(flow).getByRole('list', { name: '사람별 수입통장' });
+    const sources = within(flow).getByRole('list', { name: '사람별 월급 통장' });
     expect(within(sources).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['민지 수입통장배분 5,000,000원 · 수입 5,000,000원']);
   });
 

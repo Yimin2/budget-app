@@ -190,25 +190,25 @@ export function ImportPreview({ plan }: { plan: ImportPlan }) {
 
       {plan.claims.pending.length > 0 || plan.claims.settledCount > 0 ? (
         <section>
-          <h3 className="st-group-title">청구</h3>
+          <h3 className="st-group-title">돌려받을 돈</h3>
           <ul className="st-import-list">
             {plan.claims.pending.length > 0 ? (
               <li>
-                돌려받을 돈 {formatWon(plan.claims.pendingTotal)} (
+                아직 안 돌려준 돈 {formatWon(plan.claims.pendingTotal)} (
                 {plan.claims.pending.map((p) => `${p.payer} ${formatWon(p.amount)}`).join(' · ')})
                 {plan.claims.nextDue ? ` · 정산일 ${formatDateKo(plan.claims.nextDue, false)}` : ''}
               </li>
             ) : null}
             {plan.claims.reservoirLoanPending.length > 0 ? (
               <li>
-                그중 저수지에서 빌려 지급할 이벤트 청구{' '}
+                그중 저수지에서 빌려 돌려줄 이벤트 지출{' '}
                 {plan.claims.reservoirLoanPending.map((p) => `${p.payer} ${p.count}건 ${formatWon(p.amount)}`).join(' · ')}
                 {' '}· 지급하면 저수지에 갚을 돈이 돼요
               </li>
             ) : null}
             {plan.claims.reservoirPending.length > 0 ? (
               <li>
-                그중 저수지에서 지급할 청구{' '}
+                그중 저수지에서 돌려줄 돈{' '}
                 {plan.claims.reservoirPending.map((p) => `${p.payer} ${p.count}건 ${formatWon(p.amount)}`).join(' · ')}
               </li>
             ) : null}
@@ -220,7 +220,7 @@ export function ImportPreview({ plan }: { plan: ImportPlan }) {
             ) : null}
             {plan.claims.settledCount > 0 ? (
               <li>
-                돌려준 청구 {plan.claims.settledCount}건 · {formatWon(plan.claims.settledAmount)}
+                이미 돌려준 돈 {plan.claims.settledCount}건 · {formatWon(plan.claims.settledAmount)}
               </li>
             ) : null}
           </ul>

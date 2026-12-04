@@ -2,7 +2,7 @@ import type { LivingView } from '@/domain/living';
 import type { Spender } from '@/domain/household';
 import type { AnnualDraft } from '@/domain/annual';
 import type {
-  Account, AllocationRule, Category, ClaimSummary, EventProjection, Expense, FixedExpense, Id, IncomePlan,
+  Account, AllocationRule, BankImportPrefs, Category, ClaimSummary, EventProjection, Expense, FixedExpense, Id, IncomePlan,
   InstallmentHint, InstallmentPlan, ISODate, LedgerData, LivingStatus, PendingMonthEnd, PlannedEvent, ShortageFix, Transfer,
   Trip, TripItem, TripStatus, Verdict, Won, YearMonth,
 } from '@/domain/types';
@@ -10,6 +10,7 @@ import type { TripInput } from '@/domain/trips';
 import type { MonthEndOverChoice } from '@/domain/monthEnd';
 import type { InstallmentInput, InstallmentPatch } from '@/domain/installments';
 import type { ImportFile, ImportPlan } from '@/domain/importFile';
+import type { AssetItem } from '@/domain/bankImport';
 import type { Settlement } from '@/domain/settlement';
 import type { BudgetTable } from '@/domain/budgetMonth';
 import type { CategoryMergePlan } from '@/domain/categoryMerge';
@@ -288,6 +289,16 @@ export interface LedgerApi {
    * 행 id 가 파일의 source · key 로 정해져 같은 파일을 다시 가져와도 행이 늘지 않아요
    */
   importFile(file: ImportFile): Promise<ImportPlan>;
+
+  // 엑셀 내역 올리기 (PLAN 4-16)
+  /** 카테고리 짝 · 지난번 올린 날 · 뺀 줄 · 늘 빼는 규칙 · 사람마다 마지막으로 올린 날을 설정 탭 '엑셀가져오기'에 저장해요 */
+  saveBankImportPrefs(prefs: BankImportPrefs): Promise<void>;
+  /** 수입 줄을 정한 id 의 수입 이체로 기록 (이미 있으면 건너뛰고, 지운 것은 되살려요). 실제로 쓴 id 를 돌려줘요 */
+  addImportedIncomes(inputs: { id: Id; date: ISODate; amount: Won; accountId: Id; memo: string }[]): Promise<Id[]>;
+  /** 올린 수입 되돌리기 (지운 건수) */
+  deleteImportedIncomes(ids: Id[]): Promise<number>;
+  /** 자산 · 대출 현황 저장 (자산현황 탭). 같은 기준일이면 덮어써요. 저장한 줄 수를 돌려줘요 */
+  saveAssetSnapshot(items: AssetItem[], date: ISODate): Promise<number>;
 
   // 지출
   addExpense(input: NewExpense): Promise<Expense>;

@@ -1,4 +1,4 @@
-/* 평소 쓰는 돈 카드: 한 줄 안내 + 항목별 한 달 평균 표 + 예외 지출 빼기 링크 */
+/* 평소 쓰는 돈 카드: 한 줄 설명 · 안내 + 항목별 한 달 평균 표 + [자세히] 안의 예외 지출 빼기 링크 */
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -38,4 +38,9 @@
 }
 .link:hover {
   text-decoration: underline;
+}
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }

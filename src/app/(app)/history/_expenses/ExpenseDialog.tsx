@@ -46,8 +46,9 @@ export function categoryIcon(category: Pick<Category, 'icon'> | null | undefined
 
 /**
  * 지출 기록 · 고치기 창. 금액 → 카테고리(통장 자동 선택) → 날짜 · 통장 · 내용 · 일정 연결.
- * 새 기록은 가볍게: 한 줄 입력('점심 12000', 자동 완성) · 미리 보기 · 추천 카테고리 3개 · 어느 돈으로 썼나요 [생활비 · 용돈 · 이벤트] · [기록하기]만 보이고,
- * 날짜 · 금액 칸 · 내용 칸 · 누가 썼나요 · 개인 돈 · 일정/여행 · 예외 (+ 저수지)는 [더 보기] 안에 있어요.
+ * 새 기록은 가볍게: 한 줄 입력('점심 12000', 자동 완성) · 미리 보기 · 추천 카테고리 3개 · 어느 돈으로 썼나요 [생활비 · 용돈 · 이벤트] ·
+ * 개인 돈으로 냈어요 · 여행(있을 때) · [기록하기]만 보이고 (카드 · 계좌 지출은 뱅크샐러드 엑셀로 들어와서 손으로 적는 건 현금 · 개인 돈 · 여행, 2026-12),
+ * 날짜 · 금액 칸 · 내용 칸 · 누가 썼나요 · 일정 · 예외 (+ 저수지)는 [더 보기] 안에 있어요.
  * 기본값은 오늘 · 나 · 생활비 항목이면 내 생활비 / 이벤트 카테고리면 이벤트 / 그 밖은 내 용돈 (2026-12). 개인 돈으로 냈으면 이벤트로 잠가요.
  * 이 기기에서 지난번에 직접 고른 쪽 · 카테고리를 기억해요(시트에는 안 써요). 통장 화면에서 저수지 등 다른 통장으로 열면 통장 고르기를 써요.
  * 고칠 때는 전체 칸을 그대로 보여 주고, 아래에 지우기가 있고, 같은 창 안에서 한 번 더 확인해요.
@@ -389,7 +390,8 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
   const eventAccountId = ledger.accountByRole('event')?.id ?? null;
   const showExcluded = !expense?.fixedExpenseId && ((!!eventAccountId && accountId === eventAccountId) || excluded);
   const showEventField = events.length > 0;
-  const moreLabels = [showEventField ? '일정' : null, trips.length > 0 ? '여행' : null].filter(
+  // 새 기록은 '개인 돈으로 냈어요' · 여행을 [더 보기] 밖 한 줄에 둬요 (손으로 적는 주된 경우, 2026-12 덜어내기)
+  const moreLabels = [showEventField ? '일정' : null, trips.length > 0 && !slim ? '여행' : null].filter(
     (x): x is string => x !== null,
   );
 
@@ -421,6 +423,78 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         {selectedCategory ? ` · ${selectedCategory.name}` : null}
       </p>
     ) : null;
+  const claimField = !expense?.fixedExpenseId ? (
+    <ClaimFields
+      accountId={accountId}
+      amount={amount}
+      paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
+      onChange={(v) => {
+        setPaidBy(v);
+        // 개인 돈으로 냈어요 = 이벤트통장 지출 (2026-12). 통장 고르기로 고치는 중이면 이벤트통장으로 바꿔요 (예전 청구는 그 통장 그대로)
+        const eventAccount = ledger.accountByRole('event');
+        if (v !== null && !choicePath && eventAccount && data && !canClaimOnAccount(data, pickedAccountId, keepClaimAccount)) {
+          setAccountId(eventAccount.id);
+        }
+        if (errors.payer || errors.account) setErrors((x) => ({ ...x, payer: undefined, account: undefined }));
+      }}
+      expense={expense}
+      settled={claimSettled}
+      disabled={!!saving}
+      error={errors.payer}
+    />
+  ) : null;
+  const tripFields = (
+    <>
+      {trips.length > 0 ? (
+        <Field
+          label="여행"
+          optional
+          hint={
+            eventId && !tripId
+              ? '여행을 고르면 일정 연결이 풀려요.'
+              : editing || tripId || slim
+                ? undefined
+                : '여행에 쓴 돈이면 골라 주세요. 날짜가 달라도 여행 예산에 함께 잡혀요.'
+          }
+        >
+          <Select
+            value={tripId}
+            onChange={pickTrip}
+            options={[
+              { value: '', label: '여행 아님' },
+              ...trips.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${tripPeriodText(t)}${t.deleted ? ' (지운 여행)' : ''}`,
+              })),
+            ]}
+          />
+        </Field>
+      ) : null}
+
+      {tripId ? (
+        <fieldset className={styles.fieldset}>
+          <legend className="label">
+            여행 항목 <span className="opt-text">(선택)</span>
+          </legend>
+          <ChipGroup label="여행 항목">
+            {TRIP_ITEMS.map((item) => (
+              <Chip
+                key={item}
+                icon={isIconName(TRIP_ITEM_ICONS[item]) ? TRIP_ITEM_ICONS[item] : 'dots'}
+                selected={tripItem === item}
+                onClick={() => {
+                  setTripItem(tripItem === item ? null : item);
+                  setTripItemTouched(true);
+                }}
+              >
+                {TRIP_ITEM_LABELS[item]}
+              </Chip>
+            ))}
+          </ChipGroup>
+        </fieldset>
+      ) : null}
+    </>
+  );
   const detailFields = (
     <>
       <SpenderField
@@ -463,26 +537,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
         <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 점심, 운동화" maxLength={100} enterKeyHint="done" />
       </Field>
 
-      {!expense?.fixedExpenseId ? (
-        <ClaimFields
-          accountId={accountId}
-          amount={amount}
-          paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
-          onChange={(v) => {
-            setPaidBy(v);
-            // 개인 돈으로 냈어요 = 이벤트통장 지출 (2026-12). 통장 고르기로 고치는 중이면 이벤트통장으로 바꿔요 (예전 청구는 그 통장 그대로)
-            const eventAccount = ledger.accountByRole('event');
-            if (v !== null && !choicePath && eventAccount && data && !canClaimOnAccount(data, pickedAccountId, keepClaimAccount)) {
-              setAccountId(eventAccount.id);
-            }
-            if (errors.payer || errors.account) setErrors((x) => ({ ...x, payer: undefined, account: undefined }));
-          }}
-          expense={expense}
-          settled={claimSettled}
-          disabled={!!saving}
-          error={errors.payer}
-        />
-      ) : null}
+      {slim ? null : claimField}
 
       {moreOpen || moreLabels.length === 0 ? (
         <>
@@ -513,54 +568,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
           </Field>
         ) : null}
 
-        {trips.length > 0 ? (
-          <Field
-            label="여행"
-            optional
-            hint={
-              eventId && !tripId
-                ? '여행을 고르면 일정 연결이 풀려요.'
-                : editing || tripId
-                  ? undefined
-                  : '여행에 쓴 돈이면 골라 주세요. 날짜가 달라도 여행 예산에 함께 잡혀요.'
-            }
-          >
-            <Select
-              value={tripId}
-              onChange={pickTrip}
-              options={[
-                { value: '', label: '여행 아님' },
-                ...trips.map((t) => ({
-                  value: t.id,
-                  label: `${t.name} · ${tripPeriodText(t)}${t.deleted ? ' (지운 여행)' : ''}`,
-                })),
-              ]}
-            />
-          </Field>
-        ) : null}
-
-        {tripId ? (
-          <fieldset className={styles.fieldset}>
-            <legend className="label">
-              여행 항목 <span className="opt-text">(선택)</span>
-            </legend>
-            <ChipGroup label="여행 항목">
-              {TRIP_ITEMS.map((item) => (
-                <Chip
-                  key={item}
-                  icon={isIconName(TRIP_ITEM_ICONS[item]) ? TRIP_ITEM_ICONS[item] : 'dots'}
-                  selected={tripItem === item}
-                  onClick={() => {
-                    setTripItem(tripItem === item ? null : item);
-                    setTripItemTouched(true);
-                  }}
-                >
-                  {TRIP_ITEM_LABELS[item]}
-                </Chip>
-              ))}
-            </ChipGroup>
-          </fieldset>
-        ) : null}
+        {slim ? null : tripFields}
         </>
       ) : (
         <Button variant="secondary" icon="plus" className={styles.moreButton} onClick={() => setMoreOpen(true)} aria-expanded={false}>
@@ -671,6 +679,13 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus, 
             error={errors.account}
             disabled={!!saving}
           />
+        ) : null}
+
+        {slim && (claimField || trips.length > 0) ? (
+          <div className={styles.quickExtras} data-testid="quick-extras">
+            {claimField}
+            {trips.length > 0 ? tripFields : null}
+          </div>
         ) : null}
 
         {slim ? (

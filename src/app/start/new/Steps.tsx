@@ -186,7 +186,7 @@ export function StepAllocation(props: {
                 {reservoirName ? (
                   <label className="wz-check">
                     <input type="checkbox" checked={e.rest} onChange={(ev) => patch(e.key, { rest: ev.target.checked })} />
-                    <span>남은 돈은 모두 {reservoirName}으로 보내기</span>
+                    <span>남은 돈 전부 {reservoirName}으로 보내기</span>
                   </label>
                 ) : null}
                 <AllocationTotal
@@ -239,7 +239,7 @@ function AllocationTotal({ summary, accountName, restTo }: { summary: Allocation
         ) : null}
         {summary.state === 'under' && summary.left !== null ? (
           <div className="line">
-            <span>{restTo ? `나머지 → ${restTo}` : `${accountName}에 남는 돈`}</span>
+            <span>{restTo ? `남은 돈 전부 → ${restTo}` : `${accountName}에 남는 돈`}</span>
             <strong>{formatWon(summary.left)}</strong>
           </div>
         ) : null}
