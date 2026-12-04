@@ -48,14 +48,14 @@ describe('예산 — 월급날 돈 흐름 (8-3)', () => {
     const table = screen.getByRole('table', { name: /21일 월급날 돈 흐름/ });
     const rows = within(table).getAllByRole('row').slice(1).map((r) => Array.from(r.children).map((c) => c.textContent));
     expect(rows).toEqual([
-      ['민지 생활비', '900,000원', '매달 같은 금액'],
-      ['준호 생활비', '1,100,000원', '매달 같은 금액'],
-      ['이벤트', '300,000원', '매달 같은 금액'],
-      ['저수지', '900,000원', '남는 돈 전부'],
+      ['민지 생활비', '900,000원', '매달 같게'],
+      ['준호 생활비', '1,100,000원', '매달 같게'],
+      ['이벤트', '300,000원', '매달 같게'],
+      ['저수지', '900,000원', '남은 돈 전부'],
     ]);
   });
 
-  it("알아서 맞추기로 바꾸면 막대에 '(자동)'과 그 기간 필요한 금액 · 남는 돈이 그만큼 바뀌어요", async () => {
+  it("쓴 만큼 채우기로 바꾸면 막대에 '(자동)'과 그 기간 필요한 금액 · 남는 돈이 그만큼 바뀌어요", async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
     const rule = current(h).ledger.data!.rules.find((r) => r.toAccountId === 'demo-acc-living-minji')!;
@@ -108,7 +108,7 @@ describe('예산 — 통장별 들어오는 돈 · 나가는 돈 (8-3)', () => {
     const inRows = within(minji).getAllByTestId('incoming-row');
     expect(inRows).toHaveLength(1);
     expect(inRows[0]!.tagName).toBe('BUTTON');
-    expect(inRows[0]!.textContent).toBe('21일 · 월급통장에서매달 같은 금액90만');
+    expect(inRows[0]!.textContent).toBe('21일 · 월급통장에서매달 같게90만');
     expect(within(minji).getByTestId('outgoing-total').textContent).toMatch(new RegExp(`^${formatMan(need.total).replace('.', '\\.')} · `));
     const outs = within(minji).getAllByTestId('out-row').map((r) => r.querySelector('p')?.textContent);
     expect(outs).toEqual([`고정비 · 3건${formatMan(need.bills)}`, `할부${formatMan(0)}`, `생활비 예산${formatMan(need.living)}`]);
@@ -122,14 +122,14 @@ describe('예산 — 통장별 들어오는 돈 · 나가는 돈 (8-3)', () => {
     fireEvent.click(within(tabs).getByRole('radio', { name: '함께' }));
     expect(within(accountCard('저수지통장')).getByTestId('incoming-summary').textContent).toBe('한 달 295만');
     expect(within(accountCard('저수지통장')).getAllByTestId('incoming-row').map((r) => r.textContent)).toEqual([
-      '21일 · 월급통장에서남는 돈 전부90만',
-      '25일 · 월급통장에서남는 돈 전부205만',
+      '21일 · 월급통장에서남은 돈 전부90만',
+      '25일 · 월급통장에서남은 돈 전부205만',
     ]);
     // 월급통장 카드: 들어오는 돈 = 수입 계획, 보내는 배분 합
     const salary = accountCard('월급통장');
     expect(within(salary).getByTestId('incoming-summary').textContent).toBe('한 달 600만');
     expect(within(salary).getAllByTestId('income-row').map((r) => r.textContent)).toEqual(['21일 · 민지수입 계획320만', '25일 · 준호수입 계획280만']);
-    expect(within(salary).getByTestId('income-sent').textContent).toBe('매달 배분으로 보내는 돈 305만 · 남는 돈 전부 → 저수지');
+    expect(within(salary).getByTestId('income-sent').textContent).toBe('매달 배분으로 보내는 돈 305만 · 남은 돈 전부 → 저수지');
     expect(within(salary).queryByText(/수입보다/)).toBeNull();
     expect(within(accountCard('이벤트통장')).getByTestId('outgoing-total').textContent).toBe('나가는 고정 지출이 없어요');
   });

@@ -172,7 +172,7 @@ function AccountCard({
           {name}
         </h3>
         <Badge size="sm" tone={account.deleted ? 'warning' : 'neutral'}>
-          {account.deleted ? '지운 통장' : account.payee ? `보낼 곳 · ${ROLE_TEXT[account.role]}` : ROLE_TEXT[account.role]}
+          {account.deleted ? '지운 통장' : ROLE_TEXT[account.role]}
         </Badge>
       </div>
 
@@ -247,7 +247,7 @@ function AccountCard({
         {isIncome && summary && summary.total > 0 ? (
           <p className={styles.note} data-testid="income-sent">
             매달 배분으로 보내는 돈 {formatMan(summary.total)}
-            {summary.remainder ? ` · 남는 돈 전부 → ${flowName(ledger.data, ledger.data.accounts.find((a) => a.id === summary.remainder!.toAccountId))}` : ''}
+            {summary.remainder ? ` · 남은 돈 전부 → ${flowName(ledger.data, ledger.data.accounts.find((a) => a.id === summary.remainder!.toAccountId))}` : ''}
           </p>
         ) : null}
         {isIncome && summary && summary.over > 0 ? (

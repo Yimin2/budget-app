@@ -471,7 +471,7 @@ function EventDetails({ r }: { r: EventYearReview }) {
         <div>
           <dt>쓴 돈</dt>
           <dd>
-            {man(r.spent)} <span className={styles.muted}>· {r.spentCount}건{r.claimSpent > 0 ? ` · 청구 ${man(r.claimSpent)} 포함` : ''}</span>
+            {man(r.spent)} <span className={styles.muted}>· {r.spentCount}건{r.claimSpent > 0 ? ` · 개인 돈으로 낸 ${man(r.claimSpent)} 포함` : ''}</span>
           </dd>
         </div>
         <div>
@@ -544,7 +544,7 @@ function EventDetails({ r }: { r: EventYearReview }) {
         )}
       </div>
       <p className={styles.note}>
-        청구(개인 돈으로 낸 지출)는 돌려준 날이 아니라 쓴 날짜로 셌어요. 잔액 변화는 실제로 돌려준 날 줄어서 쓴 돈과 다를 수 있어요.
+        개인 돈으로 낸 지출(돌려받을 돈)은 돌려준 날이 아니라 쓴 날짜로 셌어요. 잔액 변화는 실제로 돌려준 날 줄어서 쓴 돈과 다를 수 있어요.
       </p>
     </>
   );

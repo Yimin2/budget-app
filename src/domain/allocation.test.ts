@@ -65,7 +65,7 @@ describe('window need (allocation on D funds [D, next D))', () => {
 describe('규칙마다 다음 배분 금액 · 지난달과 달라진 까닭', () => {
   const autoRule = rule({ id: 'r-auto', fromAccountId: salary.id, toAccountId: liv.id, amount: 0, kind: 'auto', dayOfMonth: 21, startMonth: '2026-11' });
 
-  it('알아서 맞추기는 다음 배분 기간의 필요한 금액, 바뀌었으면 가장 크게 바뀐 까닭 (넷플릭스 시작)', () => {
+  it('쓴 만큼 채우기는 다음 배분 기간의 필요한 금액, 바뀌었으면 가장 크게 바뀐 까닭 (넷플릭스 시작)', () => {
     const n = ruleNext(ledger({ rules: [autoRule] }), autoRule, '2026-11-12')!;
     expect(n.date).toBe('2026-11-21');
     expect(n.amount).toBe(595_000);
@@ -94,17 +94,17 @@ describe('규칙마다 다음 배분 금액 · 지난달과 달라진 까닭', (
     expect(ruleChangeText(e)).toBe('지난달보다 −5만 · 보험 끝');
   });
 
-  it('매달 같은 금액은 금액 그대로 · 바뀜 없음, 남는 돈 전부는 null', () => {
+  it('매달 같게은 금액 그대로 · 바뀜 없음, 남은 돈 전부는 null', () => {
     const fixedLiv = rule({ id: 'r-fx', fromAccountId: salary.id, toAccountId: liv.id, amount: 600_000, dayOfMonth: 21, startMonth: '2026-11' });
     const rest = rule({ id: 'r-rest', fromAccountId: salary.id, toAccountId: res.id, amount: 0, kind: 'remainder', dayOfMonth: 21, startMonth: '2026-11' });
     const d = ledger({ rules: [fixedLiv, rest] });
     expect(ruleNext(d, fixedLiv, '2026-11-12')).toMatchObject({ amount: 600_000, auto: false, diff: 0, reason: null });
     expect(ruleNext(d, rest, '2026-11-12')).toBeNull();
-    expect([fixedLiv, autoRule, rest].map(ruleKindLabel)).toEqual(['매달 같은 금액', '알아서 맞추기', '남는 돈 전부']);
+    expect([fixedLiv, autoRule, rest].map(ruleKindLabel)).toEqual(['매달 같게', '쓴 만큼 채우기', '남은 돈 전부']);
   });
 });
 
-describe('기존 시트 자동 고치기: 생활비 · 용돈 배분 → 알아서 맞추기', () => {
+describe('기존 시트 자동 고치기: 생활비 · 용돈 배분 → 쓴 만큼 채우기', () => {
   const allow = account('allowance', { id: 'allow', name: '용돈(가람)', order: 4, openingDate: OPEN });
   const sav = account('savings', { id: 'sav', name: '저축투자', order: 5, openingDate: OPEN });
   const base = [
@@ -118,10 +118,10 @@ describe('기존 시트 자동 고치기: 생활비 · 용돈 배분 → 알아�
   ];
   const d = () => emptyLedger({ accounts: [salary, liv, ev, res, allow, sav], rules: base });
 
-  it('생활비로 가는 매달 같은 금액만 알아서 맞추기(금액 0)로 바꿔요. 용돈 통장은 건너뛰어요', () => {
+  it('생활비로 가는 매달 같게만 쓴 만큼 채우기(금액 0)로 바꿔요. 용돈 통장은 건너뛰어요', () => {
     const out = rulesToAutoKind(d(), '2026-11-12');
     expect(out.map((r) => [r.id, r.kind, r.amount])).toEqual([['r-liv', 'auto', 0]]);
-    expect(AUTO_KIND_NOTICE).toBe("생활비 · 용돈 배분을 '알아서 맞추기'로 바꿨어요");
+    expect(AUTO_KIND_NOTICE).toBe("생활비 · 용돈 배분을 '쓴 만큼 채우기'로 바꿨어요");
   });
 
   it('다시 해도 같아요 (바꾼 뒤에는 바꿀 게 없음)', () => {
@@ -132,7 +132,7 @@ describe('기존 시트 자동 고치기: 생활비 · 용돈 배분 → 알아�
     expect(rulesToAutoKind(after, '2026-11-12')).toEqual([]);
   });
 
-  it('같은 통장으로 겹쳐 들어오는 규칙이 여럿이거나 이미 알아서 맞추기가 있으면 그 통장은 그대로', () => {
+  it('같은 통장으로 겹쳐 들어오는 규칙이 여럿이거나 이미 쓴 만큼 채우기가 있으면 그 통장은 그대로', () => {
     const two = emptyLedger({
       accounts: [salary, liv, ev, res, allow, sav],
       rules: [
@@ -145,7 +145,7 @@ describe('기존 시트 자동 고치기: 생활비 · 용돈 배분 → 알아�
   });
 });
 
-describe('기존 시트 자동 고치기: 용돈 배분 → 다시 매달 같은 금액 (4-7)', () => {
+describe('기존 시트 자동 고치기: 용돈 배분 → 다시 매달 같게 (4-7)', () => {
   const TODAY = '2026-11-10';
   const allow = account('allowance', { id: 'allow', name: '용돈(민구)', order: 4, ownerName: '민구', ownerEmail: 'mg@x', openingDate: '2026-01-01' });
   const tithe = normalizeBill(fixed({ id: 'tithe', name: '십일조 · 헌금', kind: 'bill', amount: 50_000, accountId: allow.id, dayOfMonth: 28, startMonth: '2026-01' }));
@@ -161,13 +161,13 @@ describe('기존 시트 자동 고치기: 용돈 배분 → 다시 매달 같은
     return { out, after: { ...data, rules: data.rules.map((r) => byId.get(r.id) ?? r) } };
   };
 
-  it('알아서 맞추기는 생활비 통장만 받을 수 있어요', () => {
+  it('쓴 만큼 채우기는 생활비 통장만 받을 수 있어요', () => {
     expect(canAutoFill(liv)).toBe(true);
     expect(canAutoFill(allow)).toBe(false);
     expect(canAutoFill(ev)).toBe(false);
   });
 
-  it('바뀌기 전 마지막 자동 기록 금액으로 되돌려요 (바뀐 뒤 알아서 맞추기 기록 · 그 뒤의 기록은 안 봐요). 생활비 자동은 그대로', () => {
+  it('바뀌기 전 마지막 자동 기록 금액으로 되돌려요 (바뀐 뒤 쓴 만큼 채우기 기록 · 그 뒤의 기록은 안 봐요). 생활비 자동은 그대로', () => {
     const data = d({
       transfers: [
         rec('r-allow', '2026-08', 380_000),
@@ -182,10 +182,10 @@ describe('기존 시트 자동 고치기: 용돈 배분 → 다시 매달 같은
     expect(out.rules).toEqual([{ ...autoAllow, kind: 'fixed', amount: 390_000 }]);
     expect(out.repairs[0]!.source).toBe('transfer');
     expect(out.notice).toBe(`${ALLOWANCE_FIXED_NOTICE} · 민구 용돈 39만`);
-    expect(out.notice).toBe("용돈 배분을 다시 '매달 같은 금액'으로 바꿨어요 · 민구 용돈 39만");
+    expect(out.notice).toBe("용돈 배분을 다시 '매달 같게'로 바꿨어요 · 민구 용돈 39만");
   });
 
-  it('25일 전에 바뀌어 알아서 맞추기 기록이 아직 없으면 지난달(매달 같은 금액) 기록 금액으로', () => {
+  it('25일 전에 바뀌어 쓴 만큼 채우기 기록이 아직 없으면 지난달(매달 같게) 기록 금액으로', () => {
     const { out } = apply(d({ transfers: [rec('r-allow', '2026-10', 390_000)] }));
     expect(out.rules.map((r) => [r.id, r.kind, r.amount])).toEqual([['r-allow', 'fixed', 390_000]]);
   });
@@ -222,7 +222,7 @@ describe('기존 시트 자동 고치기: 용돈 배분 → 다시 매달 같은
   });
 });
 
-describe('알아서 맞추기 (자동) 배분', () => {
+describe('쓴 만큼 채우기 (자동) 배분', () => {
   const autoRule = rule({ id: 'r-auto', fromAccountId: salary.id, toAccountId: liv.id, amount: 0, kind: 'auto', dayOfMonth: 21, startMonth: '2026-11' });
   const eventRule = rule({ id: 'r-ev', fromAccountId: salary.id, toAccountId: ev.id, amount: 100_000, dayOfMonth: 21, startMonth: '2026-11' });
   const restRule = rule({ id: 'r-rest', fromAccountId: salary.id, toAccountId: res.id, amount: 0, kind: 'remainder', dayOfMonth: 21, startMonth: '2026-11' });
@@ -282,7 +282,7 @@ describe('나머지 예상 문구와 수입 변경', () => {
 
   it('shows the next payday estimate and the monthly total', () => {
     const [v] = remainderViews(ledger({ rules: [fixedLiv, restRule], incomePlans: [plan(3_050_000)] }), '2026-11-12');
-    expect(v!.text).toBe('남는 돈 전부 → 저수지 · 다음 21일 예상 2,450,000원');
+    expect(v!.text).toBe('남은 돈 전부 → 저수지 · 다음 21일 예상 2,450,000원');
     expect(v!.monthlyText).toBe('저수지로 매달 약 245만원');
     expect(v!.empty).toBe(false);
   });
@@ -304,7 +304,7 @@ describe('나머지 예상 문구와 수입 변경', () => {
 
   it('without income plans the estimate is unknown', () => {
     const [v] = remainderViews(ledger({ rules: [fixedLiv, restRule] }), '2026-11-12');
-    expect(v!.text).toBe('남는 돈 전부 → 저수지');
+    expect(v!.text).toBe('남은 돈 전부 → 저수지');
     expect(v!.nextText).toBeNull();
   });
 });

@@ -81,7 +81,7 @@ describe('migrateAllowanceRows (8-2: 용돈 항목 → 배분 · 고정비)', ()
       ],
     });
 
-  it('용돈 통장이 있고 배분이 없으면 수입통장 → 용돈 통장 매달 같은 금액 배분 + 용돈 행 지움 표시', () => {
+  it('용돈 통장이 있고 배분이 없으면 수입통장 → 용돈 통장 매달 같게 배분 + 용돈 행 지움 표시', () => {
     const out = migrateAllowanceRows(base());
     expect(out.rules).toEqual([
       { id: allowanceRuleId('al-minji'), fromAccountId: 'inc', toAccountId: 'w-minji', amount: 300_000, dayOfMonth: 25, startMonth: '2026-11', endMonth: null, kind: 'fixed', deleted: false },
@@ -124,7 +124,7 @@ describe('migrateAllowanceRows (8-2: 용돈 항목 → 배분 · 고정비)', ()
     expect(out.notice).toBe(ALLOWANCE_MOVE_NOTICE);
   });
 
-  it('다시 해도 같아요: 옮긴 뒤에는 바꿀 게 없고, 옮긴 배분은 알아서 맞추기로 바뀌지 않아요', () => {
+  it('다시 해도 같아요: 옮긴 뒤에는 바꿀 게 없고, 옮긴 배분은 쓴 만큼 채우기로 바뀌지 않아요', () => {
     const d = base();
     const out = migrateAllowanceRows(d);
     const byId = new Map(out.fixedExpenses.map((f) => [f.id, f]));

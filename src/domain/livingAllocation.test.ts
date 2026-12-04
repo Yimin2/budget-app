@@ -26,22 +26,22 @@ const monthEnd = (month: string, choice: MonthEnd['choice'], items: MonthEnd['it
 });
 
 describe('livingAllocationForMonth — 홈 항목별 생활비의 그달 배분', () => {
-  it('매달 같은 금액: 계획 = 규칙 금액, 기록이 있으면 실제로 보낸 돈과 차이', () => {
+  it('매달 같게: 계획 = 규칙 금액, 기록이 있으면 실제로 보낸 돈과 차이', () => {
     const r = rule({ id: 'r1', fromAccountId: income.id, toAccountId: living.id, amount: 600_000, dayOfMonth: 21 });
     const d = ledger({ rules: [r], transfers: [transfer({ id: autoTransferId('r1', '2026-10'), date: '2026-10-21', amount: 580_000, fromAccountId: income.id, toAccountId: living.id, ruleId: 'r1' })] });
     const oct = livingAllocationForMonth(d, TODAY, living.id, '2026-10');
     expect(oct.planned).toBe(600_000);
     expect(oct.sent).toBe(580_000);
-    expect(livingAllocationNotes(oct, TODAY)).toEqual(['10월 배분할 돈 600,000원 · 매달 같은 금액', '실제로 보낸 돈 580,000원 · 계획보다 20,000원 덜 보냈어요']);
+    expect(livingAllocationNotes(oct, TODAY)).toEqual(['10월 배분할 돈 600,000원 · 매달 같게', '실제로 보낸 돈 580,000원 · 계획보다 20,000원 덜 보냈어요']);
     // 이번 달은 아직 기록 전 (21일)
     const nov = livingAllocationForMonth(d, TODAY, living.id, '2026-11');
     expect(nov.sent).toBeNull();
-    expect(livingAllocationNotes(nov, TODAY)).toEqual(['11월 배분할 돈 600,000원 · 매달 같은 금액']);
+    expect(livingAllocationNotes(nov, TODAY)).toEqual(['11월 배분할 돈 600,000원 · 매달 같게']);
     // 다른 통장으로 가는 배분은 안 셈
     expect(livingAllocationForMonth(d, TODAY, reservoir.id, '2026-11').lines).toEqual([]);
   });
 
-  it('알아서 맞추기: 계획 = windowNeed (고정비 + 생활비 항목 예산), 내역을 같은 문구로', () => {
+  it('쓴 만큼 채우기: 계획 = windowNeed (고정비 + 생활비 항목 예산), 내역을 같은 문구로', () => {
     const r = rule({ id: 'r2', fromAccountId: income.id, toAccountId: living.id, amount: 0, dayOfMonth: 1, kind: 'auto' });
     const d = ledger({ rules: [r] });
     const dec = livingAllocationForMonth(d, TODAY, living.id, '2026-12');
@@ -63,7 +63,7 @@ describe('livingAllocationForMonth — 홈 항목별 생활비의 그달 배분'
     // 배분 금액은 월말과 상관없어요
     expect(carry.planned).toBe(600_000);
     expect(livingAllocationNotes(carry, TODAY)).toEqual([
-      '12월 배분할 돈 600,000원 · 매달 같은 금액',
+      '12월 배분할 돈 600,000원 · 매달 같게',
       '11월 남은 돈 80,000원은 12월로 넘겼어요',
       '11월 넘은 돈 30,000원은 12월 예산에서 빼요',
     ]);

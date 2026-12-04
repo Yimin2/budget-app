@@ -147,8 +147,7 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     expect(picked()).toBe('생활비');
     fireEvent.click(within(group).getByRole('radio', { name: '용돈' }));
 
-    // 개인 돈으로 냈어요 → 이벤트로 잠가요 ([더 보기] 안)
-    fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
+    // 개인 돈으로 냈어요 → 이벤트로 잠가요 ([더 보기]를 열지 않아도 보여요)
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
     expect(picked()).toBe('이벤트');
     expect((within(group).getByRole('radio', { name: '용돈' }) as HTMLButtonElement).disabled).toBe(true);
@@ -161,7 +160,21 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     expect(h.probe.ledger!.data!.expenses.find((e) => e.memo === '게임')).toMatchObject({ accountId: 'demo-acc-allowance-minji' });
   });
 
-  it('[더 보기]를 누르면 같은 창 안에서 날짜 · 금액 · 개인 돈 칸과 저수지가 펼쳐지고, 카테고리 없는 지출은 용돈이에요', async () => {
+  it('새 기록은 한 줄 입력이 기본이고, 개인 돈 · 여행은 [더 보기] 밖에 보여요. 날짜 · 일정은 접혀 있어요', async () => {
+    const { dialog } = await openNew();
+    const extras = within(dialog).getByTestId('quick-extras');
+    expect(within(extras).getByRole('checkbox', { name: /개인 돈으로 냈어요/ })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: '더 보기' }).getAttribute('aria-expanded')).toBe('false');
+    expect(within(dialog).queryByLabelText(/^날짜/)).toBeNull();
+    // 예시 가계부의 여행도 같은 줄에서 골라요 (펼치지 않아도)
+    const trip = within(extras).getByRole('combobox', { name: /^여행/ }) as HTMLSelectElement;
+    expect(within(trip).getAllByRole('option').length).toBeGreaterThan(1);
+    expect(within(dialog).getAllByRole('combobox', { name: /^여행/ })).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
+    expect(within(dialog).getAllByRole('combobox', { name: /^여행/ })).toHaveLength(1);
+  });
+
+  it('[더 보기]를 누르면 같은 창 안에서 날짜 · 금액 칸과 저수지가 펼쳐지고, 카테고리 없는 지출은 용돈이에요', async () => {
     const { h, dialog, input } = await openNew();
     const more = within(dialog).getByRole('button', { name: '더 보기' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -174,7 +187,8 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     expect(within(group).getByRole('radio', { checked: true }).textContent).toBe('용돈');
     expect(within(dialog).queryByLabelText(/^통장/)).toBeNull();
     expect(within(dialog).getByLabelText(/^금액/)).toBeTruthy();
-    expect(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ })).toBeTruthy();
+    // 개인 돈 칸은 [더 보기] 밖 한 줄에 하나만 있어요
+    expect(within(dialog).getAllByRole('checkbox', { name: /개인 돈으로 냈어요/ })).toHaveLength(1);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
 
     // 금액 칸(숫자 키패드)으로 적어도 돼요

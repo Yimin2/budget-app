@@ -21,5 +21,8 @@ describe('평소 쓰는 돈 카드', () => {
     await waitFor(() => expect(within(card).getByTestId('usual-empty')).toBeTruthy());
     expect(within(card).getByTestId('usual-empty').textContent).toBe('아직 일정 아닌 이벤트 지출 기록이 없어요. 기록이 쌓이면 항목별 평균이 나와요');
     expect(within(card).queryByRole('table')).toBeNull();
+    // 제목 아래 한 줄 설명, 큰 지출 빼기 후보가 없으면 [자세히]도 없어요
+    expect(within(card).getByTestId('usual-explain').textContent).toBe('일정에 없는 이벤트 지출(외식 · 선물 등)을 최근 기록으로 예상한 돈이에요');
+    expect(within(card).queryByRole('button', { name: /자세히/ })).toBeNull();
   });
 });

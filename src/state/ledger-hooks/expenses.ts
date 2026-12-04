@@ -204,7 +204,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         next = { ...next, paidBy: prev.paidBy, claimAccountId: prev.claimAccountId ?? null, claimDue: prev.claimDue ?? null };
         // 이미 돌려준 청구는 이벤트통장으로만 옮길 수 있어요 (예전 청구는 지금 통장 그대로 둬도 돼요)
         if (!next.deleted && !canClaimOnAccount(d, next.accountId, prev.accountId)) {
-          throw new Error('돌려준 청구는 이벤트통장으로만 옮길 수 있어요');
+          throw new Error('이미 돌려준 개인 돈 지출은 이벤트통장으로만 옮길 수 있어요');
         }
         // 금액을 바꾸거나 지우면 돌려준 이체도 같이 고친다 (낸 사람 통장 · 이벤트통장 잔액이 어긋나지 않게). 돌려준 통장은 그대로
         if (settle && (next.amount !== settle.amount || next.deleted)) {

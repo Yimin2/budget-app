@@ -148,6 +148,27 @@ describe('설정 화면', () => {
     expect(within(card('통장')).getByText('준호 · junho@demo')).toBeTruthy();
   });
 
+  it('통장 줄은 이름 · 주인 · 계좌만, 통장 종류는 고치기 창의 [자세히] 뒤에 숨어 있어요', async () => {
+    const h = renderApp(<Pages />);
+    await startDemo(h);
+    const accounts = card('통장');
+    // '보낼 곳' 같은 안쪽 말은 보이지 않아요
+    expect(within(accounts).queryByText(/보낼 곳/)).toBeNull();
+    const row = within(accounts).getAllByRole('button', { name: /이벤트통장/ })[0]!;
+    expect(within(row).queryByText('이벤트')).toBeNull();
+    fireEvent.click(row);
+    const dialog = await screen.findByRole('dialog', { name: '통장 고치기' });
+    expect(within(dialog).queryByRole('combobox', { name: /^통장 종류/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '통장 종류 자세히' }));
+    const role = within(dialog).getByRole('combobox', { name: /^통장 종류/ }) as HTMLSelectElement;
+    expect(role.value).toBe('event');
+    // 새 통장은 종류를 골라야 해서 처음부터 보여요
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(within(card('통장')).getByRole('button', { name: '통장 추가' }));
+    expect(within(screen.getByRole('dialog', { name: '통장 추가' })).getByRole('combobox', { name: /^통장 종류/ })).toBeTruthy();
+  });
+
   it('통장 고치기: 시작 잔액 대신 지금 잔액을 바로 고치면 차이만큼 오늘 날짜 잔액 조정이 남아요', async () => {
     const h = renderApp(<Pages />);
     await startDemo(h);

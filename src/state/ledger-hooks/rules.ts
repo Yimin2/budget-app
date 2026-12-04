@@ -52,7 +52,7 @@ export function useRuleActions(ctx: EventActionsCtx) {
       }
       // 용돈 등 생활비가 아닌 통장으로 가는 배분은 알아서 맞추기로 저장하지 않아요 (4-7)
       if (!rule.deleted && rule.kind === 'auto' && !canAutoFill(requireData().data.accounts.find((a) => a.id === rule.toAccountId))) {
-        throw new Error('알아서 맞추기는 생활비 통장으로 보낼 때만 고를 수 있어요');
+        throw new Error('쓴 만큼 채우기는 생활비 통장으로 보낼 때만 고를 수 있어요');
       }
       await upsertRow('rules', rule, '매달 배분을 저장하지 못했어요');
       await syncAutoNow();
@@ -67,7 +67,7 @@ export function useRuleActions(ctx: EventActionsCtx) {
         throw new Error('같은 통장에서 같은 날 나머지를 보내는 배분이 이미 있어요');
       }
       if (input.kind === 'auto' && !canAutoFill(requireData().data.accounts.find((a) => a.id === input.toAccountId))) {
-        throw new Error('알아서 맞추기는 생활비 통장으로 보낼 때만 고를 수 있어요');
+        throw new Error('쓴 만큼 채우기는 생활비 통장으로 보낼 때만 고를 수 있어요');
       }
       const computed = isRemainderRule(input) || input.kind === 'auto';
       const id = givenId || newId();
