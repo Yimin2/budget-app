@@ -166,12 +166,13 @@ describe('앱 틀 (app)/layout', () => {
     );
     await startDemo(h);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading').textContent).toContain('지난달 생활비가');
+    expect(within(dialog).getByRole('heading', { name: /지난달 생활비가/ }).textContent).toContain('지난달 생활비가');
     expect(within(dialog).getByText('공용 가계부는 먼저 고른 사람의 선택이 적용돼요. 누가 골랐는지 기록에 남아요.')).toBeTruthy();
-    // 항목별 남은 돈 (넘긴 항목은 '넘음')
+    // 항목별 남은 돈 (넘친 항목은 따로 '넘친 항목' 목록)
     const items = within(dialog).getByRole('list', { name: '항목별 남은 돈' });
     const rows = within(items).getAllByRole('listitem');
-    expect(rows.length).toBe(current(h).ledger.pendingMonthEnd!.items.length);
+    expect(rows.length).toBe(current(h).ledger.pendingMonthEnd!.items.filter((i) => i.leftover > 0).length);
+    expect(within(dialog).queryByRole('list', { name: '넘친 항목' })).toBeNull();
     expect(rows[0]!.textContent).toContain('식비');
 
     // 보낼 곳은 보내기 항목이 있을 때만 보여요
@@ -202,7 +203,7 @@ describe('앱 틀 (app)/layout', () => {
     await startDemo(h);
     const dialog = await screen.findByRole('dialog');
     const pending = current(h).ledger.pendingMonthEnd!;
-    // 처음엔 남은 항목이 모두 넘기기예요. 넘친 항목은 고르는 칸이 없어요
+    // 처음엔 남은 항목이 모두 넘기기예요
     const carryRadios = within(within(dialog).getByRole('list', { name: '항목별 남은 돈' })).getAllByRole('radio', { name: '넘기기' });
     expect(carryRadios).toHaveLength(pending.items.filter((i) => i.leftover > 0).length);
     expect(carryRadios.every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
@@ -301,6 +302,83 @@ describe('앱 틀 (app)/layout', () => {
       expect(current(h).ledger.living!.items.find((x) => x.categoryId === i.categoryId)!.carryIn).toBe(0);
     }
     expect(await screen.findByText(`${formatWon(pending.leftover)}은 통장에 그대로 뒀어요`)).toBeTruthy();
+  });
+
+  it('월말 처리: 넘친 항목마다 다음 달에서 빼기 · 채우기 · 안 빼기 — 채운 돈만 저수지에서 이체, 뺀 항목만 이번 달 예산이 줄어요', async () => {
+    const ledgerStorage = createMemoryStorage();
+    const lastMonth = createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z');
+    // 식비 · 카페 · 교통을 넘치게 써요
+    const sample = lastMonth.expenses.find((e) => e.categoryId === 'demo-cat-food' && e.date.startsWith('2026-10'))!;
+    const extra = (id: string, categoryId: string, amount: number) => ({ ...sample, id, categoryId, amount, date: '2026-10-28', memo: '넘친 지출' });
+    lastMonth.expenses.push(extra('x-food', 'demo-cat-food', 56_100), extra('x-cafe', 'demo-cat-cafe', 35_900), extra('x-bus', 'demo-cat-transport', 16_500));
+    await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
+    const h = renderApp(
+      <AppLayout>
+        <p>홈</p>
+      </AppLayout>,
+      { ledgerStorage },
+    );
+    await startDemo(h);
+    const dialog = await screen.findByRole('dialog');
+    const pending = current(h).ledger.pendingMonthEnd!;
+    const over = (name: string) => pending.items.find((i) => i.name === name)!;
+    const [food, cafe, bus] = [over('식비'), over('카페'), over('교통')];
+    expect([food.leftover, cafe.leftover, bus.leftover]).toEqual([-50_000, -30_000, -10_000]);
+    const man = (n: number) => formatMan(n);
+    const overList = within(dialog).getByRole('list', { name: '넘친 항목' });
+    expect(within(overList).getAllByRole('listitem')).toHaveLength(3);
+    const row = (i: typeof food) => within(dialog).getByRole('radiogroup', { name: `${i.name} 넘친 돈 ${man(-i.leftover)}` });
+    // 처음엔 모두 다음 달에서 빼기, 채울 곳은 채우기 항목이 있을 때만
+    expect(within(overList).getAllByRole('radio', { name: '다음 달에서 빼기' }).every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
+    expect(within(dialog).queryByRole('radiogroup', { name: '채울 곳' })).toBeNull();
+    const totals = within(dialog).getByLabelText('빼는 돈 · 채우는 돈 · 안 빼는 돈');
+    expect(totals.textContent).toBe(`다음 달에서 빼는 돈 ${man(90_000)} · 채우는 돈 0원 ← 저수지 · 안 빼는 돈 0원`);
+    // 한 번에 고르기
+    fireEvent.click(within(dialog).getByRole('button', { name: '모두 안 빼기' }));
+    expect(within(overList).getAllByRole('radio', { name: '안 빼기' }).every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: '모두 다음 달에서 빼기' }));
+
+    // 식비 빼기(그대로) · 카페 채우기 · 교통 안 빼기
+    fireEvent.click(within(row(cafe)).getByRole('radio', { name: '채우기' }));
+    fireEvent.click(within(row(bus)).getByRole('radio', { name: '안 빼기' }));
+    expect(totals.textContent).toBe(`다음 달에서 빼는 돈 ${man(50_000)} · 채우는 돈 ${man(30_000)} ← 저수지 · 안 빼는 돈 ${man(10_000)}`);
+    const src = within(dialog).getByRole('radiogroup', { name: '채울 곳' });
+    expect(within(src).getByRole('radio', { name: '저수지' }).getAttribute('aria-checked')).toBe('true');
+    // 데모에는 용돈 통장이 없어서 개인 용돈은 고를 수 없어요
+    expect(within(src).getByRole('radio', { name: '개인 용돈' }).hasAttribute('disabled')).toBe(true);
+
+    const leftover = pending.leftover;
+    fireEvent.click(within(dialog).getByRole('button', { name: '이대로 정하기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const data = current(h).ledger.data!;
+    const saved = data.monthEnds.find((m) => m.month === '2026-10')!;
+    expect(saved).toMatchObject({
+      choice: 'carryover', fillFrom: 'reservoir',
+      filled: [{ categoryId: cafe.categoryId, leftover: -30_000 }],
+      overKept: [{ categoryId: bus.categoryId, leftover: -10_000 }],
+    });
+    // 이체는 채운 돈만 한 건 (저수지 → 생활비 통장)
+    const fills = data.transfers.filter((t) => t.id.startsWith('monthend:2026-10'));
+    expect(fills.map((t) => [t.id, t.fromAccountId, t.amount])).toEqual([['monthend:2026-10:fill', 'demo-acc-reservoir', 30_000]]);
+    const living = current(h).ledger.living!;
+    const budget = (c: typeof food) => living.items.find((x) => x.categoryId === c.categoryId)!;
+    expect([budget(food).carryIn, budget(cafe).carryIn, budget(bus).carryIn]).toEqual([-50_000, 0, 0]);
+    expect(budget(food).monthBudget).toBe(budget(food).base - 50_000);
+    expect(budget(cafe).monthBudget).toBe(budget(cafe).base);
+    expect(budget(bus).monthBudget).toBe(budget(bus).base);
+    expect(
+      await screen.findByText(
+        `${formatWon(leftover)}은 이번 달로 넘겼어요. 넘친 돈 중 50,000원은 이번 달 예산에서 빼고, 30,000원은 저수지에서 채우고, 10,000원은 안 뺐어요`,
+      ),
+    ).toBeTruthy();
+
+    // 다시 정해도(같은 달) 아무것도 늘지 않아요
+    await act(async () => {
+      await current(h).ledger.decideMonthEnd('carryover', null, '2026-10', null, { fillKeys: [], fillFrom: 'reservoir' });
+    });
+    const again = current(h).ledger.data!;
+    expect(again.monthEnds.filter((m) => m.month === '2026-10')).toEqual([saved]);
+    expect(again.transfers.filter((t) => t.id.startsWith('monthend:2026-10'))).toHaveLength(1);
   });
 
   it('월말 처리: 나중에 고를게요로 닫으면 이번 접속 동안은 다시 묻지 않아요', async () => {
