@@ -50,3 +50,4 @@ export { accountsToPayee, incomeAccountsToMerge, isPayeeAccount, managedAccounts
 export * from './pasteExpenses';
 export * from './accountModel';
 export * from './bankImport';
+export * from './dashboard';

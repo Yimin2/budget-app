@@ -1,0 +1,308 @@
+/* 홈 대시보드 카드 (2026-12). 색·간격·모서리는 토큰만, 글자 크기 12·14·15·16·18·22·28, 굵기 400·500·700·800. */
+
+.card {
+  min-width: 0;
+}
+.asideLink {
+  margin: -9px calc(var(--space-3) * -1) -9px 0;
+}
+.cardNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.empty {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+}
+.count {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--text-muted);
+}
+.good {
+  color: var(--success-text);
+}
+.bad {
+  color: var(--danger-text);
+}
+.warnText {
+  color: var(--warning-text);
+}
+.inlineLink {
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+/* ───────── 숫자 칸 ───────── */
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.kpiLabel {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.kpiValue {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.kpiSub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tileLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: calc(var(--space-2) * -1);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+@media (min-width: 1280px) {
+  .kpiValue {
+    font-size: 28px;
+    line-height: 36px;
+  }
+}
+
+/* ───────── 챙길 것 ───────── */
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.todo :global(.lrow) {
+  min-height: 52px;
+}
+.todo :global(.lrow .t) {
+  font-weight: 700;
+}
+.todoWarn :global(.lrow .t) {
+  color: var(--warning-text);
+}
+
+/* ───────── 돈 흐름 ───────── */
+.flow {
+  display: grid;
+  grid-template-columns: 52px minmax(12px, 1fr) 72px minmax(12px, 1fr) 76px;
+  min-width: 0;
+}
+@media (min-width: 420px) {
+  .flow {
+    grid-template-columns: 64px minmax(16px, 1fr) 96px minmax(16px, 1fr) 92px;
+  }
+}
+@media (min-width: 768px) {
+  .flow {
+    grid-template-columns: 84px minmax(24px, 1fr) 136px minmax(24px, 1fr) 112px;
+  }
+}
+.flowCol {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.flowNode {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 2px var(--space-1) 2px var(--space-2);
+  border-left: 4px solid var(--node);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+}
+.flowName {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flowAmount,
+.flowSub {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flowSub {
+  white-space: normal;
+}
+/* '200만 → ' 는 넓을 때만 (좁으면 쓴 돈만) */
+.flowLead {
+  display: none;
+}
+@media (min-width: 768px) {
+  .flowLead {
+    display: inline;
+  }
+}
+.flowLinks {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.28;
+}
+
+/* ───────── 12개월 ───────── */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-1);
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.dotIn,
+.barIn {
+  background: var(--chart-1);
+}
+.dotOut,
+.barOut {
+  background: var(--danger);
+}
+.trend {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trendMonth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.trendPair {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 120px;
+  border-bottom: 1px solid var(--border);
+}
+.trendPair i {
+  display: block;
+  width: min(40%, 12px);
+  border-radius: 3px 3px 0 0;
+}
+.trendLabel {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.trendNow .trendLabel {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ───────── 자산 · 대출 ───────── */
+.stack {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-subtle);
+}
+.stack i {
+  display: block;
+  height: 100%;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+.row dt {
+  min-width: 0;
+}
+.row dd {
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 3px;
+  vertical-align: 0;
+}
+.total {
+  font-weight: 800;
+}
+.total dd {
+  font-weight: 800;
+}

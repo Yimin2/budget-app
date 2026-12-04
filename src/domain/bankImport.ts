@@ -437,7 +437,7 @@ export interface AssetSnapshotView {
   net: Won;
 }
 
-/** 가장 최근 기준일의 자산 · 대출 현황 (나중에 대시보드에서 써요). 없으면 null */
+/** 가장 최근 기준일의 자산 · 대출 현황 (홈 대시보드 순자산 · 자산 카드). 없으면 null */
 export function latestAssetSnapshot(data: Pick<LedgerData, 'assets'>): AssetSnapshotView | null {
   const live = (data.assets ?? []).filter((a) => !a.deleted && /^\d{4}-\d{2}-\d{2}$/.test(a.date));
   if (live.length === 0) return null;

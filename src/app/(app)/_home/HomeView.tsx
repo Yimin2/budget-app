@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ledgerPeople, eventMonthBudget, formatDateKo, hasLivingBudget } from '@/domain';
 import { useLedger, useSession } from '@/state';
-import { AvatarGroup, PageHeader, cx } from '@/ui';
+import { AvatarGroup, PageHeader, WIDE_QUERY, cx, useMediaQuery } from '@/ui';
 import { LedgerSwitcher } from '../_components';
 import { HomeSkeleton, useLedgerFallback } from './LedgerGate';
 import styles from './home.module.css';
@@ -11,10 +11,13 @@ import { MeChooser, TodayCard } from './TodayCard';
 import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
 import { QuickSuggestions } from './QuickSuggestions';
 import { SendCard } from './SendCard';
+import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
+import { MoneyFlowCard } from './MoneyFlowCard';
 
 /**
- * 홈 '/' (2026-11 덜어내기): 오늘 보낼 돈 · 오늘 써도 되는 돈 · 자주 쓰는 지출 · 항목별 생활비(+ 이벤트 한 줄)만.
- * 사도 돼? 는 + 버튼, 정산 · 모자라는 달 · 일정은 이벤트 탭, 최근 지출은 내역 탭에서 봐요
+ * 홈 '/' 대시보드 (2026-12): 숫자 네 칸(오늘 써도 되는 돈 · 이번 달 쓴 돈 · 남을 돈 예상 · 순자산) · 자주 쓰는 지출 ·
+ * 항목별 생활비(+ 이벤트 한 줄) · 오늘 보낼 돈 · 챙길 것 · 돈 흐름 · 12개월 들어온 돈 · 나간 돈 · 자산 · 대출.
+ * 사도 돼? 는 + 버튼, 최근 지출은 내역 탭에서 봐요
  */
 export function HomeView() {
   const ledger = useLedger();
@@ -55,6 +58,7 @@ export function HomeView() {
 
 function HomeBody() {
   const ledger = useLedger();
+  const wide = useMediaQuery(WIDE_QUERY);
   // 사람별 생활비 (PLAN 4-14): 기본은 나, 다른 사람으로 바꿔 볼 수 있어요
   const [viewId, setViewId] = useState<string | null>(null);
   const views = ledger.livingViews;
@@ -71,14 +75,29 @@ function HomeBody() {
   );
 
   const showItems = !!living && living.items.length > 0 && (!multi || !!selected);
-  // 넓은 화면(1280px 이상)은 두 칸: 왼쪽 = 보낼 돈 · 오늘 써도 되는 돈 · 자주 쓰는 지출, 오른쪽 = 항목별 생활비.
-  // 그보다 좁으면 한 줄로 위에서 아래 (보이는 순서 = 읽는 순서). 항목별 생활비가 없으면 왼쪽 칸이 넓게
+  const items = showItems ? (
+    <LivingItemsCard
+      key={`items-${selected?.accountId ?? ''}`}
+      living={living!}
+      accountId={selected?.accountId}
+      owner={selected?.name ?? null}
+      event={event}
+    />
+  ) : null;
+  // 월급을 기록해 배분이 생기면 은행에서 보낼 일 (다 보내면 사라져요)
+  const send = <SendCard key="send" className={styles.oSend} />;
+  const todo = <TodoCard key="todo" living={showItems ? living : null} owner={multi ? (selected?.name ?? null) : null} className={styles.oTodo} />;
+  const flow = <MoneyFlowCard key="flow" className={styles.oFlow} />;
+  const trend = <TrendCard key="trend" className={styles.oTrend} />;
+  const assets = <AssetsCard key="assets" className={styles.oAssets} />;
+
+  // 대시보드 (2026-12): 맨 위 숫자 네 칸 → 자주 쓰는 지출 → 항목별 생활비 → 보낼 돈 · 챙길 것 → 돈 흐름 → 12개월 → 자산 · 대출.
+  // 넓은 화면(1280px 이상)은 아래를 두 칸으로: 왼쪽(넓게) = 항목별 생활비 · 돈 흐름 · 12개월, 오른쪽 = 보낼 돈 · 챙길 것 · 자산 · 대출.
+  // 탭 순서 = 보이는 순서가 되게 넓이에 따라 DOM 을 바꿔요
   return (
     <>
-      <div className={cx(styles.col, !showItems && styles.colFull)}>
-        {/* 월급을 기록해 배분이 생기면 은행에서 보낼 일 (다 보내면 사라져요) */}
-        <SendCard className={styles.oSend} />
-        {ledger.meChoices.length > 0 ? <MeChooser names={ledger.meChoices} /> : null}
+      {ledger.meChoices.length > 0 ? <MeChooser names={ledger.meChoices} /> : null}
+      <div className={styles.kpis}>
         {living && hasLivingBudget(living) ? (
           <TodayCard
             living={living}
@@ -91,14 +110,34 @@ function HomeBody() {
         ) : (
           <LivingSetupCard />
         )}
-        <QuickSuggestions />
+        <SpentTile className={styles.kSpent} />
+        <LeftoverTile className={styles.kLeft} />
+        <NetWorthTile className={styles.kNet} />
       </div>
-      {/* 모두 합친 화면(나를 고르기 전)에서는 항목이 사람마다 겹쳐 보여서 빼요 */}
-      {showItems ? (
-        <div className={styles.col}>
-          <LivingItemsCard key={selected?.accountId ?? ''} living={living!} accountId={selected?.accountId} owner={selected?.name ?? null} event={event} />
-        </div>
-      ) : null}
+      <QuickSuggestions />
+      {wide ? (
+        <>
+          <div className={cx(styles.col, styles.colMain)}>
+            {items}
+            {flow}
+            {trend}
+          </div>
+          <div className={cx(styles.col, styles.colSide)}>
+            {send}
+            {todo}
+            {assets}
+          </div>
+        </>
+      ) : (
+        <>
+          {items}
+          {send}
+          {todo}
+          {flow}
+          {trend}
+          {assets}
+        </>
+      )}
     </>
   );
 }

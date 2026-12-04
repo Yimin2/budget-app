@@ -5,7 +5,7 @@ import { newId } from './ids';
 import { buildInstallmentRows } from './installments';
 import { pendingAutoRecords } from './recurring';
 import type {
-  Account, AccountRole, AllocationRule, Category, Expense, Favorite, FixedExpense, IncomePlan, LedgerData, LedgerKind,
+  Account, AccountRole, AllocationRule, AssetSnapshotRow, Category, Expense, Favorite, FixedExpense, IncomePlan, LedgerData, LedgerKind,
   PlannedEvent, Transfer,
 } from './types';
 
@@ -556,6 +556,32 @@ export function createDemoLedger(
   }
 
   const atFirst = (date: string) => (date < first ? first : date);
+  if (opts.history && couple) {
+    // 엑셀 내역 올리기로 들어온 자산 · 대출 현황 예시 (홈 대시보드 순자산 · 자산 카드). 숫자는 지어낸 예시예요
+    const asOf = atFirst(addDays(today, -1));
+    const asset = (group: AssetSnapshotRow['group'], kind: string, name: string, amount: number, extra: Partial<AssetSnapshotRow> = {}): AssetSnapshotRow => ({
+      id: `asset:${asOf}:${group}:${name}`,
+      date: asOf,
+      group,
+      kind,
+      name,
+      amount,
+      principal: null,
+      rate: null,
+      interest: null,
+      deleted: false,
+      ...extra,
+    });
+    data.assets = [
+      asset('자산', '자유입출금', '예시은행 통장', 8_400_000),
+      asset('자산', '저축성', '예시 적금', 12_000_000),
+      asset('자산', '투자성', '예시 증권 계좌', 15_500_000),
+      asset('자산', '자동차', '예시 자동차', 21_000_000),
+      asset('투자', '주식', '예시 주식', 15_500_000, { principal: 14_000_000, rate: 10.7 }),
+      asset('부채', '학자금대출', '예시 학자금 대출', 18_000_000, { principal: 25_000_000, interest: 1.7 }),
+    ];
+    data.settings.bankImport = { map: {}, last: null, skipped: [], rules: [], uploads: { [minji]: { at: asOf, from: first, to: asOf } } };
+  }
   if (opts.trips) {
     // 여행에 이미 낸 돈: 숙소 예약금 (이벤트통장). 항공권은 청구를 켜면 민지가 개인 돈으로 낸 청구, 아니면 이벤트통장에서 바로
     const tripExpense = (key: string, date: string, amount: number, memo: string, tripItem: Expense['tripItem'], author: string): Expense => ({
