@@ -19,6 +19,7 @@ import { useNextMonthActions } from './ledger-hooks/nextMonth';
 import { useMonthEndActions } from './ledger-hooks/monthEnd';
 import { useMemberActions } from './ledger-hooks/members';
 import { useImportActions } from './ledger-hooks/importFile';
+import { useBankImportActions } from './ledger-hooks/bankImport';
 
 export { AUTO_REFRESH_MS, OFFLINE_MESSAGE, OFFLINE_WRITE_MESSAGE } from './ledger-hooks/helpers';
 
@@ -62,6 +63,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const c15 = { ...c14, ...membersPart };
   const importFilePart = useImportActions(c15);
   const c16 = { ...c15, ...importFilePart };
+  const { saveBankImportPrefs, addImportedIncomes, deleteImportedIncomes, saveAssetSnapshot } = useBankImportActions(c16);
   const {
     deps, ref, savingCount, loadingCount, notice, today, sharingRef, status, data, error, needsReconnect, syncedAt, fromCache, offline,
     loadAll, activeAccounts, activeCategories, pickableCategories, categoryScores, accountByRole, incomeAccounts, living, myLivingId,
@@ -203,6 +205,10 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       renameLedger,
       previewImport,
       importFile,
+      saveBankImportPrefs,
+      addImportedIncomes,
+      deleteImportedIncomes,
+      saveAssetSnapshot,
       displayName,
     }),
     [
@@ -217,6 +223,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       applyFromReservoir, saveAccount, addAccount, addTransfer, deleteTransfer, markSent, adjustBalance, saveRule, addRule,
       changeRuleAmount, changeFixedAmount, endFixedSeries, saveLivingItem, setLivingOverride, saveFixed, addFixed, prepareNextMonth, resetNextMonth, splitForNextMonth, saveCategory, moveCategory, moveCategoryTo, addCategory, setCategoriesHidden, mergeCategory, undoCategoryMerge,
       decideMonthEnd, inviteMember, linkMemberAccount, refreshSharing, renameLedger, displayName, previewImport, importFile,
+      saveBankImportPrefs, addImportedIncomes, deleteImportedIncomes, saveAssetSnapshot,
     ],
   );
 

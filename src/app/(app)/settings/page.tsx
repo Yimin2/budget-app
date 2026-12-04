@@ -8,6 +8,7 @@ import { RequireLedger } from '../_components/RequireLedger';
 import { AccountsCard } from './sections/AccountsCard';
 import { CategoriesCard } from './sections/CategoriesCard';
 import { ImportCard } from './sections/ImportCard';
+import { BankImportCard } from './sections/BankImportCard';
 import { AccountCard, DisplayCard, InfoCard, LedgerNameCard } from './sections/GeneralCards';
 import { MembersCards } from './sections/MembersCard';
 
@@ -35,6 +36,7 @@ export default function SettingsPage() {
             <div className="st-col">
               <SettingsGroup id="sg-record" title="기록 도우미">
                 <CategoriesCard ledger={ledger} />
+                <BankImportCard ledger={ledger} />
                 <ImportCard ledger={ledger} />
               </SettingsGroup>
               <SettingsGroup id="sg-app" title="화면과 계정">
