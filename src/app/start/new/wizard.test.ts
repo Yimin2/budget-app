@@ -45,7 +45,7 @@ describe('저장할 행', () => {
     expect(rows.every((r) => r.input.kind !== 'allowance')).toBe(true);
   });
 
-  it('용돈은 그 사람 용돈 통장으로 가는 매달 같은 금액 배분 (월급날)', () => {
+  it('용돈은 그 사람 용돈 통장으로 가는 매달 같게 배분 (월급날)', () => {
     const minji = { ...newEarner('민지', 'minji@x.com'), allowance: 300_000, day: 25 };
     const junho = { ...newEarner('준호'), allowance: null };
     const nobody = { ...newEarner('기쁜'), allowance: 100_000 };

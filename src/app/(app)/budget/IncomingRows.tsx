@@ -22,7 +22,7 @@ import styles from './budget.module.css';
  * 지난 달처럼 보기만 하는 달은 줄을 누를 수 없어요
  */
 
-const AUTO_ONLY_MESSAGE = '알아서 맞추기는 생활비 통장으로 보낼 때만 고를 수 있어요';
+const AUTO_ONLY_MESSAGE = '쓴 만큼 채우기는 생활비 통장으로 보낼 때만 고를 수 있어요';
 
 const KIND_OPTIONS: { value: RuleKind; label: string }[] = [
   { value: 'fixed', label: RULE_KIND_LABEL.fixed },
@@ -389,7 +389,7 @@ function RuleEditor({
             rule && !isRemainderRule(rule) && rule.amount !== draft.amount
               ? '지난 기록은 그대로 두고 이번 달부터(이번 달 이체가 이미 생겼으면 다음 달부터) 새 금액을 적용해요.'
               : to.role === 'allowance'
-                ? '용돈은 매달 같은 금액으로 보내요.'
+                ? '용돈은 매달 같게 보내요.'
                 : undefined
           }
         >

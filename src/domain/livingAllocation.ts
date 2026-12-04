@@ -139,7 +139,7 @@ export function livingAllocationNotes(a: LivingAllocationMonth, today: ISODate):
   const out: string[] = [];
   if (a.lines.length > 0) {
     const only = a.lines.length === 1 ? a.lines[0]! : null;
-    const detail = only ? (only.need ? ` = ${needBreakdownText(only.need)}` : ' · 매달 같은 금액') : '';
+    const detail = only ? (only.need ? ` = ${needBreakdownText(only.need)}` : ' · 매달 같게') : '';
     out.push(`${name} 배분할 돈 ${formatWon(a.planned)}${detail}`);
   }
   if (a.sent !== null) {

@@ -51,7 +51,7 @@ describe('새 가계부 만들기 마법사', () => {
     // 첫 사람은 만드는 나: 고르기 목록에서 골라져 있어요 (이름 · 이메일이 함께 채워짐)
     expect((within(minji).getByRole('combobox', { name: /누구 월급인가요/ }) as HTMLSelectElement).value).toBe('minji@demo');
     // 남은 돈은 저수지로 보내기가 기본이라 저수지 금액 칸은 없어요
-    expect((within(minji).getByLabelText('남은 돈은 모두 저수지통장으로 보내기') as HTMLInputElement).checked).toBe(true);
+    expect((within(minji).getByLabelText('남은 돈 전부 저수지통장으로 보내기') as HTMLInputElement).checked).toBe(true);
     expect(within(minji).queryByLabelText('저수지통장')).toBeNull();
     const money = (group: HTMLElement, label: string, value: string) =>
       fireEvent.change(within(group).getByLabelText(label), { target: { value } });
@@ -63,10 +63,10 @@ describe('새 가계부 만들기 마법사', () => {
     expect(within(minji).getByText(/배분 합계가 월급보다 500,000원 많아요/)).toBeTruthy();
     money(minji, '이벤트통장', '300000');
     expect(within(minji).queryByText(/월급보다/)).toBeNull();
-    expect(within(minji).getByText('나머지 → 저수지통장').parentElement!.textContent).toContain('700,000원');
+    expect(within(minji).getByText('남은 돈 전부 → 저수지통장').parentElement!.textContent).toContain('700,000원');
     // 용돈: '민지 용돈' 통장을 만들어 월급날 보내요 (배분 합계에 들어가요)
     money(minji, '용돈', '300000');
-    expect(within(minji).getByText('나머지 → 저수지통장').parentElement!.textContent).toContain('400,000원');
+    expect(within(minji).getByText('남은 돈 전부 → 저수지통장').parentElement!.textContent).toContain('400,000원');
 
     fireEvent.click(screen.getByRole('button', { name: '사람 추가' }));
     const second = screen.getByRole('group', { name: '2번째 사람' });
@@ -83,7 +83,7 @@ describe('새 가계부 만들기 마법사', () => {
     fireEvent.change(within(junho).getByLabelText('월급날'), { target: { value: '21' } });
     money(junho, '생활비', '800000');
     // 남은 돈을 저수지로 모두 보내지 않으면 저수지에 보낼 금액을 정해요
-    fireEvent.click(within(junho).getByLabelText('남은 돈은 모두 저수지통장으로 보내기'));
+    fireEvent.click(within(junho).getByLabelText('남은 돈 전부 저수지통장으로 보내기'));
     money(junho, '저수지통장', '1500000');
     expect(within(junho).getByText(/배분 합계가 월급보다 300,000원 많아요/)).toBeTruthy();
     money(junho, '저수지통장', '1200000');

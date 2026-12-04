@@ -190,8 +190,8 @@ export function needBreakdownText(n: Pick<WindowNeed, 'bills' | 'installments' |
 
 /* ---------- 규칙마다 다음 배분 금액과 지난달과 달라진 까닭 ---------- */
 
-/** 방식 이름 (화면): 매달 같은 금액 / 알아서 맞추기 / 남는 돈 전부 */
-export const RULE_KIND_LABEL = { fixed: '매달 같은 금액', auto: '알아서 맞추기', remainder: '남는 돈 전부' } as const;
+/** 방식 이름 (화면): 매달 같게 / 쓴 만큼 채우기 / 남은 돈 전부 (시트 값 고정 · 자동 · 나머지는 그대로) */
+export const RULE_KIND_LABEL = { fixed: '매달 같게', auto: '쓴 만큼 채우기', remainder: '남은 돈 전부' } as const;
 
 /** 규칙의 방식 이름 */
 export function ruleKindLabel(rule: Pick<AllocationRule, 'kind'>): string {
@@ -294,7 +294,7 @@ export function ruleChangeText(n: Pick<RuleNext, 'diff' | 'reason'>): string | n
 /* ---------- 기존 시트 자동 고치기: 생활비 배분을 알아서 맞추기로 ---------- */
 
 /** 바꾼 뒤 한 번 보여 주는 알림 (예전 문구 그대로) */
-export const AUTO_KIND_NOTICE = "생활비 · 용돈 배분을 '알아서 맞추기'로 바꿨어요";
+export const AUTO_KIND_NOTICE = "생활비 · 용돈 배분을 '쓴 만큼 채우기'로 바꿨어요";
 
 const overlaps = (a: Pick<AllocationRule, 'startMonth' | 'endMonth'>, b: Pick<AllocationRule, 'startMonth' | 'endMonth'>) =>
   (a.endMonth === null || b.startMonth <= a.endMonth) && (b.endMonth === null || a.startMonth <= b.endMonth);
@@ -329,7 +329,7 @@ export function rulesToAutoKind(data: LedgerData, today: ISODate): AllocationRul
 /* ---------- 기존 시트 자동 고치기: 용돈 배분을 다시 매달 같은 금액으로 ---------- */
 
 /** 고친 뒤 한 번 보여 주는 알림 (앞부분). 뒤에 ' · 민구 용돈 39만' */
-export const ALLOWANCE_FIXED_NOTICE = "용돈 배분을 다시 '매달 같은 금액'으로 바꿨어요";
+export const ALLOWANCE_FIXED_NOTICE = "용돈 배분을 다시 '매달 같게'로 바꿨어요";
 /** 금액을 찾지 못해 고정비 합으로 넣은 용돈 배분 줄의 안내 */
 export const ALLOWANCE_REVIEW_PROMPT = '용돈 금액을 확인해 주세요';
 
