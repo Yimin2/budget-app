@@ -132,10 +132,10 @@ describe('생활비 항목', () => {
 
 describe('버는 사람 (사람별 수입통장)', () => {
   it('수입통장 이름 · 주인', () => {
-    expect(incomeAccountName(' 민지 ')).toBe('민지 수입통장');
-    expect(incomeAccountName('')).toBe('수입통장');
+    expect(incomeAccountName(' 민지 ')).toBe('민지 월급 통장');
+    expect(incomeAccountName('')).toBe('월급 받는 통장');
     const e = { ...newEarner('준호', ''), email: '' };
-    expect(earnerAccountFields(e)).toEqual({ name: '준호 수입통장', ownerName: '준호', ownerEmail: null });
+    expect(earnerAccountFields(e)).toEqual({ name: '준호 월급 통장', ownerName: '준호', ownerEmail: null });
   });
 
   it('둘째 사람부터 이름이 필요하고, 비어 있는 사람은 저장하지 않아요', () => {

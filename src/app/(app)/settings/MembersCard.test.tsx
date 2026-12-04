@@ -64,7 +64,7 @@ describe('설정 · 멤버 · 공유', () => {
 
     // 월급통장은 하나만 (2026-11): 준호 예전 수입통장은 각자 통장이 되어 고를 수 없어요
     const rowOf = (email: string) => screen.getByText(email).closest('li') as HTMLElement;
-    const junhoSelect = within(rowOf('junho@demo')).getByRole('combobox', { name: '수입통장' }) as HTMLSelectElement;
+    const junhoSelect = within(rowOf('junho@demo')).getByRole('combobox', { name: '월급 받는 통장' }) as HTMLSelectElement;
     expect(junhoSelect.value).toBe('');
     expect(accountOf(junhoIncome).payee).toBe(true);
 
@@ -72,16 +72,16 @@ describe('설정 · 멤버 · 공유', () => {
     fireEvent.change(screen.getByLabelText(/^이메일/), { target: { value: 'sora@example.com' } });
     fireEvent.change(screen.getByLabelText(/표시 이름/), { target: { value: '최소라' } });
     const inviteCard = screen.getByRole('heading', { level: 2, name: '멤버 초대' }).closest('.card') as HTMLElement;
-    fireEvent.change(within(inviteCard).getByRole('combobox', { name: /수입통장/ }), { target: { value: extraId } });
+    fireEvent.change(within(inviteCard).getByRole('combobox', { name: /월급 받는 통장/ }), { target: { value: extraId } });
     fireEvent.click(screen.getByRole('button', { name: '초대하기' }));
     await waitFor(() => expect(accountOf(extraId).ownerEmail).toBe('sora@example.com'));
     expect(accountOf(extraId).ownerName).toBe('최소라');
 
     // 준호 줄에서 그 통장으로 바꾸면: 그 통장은 준호 것, 준호의 예전 통장 · 소라는 이메일이 비워져요
-    fireEvent.change(within(rowOf('junho@demo')).getByRole('combobox', { name: '수입통장' }), { target: { value: extraId } });
+    fireEvent.change(within(rowOf('junho@demo')).getByRole('combobox', { name: '월급 받는 통장' }), { target: { value: extraId } });
     await waitFor(() => expect(accountOf(extraId).ownerEmail).toBe('junho@demo'));
     expect(accountOf(junhoIncome).ownerEmail).toBeNull();
-    expect(await screen.findByText('수입통장을 이었어요')).toBeTruthy();
+    expect(await screen.findByText('월급 받는 통장을 이었어요')).toBeTruthy();
   });
 
   it('개인 가계부는 초대 대신 안내', async () => {

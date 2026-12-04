@@ -43,7 +43,7 @@ export function useShortageActions(ctx: IncomePlanActionsCtx) {
           .filter((r) => !r.deleted && r.fromAccountId === id && isMonthActive(fix.fromMonth, r.startMonth, r.endMonth))
           .reduce((s, r) => s + r.amount, 0);
       const income = incomes.reduce<Account | null>((best, a) => (!best || sent(a.id) > sent(best.id) ? a : best), null);
-      if (!income) throw new Error('수입통장이 없어서 적립을 늘릴 수 없어요');
+      if (!income) throw new Error('월급통장이 없어서 적립을 늘릴 수 없어요');
       await addRule({
         fromAccountId: income.id,
         toAccountId: event.id,

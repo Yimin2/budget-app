@@ -34,7 +34,7 @@ export function FlowCard({ flow, thisYear, remainders = [] }: { flow: FlowSummar
 
   const whole = flow.income?.amount || flow.total;
   const multi = flow.incomeAccounts.length > 1;
-  const incomeName = multi ? `수입통장 ${flow.incomeAccounts.length}개` : (flow.incomeAccount?.name ?? '수입통장');
+  const incomeName = multi ? `월급 받는 통장 ${flow.incomeAccounts.length}개` : (flow.incomeAccount?.name ?? '월급통장');
   const aria = [
     ...flow.items.map((it) => `${it.name} ${formatWon(it.amount)}`),
     flow.left > 0 ? `남는 돈 ${formatWon(flow.left)}` : null,
@@ -119,7 +119,7 @@ export function FlowCard({ flow, thisYear, remainders = [] }: { flow: FlowSummar
       </dl>
 
       {multi && flow.sources.length > 0 ? (
-        <ul className={styles.sources} aria-label="사람별 수입통장">
+        <ul className={styles.sources} aria-label="사람별 월급 통장">
           {flow.sources.map((x) => (
             <li key={x.account.id}>
               <span className={styles.legendName}>{x.account.name}</span>
@@ -147,7 +147,7 @@ export function FlowCard({ flow, thisYear, remainders = [] }: { flow: FlowSummar
 
       {!multi && flow.over > 0 ? (
         <Banner tone="warning" title={`배분 합계가 수입보다 ${formatWon(flow.over)} 많아요`} action={{ label: '배분 바꾸기', href: '/budget#st-rules' }}>
-          수입통장 잔액이 모자랄 수 있어요.
+          월급통장 잔액이 모자랄 수 있어요.
         </Banner>
       ) : null}
       {!flow.income ? (

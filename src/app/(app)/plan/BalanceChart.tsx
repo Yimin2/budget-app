@@ -313,7 +313,7 @@ function MonthSheet({
       {m.repaid > 0 || m.owed > 0 ? (
         <p className={styles.sheetNote} data-testid="sheet-note">
           {m.repaid > 0
-            ? `통장에서는 이 달에 개인 돈으로 낸 청구 ${formatManShort(m.repaid)}를 돌려${past ? '줬어요' : '줘요'}. 쓴 달에 셌으니 다시 빼지 않아요. `
+            ? `통장에서는 이 달에 개인 돈으로 낸 돈 ${formatManShort(m.repaid)}를 돌려${past ? '줬어요' : '줘요'}. 쓴 달에 셌으니 다시 빼지 않아요. `
             : ''}
           {m.owed > 0 ? `달 말 통장 잔액은 ${formatManShort(m.bankEnd)}이고, 그중 ${formatManShort(m.owed)}는 돌려줄 돈이에요.` : ''}
         </p>

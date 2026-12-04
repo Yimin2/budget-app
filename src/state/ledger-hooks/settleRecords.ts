@@ -101,7 +101,7 @@ export function useSettleRecordActions(ctx: ClaimActionsCtx) {
         await upsertTransfers([{ ...row, deleted: true, updatedAt }], '갚은 기록을 취소하지 못했어요');
         return before;
       }
-      if (transferId.startsWith('loan:claim:')) throw new Error('청구를 빌려 지급한 기록은 지급과 함께 정해 취소해 주세요');
+      if (transferId.startsWith('loan:claim:')) throw new Error('저수지에서 빌려 돌려준 기록은 지급과 함께 정해 취소해 주세요');
       if (!isLoanTransferId(transferId)) throw new Error('저수지 기록이 아니에요');
       const e = d.expenses.find((x) => x.id === transferId.slice('loan:'.length));
       before.transfers.push(row);

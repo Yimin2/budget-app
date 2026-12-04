@@ -57,7 +57,7 @@ describe('파일에서 가져오기', () => {
     expect(row('통장').textContent).toContain('새로 1개 · 합침 2개');
     expect(row('지출').textContent).toContain('60,000원');
     expect(row('고정 지출').textContent).toContain('33,000원');
-    expect(within(preview).getByText(/돌려받을 돈 48,000원 \(다온 48,000원\)/)).toBeTruthy();
+    expect(within(preview).getByText(/아직 안 돌려준 돈 48,000원 \(다온 48,000원\)/)).toBeTruthy();
     expect(within(preview).getByText(/통장 이벤트통장: 있던 통장에 합쳐요/)).toBeTruthy();
     expect(within(preview).getByText('취미: 한 달 5만')).toBeTruthy();
     // 미리보기만으로는 아무것도 쓰지 않아요

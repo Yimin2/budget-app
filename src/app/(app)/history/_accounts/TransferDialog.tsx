@@ -172,7 +172,7 @@ export function TransferDialog({ mode: initialMode, accountId, onClose, kindSwit
             label={incomeAccounts.length > 1 ? '누구 수입인가요' : '받는 통장'}
             error={errors.to}
             required
-            hint={incomeAccounts.length > 1 ? '월급을 받은 사람의 수입통장을 골라 주세요.' : undefined}
+            hint={incomeAccounts.length > 1 ? '월급이 들어온 통장을 골라 주세요.' : undefined}
           >
             <AccountPicker value={to} onChange={setTo} accounts={accounts} prefer={isIncomeAccount} />
           </Field>

@@ -243,7 +243,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       <Dialog
         open={draft !== null}
         onClose={() => (busy ? undefined : setDraft(null))}
-        title={draft?.id ? '통장 고치기' : draft?.role === 'income' ? '수입통장 추가' : '통장 추가'}
+        title={draft?.id ? '통장 고치기' : draft?.role === 'income' ? '월급 받는 통장 추가' : '통장 추가'}
         actions={
           <>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={busy !== null}>
@@ -269,7 +269,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
               label="이름"
               error={nameError}
               required={draft.role !== 'income'}
-              hint={draft.role === 'income' && !draft.id ? '비우면 \'주인 이름 수입통장\'으로 지어 드려요.' : undefined}
+              hint={draft.role === 'income' && !draft.id ? '비우면 \'주인 이름 월급 통장\'으로 지어 드려요.' : undefined}
             >
               <TextInput
                 value={draft.name}

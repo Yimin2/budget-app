@@ -93,7 +93,7 @@ export function fixedTargets(e: Pick<EarnerDraft, 'rest'>): typeof ALLOC_TARGETS
 /** 사람별 수입통장 이름: '민지 수입통장' (이름이 없으면 '수입통장') */
 export function incomeAccountName(name: string): string {
   const n = name.trim();
-  return n ? `${n} 수입통장` : '수입통장';
+  return n ? `${n} 월급 통장` : '월급 받는 통장';
 }
 
 function hasAnyAmount(e: Pick<EarnerDraft, 'salary' | 'alloc' | 'allowance'>): boolean {

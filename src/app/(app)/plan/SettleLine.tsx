@@ -143,9 +143,9 @@ export function LoanMini({ repayMonths }: { repayMonths: number }) {
               () => ledger.undoReservoirClaims(settledIds, 'converted'),
             )
           }
-          aria-label={`저수지에서 이미 지급한 이벤트 청구 ${settled.length}건 ${formatWon(settledTotal)}을 갚을 돈으로 바꾸기`}
+          aria-label={`저수지에서 이미 돌려준 이벤트 지출 ${settled.length}건 ${formatWon(settledTotal)}을 갚을 돈으로 바꾸기`}
         >
-          이미 지급한 청구 {settled.length}건 갚을 돈으로
+          이미 돌려준 {settled.length}건 갚을 돈으로
         </Button>
       ) : null}
     </div>
