@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatNumber, formatWon, livingAllocationForMonth, livingAllocationNotes, livingForMonth, livingItemExpenses } from '@/domain';
+import { formatManShort, formatNumber, formatWon, livingForMonth, livingItemExpenses } from '@/domain';
 import { HomeView } from './HomeView';
 import { makeHarness } from './testUtils';
 
@@ -248,7 +248,7 @@ describe('HomeView — 항목별 생활비 펼쳐 보기 (부부 예시)', () =>
     // 보이는 5건 = 최근 5건, 전체 합은 카드에 보이는 식비 쓴 돈
     expect(rows.reduce((s, b) => s + amountOf(b), 0)).toBe(expected.slice(0, 5).reduce((s, e) => s + e.amount, 0));
     expect(expected.reduce((s, e) => s + e.amount, 0)).toBe(food.spent);
-    expect(itemRow(card, '식비').textContent).toContain(`${food.spent.toLocaleString('ko-KR')} / `);
+    expect(itemRow(card, '식비').textContent).toContain(`${formatManShort(food.spent)} / `);
     // 새것부터
     expect(rows[0]!.getAttribute('aria-label')).toContain(expected[0]!.amount.toLocaleString('ko-KR'));
     expect(expected.map((e) => e.date)).toEqual([...expected.map((e) => e.date)].sort().reverse());
@@ -351,11 +351,11 @@ describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · �
     expect(oct.month).toBe('2026-10');
     expect(oct.spent).toBeGreaterThan(0);
     const food = oct.items.find((i) => i.name === '식비')!;
-    expect(within(itemRow(card, '식비')).getByText(`${formatNumber(food.spent)} / ${formatWon(food.monthBudget)}`)).toBeTruthy();
+    expect(within(itemRow(card, '식비')).getByText(`${formatManShort(food.spent)} / ${formatManShort(food.monthBudget)}`)).toBeTruthy();
     // 이번 달 식비 숫자와 달라요 (그달 지출만 세요)
     const nov = h.probe.ledger!.livingViews.find((v) => v.accountId === MINJI)!.status.items.find((i) => i.name === '식비')!;
     expect(food.spent).not.toBe(nov.spent);
-    expect(within(card).getByText(new RegExp(`10월 말 기준 · ${formatNumber(oct.spent)} / ${formatWon(oct.monthBudget)} 썼어요`))).toBeTruthy();
+    expect(within(card).getByText(`10월 말 기준 · ${formatManShort(oct.spent)} / ${formatManShort(oct.monthBudget)} 썼어요`, { exact: false })).toBeTruthy();
     // 이번 달로 돌아와요
     fireEvent.click(within(card).getByRole('button', { name: '이번 달' }));
     expect(monthLabel().textContent).toBe('11월');
@@ -417,7 +417,7 @@ describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · �
     expect(card.querySelectorAll('[role="progressbar"], progress')).toHaveLength(0);
     const food = dec.items.find((i) => i.name === '식비')!;
     expect(within(itemRow(card, '식비')).getByText('예산')).toBeTruthy();
-    expect(within(itemRow(card, '식비')).getAllByText(formatWon(food.monthBudget)).length).toBeGreaterThan(0);
+    expect(within(itemRow(card, '식비')).getAllByText(formatManShort(food.monthBudget)).length).toBeGreaterThan(0);
     expect(within(card).getByRole('link', { name: /^내역 보기/ }).getAttribute('href')).toContain('month=2026-12');
     // 나머지 홈은 오늘 그대로예요
     expect(screen.getByRole('region', { name: /써도 되는 돈/ })).toBeTruthy();
@@ -428,18 +428,10 @@ describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · �
     expect((within(card).getByRole('button', { name: '이전 달' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('고른 달에 이 사람 생활비 통장으로 배분할 돈을 남은 돈 줄처럼 보여 줘요 (이번 달 · 다음 달)', async () => {
-    const { h, card } = await renderHistory();
-    const d = h.probe.ledger!.data!;
-    const today = h.probe.ledger!.today;
-    const nov = livingAllocationNotes(livingAllocationForMonth(d, today, MINJI, '2026-11'), today);
-    expect(nov[0]).toMatch(/^11월 배분할 돈 [\d,]+원/);
-    const lines = (name: string) => [...within(card).getByRole('group', { name }).querySelectorAll('p')].map((p) => p.textContent);
-    expect(lines('11월 배분')).toEqual(nov);
-    fireEvent.click(within(card).getByRole('button', { name: '다음 달' }));
-    const dec = livingAllocationNotes(livingAllocationForMonth(d, today, MINJI, '2026-12'), today);
-    expect(dec[0]).toMatch(/^12월 배분할 돈/);
-    expect(lines('12월 배분')).toEqual(dec);
+  it('항목별 생활비 카드에는 배분 요약이 없어요', async () => {
+    const { card } = await renderHistory();
+    expect(within(card).queryByRole('group', { name: /배분$/ })).toBeNull();
+    expect(card.querySelector('[data-testid="items-allocation"]')).toBeNull();
   });
 
   it('사람을 바꾸면 이번 달로 돌아와요', async () => {

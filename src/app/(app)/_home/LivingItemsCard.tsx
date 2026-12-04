@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import {
-  addMonths, compareMonth, earliestLivingMonth, eventMonthBudget, eventRecords, formatMan, formatMonthKo, formatNumber, formatShortDate, formatWon,
-  livingAllocationForMonth, livingAllocationNotes, livingAsOf, livingDayNote, livingForMonth, livingItemExpenses, livingItemKey, livingMonthKind, monthOf, nextBudgetMonth, recordPhase, scheduleLabel,
+  addMonths, compareMonth, earliestLivingMonth, eventMonthBudget, eventRecords, formatMan, formatManShort, formatMonthKo, formatShortDate, formatWon,
+  livingAsOf, livingDayNote, livingForMonth, livingItemExpenses, livingItemKey, livingMonthKind, monthOf, nextBudgetMonth, recordPhase, scheduleLabel,
 } from '@/domain';
 import type { EventMonthBudget, Expense, ISODate, LivingItem, LivingMonthKind, LivingStatus, YearMonth } from '@/domain';
 import { useLedger } from '@/state';
-import { Badge, Button, Card, Icon, ListRow, Money, ProgressBar, cx, isIconName } from '@/ui';
+import { Badge, Button, Card, Icon, ListRow, ProgressBar, cx, isIconName } from '@/ui';
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { expenseTitle, livingHistoryHref } from './selectors';
 import styles from './home.module.css';
@@ -60,12 +60,6 @@ export function LivingItemsCard({
   const event = useMemo(
     () => (kind === 'current' || !currentEvent || !data || !settlement ? currentEvent : eventMonthBudget(data, settlement, asOf)),
     [kind, currentEvent, data, settlement, asOf],
-  );
-  // 그달 이 사람 생활비 통장으로 배분할(한) 돈 · 앞 달 월말 (남은 돈은 보낸 곳, 넘친 돈은 그달 예산에서 빠짐)
-  const allocAccount = accountId ?? living.livingAccountId;
-  const allocation = useMemo(
-    () => (data && allocAccount ? livingAllocationNotes(livingAllocationForMonth(data, today, allocAccount, shown), today) : []),
-    [data, today, allocAccount, shown],
   );
   const monthName = formatMonthKo(shown, Number(today.slice(0, 4)));
   const monthLabel = kind === 'current' ? '이번 달' : monthName;
@@ -131,18 +125,11 @@ export function LivingItemsCard({
       {kind !== 'current' ? (
         <p className={styles.itemsMonthNote}>
           {kind === 'past'
-            ? `${monthName} 말 기준 · ${formatNumber(living.spent)} / ${formatWon(living.monthBudget)} 썼어요 · ${
-                living.remaining < 0 ? `넘은 돈 ${formatWon(-living.remaining)}` : `남은 돈 ${formatWon(living.remaining)}`
+            ? `${monthName} 말 기준 · ${formatManShort(living.spent)} / ${formatManShort(living.monthBudget)} 썼어요 · ${
+                living.remaining < 0 ? `넘은 돈 ${formatManShort(-living.remaining)}` : `남은 돈 ${formatManShort(living.remaining)}`
               }`
-            : `${monthName} 예산이에요 · 모두 ${formatWon(living.monthBudget)}`}
+            : `${monthName} 예산이에요 · 모두 ${formatManShort(living.monthBudget)}`}
         </p>
-      ) : null}
-      {allocation.length > 0 ? (
-        <div className={styles.itemsAlloc} role="group" aria-label={`${monthName} 배분`} data-testid="items-allocation">
-          {allocation.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
       ) : null}
       {living.items.length === 0 ? <p className={styles.emptyLine}>{monthLabel}에는 생활비 항목이 없어요.</p> : null}
       <ul className={styles.items}>
@@ -174,14 +161,14 @@ export function LivingItemsCard({
                   <span className={styles.itemLeft}>
                     {kind === 'next' ? (
                       <>
-                        <span className={styles.itemCap}>예산</span> <Money amount={i.monthBudget} className={styles.amountCell} />
+                        <span className={styles.itemCap}>예산</span> <span className={styles.amountCell}>{formatManShort(i.monthBudget)}</span>
                       </>
                     ) : i.remaining < 0 ? (
-                      <span className={styles.bad}>{formatWon(-i.remaining)} 넘음</span>
+                      <span className={styles.bad}>{formatManShort(-i.remaining)} 넘음</span>
                     ) : (
                       <>
                         <span className={styles.itemCap}>남은 돈</span>{' '}
-                        <Money amount={i.remaining} animate={kind === 'current'} className={styles.amountCell} />
+                        <span className={styles.amountCell}>{formatManShort(i.remaining)}</span>
                       </>
                     )}
                     <Icon name="chevron-down" size={20} className={cx(styles.itemChevron, isOpen && styles.itemChevronOpen)} />
@@ -201,8 +188,8 @@ export function LivingItemsCard({
                 <span className={styles.itemMeta}>
                   <span>
                     {kind === 'next'
-                      ? [i.unbudgeted ? '예산 없음' : null, i.carryIn !== 0 ? `이월 ${formatWon(i.carryIn)} 포함` : null].filter(Boolean).join(' · ')
-                      : `${formatNumber(i.spent)} / ${formatWon(i.monthBudget)}${i.carryIn !== 0 ? ` · 이월 ${formatWon(i.carryIn)}` : ''}`}
+                      ? [i.unbudgeted ? '예산 없음' : null, i.carryIn !== 0 ? `이월 ${formatManShort(i.carryIn)} 포함` : null].filter(Boolean).join(' · ')
+                      : `${formatManShort(i.spent)} / ${formatManShort(i.monthBudget)}${i.carryIn !== 0 ? ` · 이월 ${formatManShort(i.carryIn)}` : ''}`}
                   </span>
                   {kind !== 'current' ? (
                     // 지난 달 · 다음 달은 하루 예산 · 남은 일수 줄이 없어요 (하루씩 항목은 이름 옆 표시로 충분해요)
@@ -327,17 +314,17 @@ function EventItemRow({
           <span className={styles.itemLeft}>
             {kind === 'next' ? (
               <>
-                <span className={styles.itemCap}>예산</span> <Money amount={event.limit} className={styles.amountCell} />
+                <span className={styles.itemCap}>예산</span> <span className={styles.amountCell}>{formatManShort(event.limit)}</span>
               </>
             ) : noLimit ? (
               <>
-                <span className={styles.itemCap}>쓴 돈</span> <Money amount={event.spent} className={styles.amountCell} />
+                <span className={styles.itemCap}>쓴 돈</span> <span className={styles.amountCell}>{formatManShort(event.spent)}</span>
               </>
             ) : remaining < 0 ? (
-              <span className={styles.bad}>{formatWon(-remaining)} 넘음</span>
+              <span className={styles.bad}>{formatManShort(-remaining)} 넘음</span>
             ) : (
               <>
-                <span className={styles.itemCap}>남은 돈</span> <Money amount={remaining} className={styles.amountCell} />
+                <span className={styles.itemCap}>남은 돈</span> <span className={styles.amountCell}>{formatManShort(remaining)}</span>
               </>
             )}
             <Icon name="chevron-down" size={20} className={cx(styles.itemChevron, open && styles.itemChevronOpen)} />
@@ -356,7 +343,7 @@ function EventItemRow({
         )}
         <span className={styles.itemMeta}>
           <span>
-            {kind === 'next' ? `${monthLabel} 적립 한도` : noLimit ? `${monthLabel} 적립 기록 없음` : `${formatNumber(event.spent)} / ${formatWon(event.limit)}`}
+            {kind === 'next' ? `${monthLabel} 적립 한도` : noLimit ? `${monthLabel} 적립 기록 없음` : `${formatManShort(event.spent)} / ${formatManShort(event.limit)}`}
           </span>
           <span>
             {[plannedTotal > 0 ? `예정 ${formatMan(plannedTotal)}${kind === 'next' ? '' : ' 포함'}` : null, event.tripSpent > 0 ? `여행 ${formatMan(event.tripSpent)} 따로` : null]
@@ -384,7 +371,7 @@ function EventItemRow({
                         예정
                       </Badge>
                     </span>
-                    <Money amount={e.amount} className={styles.amountCell} />
+                    <span className={styles.amountCell}>{formatManShort(e.amount)}</span>
                   </Link>
                 </li>
               ))}
@@ -418,7 +405,7 @@ function EventItemRow({
                           </>
                         ) : null}
                       </span>
-                      <Money amount={e.amount} className={styles.amountCell} />
+                      <span className={styles.amountCell}>{formatManShort(e.amount)}</span>
                     </button>
                   </li>
                 );
@@ -479,7 +466,7 @@ function LivingItemPanel({
                 >
                   <span className={styles.itemExpenseDate}>{formatShortDate(e.date)}</span>
                   <span className={styles.itemExpenseTitle}>{title}</span>
-                  <Money amount={e.amount} className={styles.amountCell} />
+                  <span className={styles.amountCell}>{formatManShort(e.amount)}</span>
                 </button>
               </li>
             );
