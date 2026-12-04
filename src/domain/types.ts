@@ -422,6 +422,66 @@ export interface LedgerSettings {
    * 이번 달의 다음 달과 같을 때만 '준비됨'이에요 (달이 바뀌면 지난 값은 저절로 뜻이 없어져요)
    */
   preparedMonth?: YearMonth | null;
+  /**
+   * 엑셀 내역 올리기 (뱅크샐러드, PLAN 4-16): 카테고리 짝 · 지난번 올린 날 · 뺀 줄 · 늘 빼는 규칙. 설정 키 '엑셀가져오기' (JSON 한 칸).
+   * 가계부에 저장해 함께 쓰는 사람도 같은 짝과 규칙을 써요. 빈 값 = 없음
+   */
+  bankImport?: BankImportPrefs;
+}
+
+/** 엑셀 내역 올리기의 '늘 빼는 것' 규칙: 내용(가맹점)이 같거나, 대분류(또는 '대분류/소분류')가 같으면 빼요 */
+export interface BankRule {
+  kind: 'content' | 'category';
+  value: string;
+}
+
+/** 엑셀 내역 올리기에서 기억하는 것 (설정 탭 '엑셀가져오기') */
+export interface BankImportPrefs {
+  /** 대분류(또는 '대분류/소분류') → 카테고리 id. '' = 카테고리 없이 */
+  map: Record<string, Id | ''>;
+  /** 지난번에 올린 내역의 마지막 날 (다음 올리기의 기본 기간 시작). 없으면 null */
+  last: ISODate | null;
+  /** 지난번에 뺀 줄의 가져오기 id (앞의 'imp:banksalad:' 는 빼고 저장). 최근 18개월만 */
+  skipped: string[];
+  /** 늘 빼는 것 */
+  rules: BankRule[];
+  /** 사람마다 마지막으로 올린 날 · 올린 내역의 기간 (키: '누가 썼나요'의 사람 키 — 멤버 이메일 또는 'acc:<통장id>') */
+  uploads?: Record<string, BankUpload>;
+}
+
+/** 엑셀 내역을 마지막으로 올린 기록 (사람마다) */
+export interface BankUpload {
+  /** 올린 날 */
+  at: ISODate;
+  /** 올린 내역의 첫날 · 마지막 날 (기록한 줄이 없으면 null) */
+  from: ISODate | null;
+  to: ISODate | null;
+}
+
+/** 자산현황 탭의 구분 */
+export type AssetGroup = '자산' | '부채' | '투자';
+
+/**
+ * 자산 · 대출 현황 한 줄 (PLAN 5장 '자산현황' 탭, 엑셀 내역 올리기에서 저장). id = asset:<기준일>:<구분>:<이름>[:n] —
+ * 같은 기준일에 다시 올리면 덮어써요. 이름 · 금액 말고는 빈 칸일 수 있어요
+ */
+export interface AssetSnapshotRow {
+  id: Id;
+  /** 기준일 (내보낸 날) */
+  date: ISODate;
+  group: AssetGroup;
+  /** 종류 (자유입출금 · 저축성 · 주식 · 신용대출 …) */
+  kind: string;
+  name: string;
+  /** 금액 (자산: 잔액 · 투자: 평가금액 · 부채: 남은 돈). 양수 */
+  amount: Won;
+  /** 원금 (투자원금 · 대출원금). 모르면 null */
+  principal: Won | null;
+  /** 수익률 % (투자). 모르면 null */
+  rate: number | null;
+  /** 금리 % (대출). 모르면 null */
+  interest: number | null;
+  deleted: boolean;
 }
 
 export interface LedgerData {
@@ -442,6 +502,8 @@ export interface LedgerData {
   incomePlans: IncomePlan[];
   /** 달마다 남겨 둔 이벤트통장 예측 기록 (PLAN 4-2 · 5장 예측기록). 예전 시트에 탭이 없으면 빈 배열 */
   forecasts: ForecastSnapshot[];
+  /** 자산 · 대출 현황 (엑셀 내역 올리기). 예전 시트 · 저장본에 없으면 없음(빈 배열로 봐요) */
+  assets?: AssetSnapshotRow[];
 }
 
 /**

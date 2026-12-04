@@ -70,5 +70,10 @@ export function sampleLedger(): LedgerData {
       { id: 'forecast:2026-10:2026-10', recordedMonth: '2026-10', targetMonth: '2026-10', expected: -200000, low: -100000, high: -350000, inflow: 500000, outflow: 700000, recordedAt: '2026-10-01T00:00:00.000Z', deleted: false },
       { id: 'forecast:2026-10:2026-11', recordedMonth: '2026-10', targetMonth: '2026-11', expected: 150000, low: null, high: null, inflow: null, outflow: null, recordedAt: '2026-10-01T00:00:00.000Z', deleted: false },
     ],
+    assets: [
+      { id: 'asset:2026-11-30:자산:가짜 통장', date: '2026-11-30', group: '자산', kind: '자유입출금', name: '가짜 통장', amount: 1200000, principal: null, rate: null, interest: null, deleted: false },
+      { id: 'asset:2026-11-30:투자:모의 주식', date: '2026-11-30', group: '투자', kind: '주식', name: '모의 주식', amount: 1100000, principal: 1000000, rate: -2.35, interest: null, deleted: false },
+      { id: 'asset:2026-11-30:부채:예시 대출', date: '2026-11-30', group: '부채', kind: '신용대출', name: '예시 대출', amount: 5000000, principal: 8000000, rate: null, interest: 4.5, deleted: true },
+    ],
   };
 }

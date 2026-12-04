@@ -7,7 +7,7 @@ import { sampleLedger } from './fixture';
 
 describe('schema', () => {
   it('탭 이름은 PLAN 5장과 같다', () => {
-    expect(ALL_TABS).toEqual(['설정', '통장', '월배분', '이체', '고정지출', '일정', '지출', '월말', '카테고리', '즐겨찾기', '멤버', '여행', '수입계획', '예측기록']);
+    expect(ALL_TABS).toEqual(['설정', '통장', '월배분', '이체', '고정지출', '일정', '지출', '월말', '카테고리', '즐겨찾기', '멤버', '여행', '수입계획', '예측기록', '자산현황']);
     expect(canonicalHeaders('transfers')).toEqual([
       'id', '날짜', '종류', '출금통장', '입금통장', '금액', '상태', '월배분id', '메모', '작성자', '생성일시', '수정일시', '삭제됨', '보냄',
     ]);
@@ -30,6 +30,36 @@ describe('schema', () => {
       { id: 'forecast:2026-11:2026-11', recordedMonth: '2026-11', targetMonth: '2026-11', expected: 150000, low: null, high: null, inflow: null, outflow: null, recordedAt: null, deleted: false },
       { id: 'forecast:2026-11:2026-12', recordedMonth: '2026-11', targetMonth: '2026-12', expected: -20000, low: -10000, high: -30000, inflow: null, outflow: null, recordedAt: '2026-11-01T00:00:00.000Z', deleted: false },
     ]);
+  });
+
+  it('자산현황: 머리글 · 빈 칸은 null · 모르는 구분은 자산 · 수익률은 소수 둘째 자리', () => {
+    expect(canonicalHeaders('assets')).toEqual(['id', '기준일', '구분', '종류', '이름', '금액', '원금', '수익률', '금리', '삭제됨']);
+    const rows = decodeTable('assets', [
+      ['이름', 'id', '기준일', '구분', '금액', '수익률'],
+      ['가짜 통장', 'asset:2026-12-05:자산:가짜 통장', 46361, '', '1,000원', ''],
+      ['모의 주식', 'asset:2026-12-05:투자:모의 주식', '2026-12-05', '투자', 1100000, '10.456%'],
+    ]);
+    expect(rows).toEqual([
+      { id: 'asset:2026-12-05:자산:가짜 통장', date: '2026-12-05', group: '자산', kind: '', name: '가짜 통장', amount: 1000, principal: null, rate: null, interest: null, deleted: false },
+      { id: 'asset:2026-12-05:투자:모의 주식', date: '2026-12-05', group: '투자', kind: '', name: '모의 주식', amount: 1100000, principal: null, rate: 10.46, interest: null, deleted: false },
+    ]);
+  });
+
+  it('설정 엑셀가져오기: JSON 한 칸으로 쓰고 읽어요 · 빈 값은 없음', () => {
+    const prefs = {
+      map: { 식비: 'c1', 종교: '' as const },
+      last: '2026-11-30',
+      skipped: ['2026-11-01T09:00:00:-1000:abcdefg'],
+      rules: [{ kind: 'content' as const, value: '하이패스' }],
+      uploads: { 'minji@example.com': { at: '2026-12-04', from: '2026-11-01', to: '2026-11-30' } },
+    };
+    const rows = encodeSettings({ ...decodeSettings([]).settings, bankImport: prefs });
+    const cell = rows.find((r) => r[0] === '엑셀가져오기')![1];
+    expect(typeof cell).toBe('string');
+    expect(decodeSettings(rows).settings.bankImport).toEqual(prefs);
+    expect(decodeSettings([['엑셀가져오기', '']]).settings.bankImport).toBeUndefined();
+    expect(decodeSettings([['엑셀가져오기', '{깨진']]).settings.bankImport).toBeUndefined();
+    expect(encodeSettings(decodeSettings([]).settings).find((r) => r[0] === '엑셀가져오기')?.[1]).toBe('');
   });
 
   it.each(TABLE_NAMES)('%s 행 왕복 변환', (table) => {

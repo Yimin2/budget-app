@@ -128,7 +128,7 @@ describe('SheetsBackend.create', () => {
     expect(create!.auth).toBe('Bearer token');
     expect(values!.url.pathname).toBe('/v4/spreadsheets/sheet-1/values:batchUpdate');
     expect(values!.body.valueInputOption).toBe('RAW');
-    expect(values!.body.data).toHaveLength(14);
+    expect(values!.body.data).toHaveLength(ALL_TABS.length);
     expect(g.tabs.get('통장')![0]).toEqual(canonicalHeaders('accounts'));
     expect(g.tabs.get('설정')![0]).toEqual(['키', '값']);
   });
@@ -445,6 +445,21 @@ describe('검증된 결함 회귀', () => {
     await repo.insert('forecasts', [{ ...row, expected: 1 }]);
     expect(g.tabs.get('예측기록')!.map((r) => r[0])).toEqual(['id', row.id]);
     expect((await repo.load()).forecasts).toEqual([row]);
+  });
+
+  it('자산현황 탭이 없는 예전 가계부: 불러올 때 탭을 만들고, 같은 기준일 줄은 덮어써요 (늘지 않아요)', async () => {
+    const { g, backend } = setup();
+    await backend.create(sampleLedger());
+    g.tabs.delete('자산현황');
+    const repo = backend.open(ref);
+    const data = await repo.load();
+    expect(data.assets).toEqual([]);
+    expect(g.tabs.get('자산현황')).toEqual([canonicalHeaders('assets')]);
+    const row = sampleLedger().assets![0]!;
+    await repo.upsertMany('assets', [row]);
+    await repo.upsertMany('assets', [{ ...row, amount: 1 }]);
+    expect(g.tabs.get('자산현황')!.map((r) => r[0])).toEqual(['id', row.id]);
+    expect((await repo.load()).assets).toEqual([{ ...row, amount: 1 }]);
   });
 
   it('예전 예측기록 탭(들어올 · 나갈 돈 열 없음)도 읽고, 빈 칸은 null', async () => {

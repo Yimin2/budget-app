@@ -8,6 +8,7 @@ import type {
   RuleKind, TransferKind, TransferStatus, TripItem,
 } from '@/domain/types';
 import { TRIP_ITEMS, TRIP_ITEM_LABELS } from '@/domain/trips';
+import { decodeBankPrefs, encodeBankPrefs } from '@/domain/bankImport';
 import type { TableName, TableRows } from './types';
 
 /** 시트에 쓰는 셀 값. 빈 셀은 '' */
@@ -31,11 +32,12 @@ export const TAB_NAMES: Record<TableName, string> = {
   trips: '여행',
   incomePlans: '수입계획',
   forecasts: '예측기록',
+  assets: '자산현황',
 };
 
 export const TABLE_NAMES: TableName[] = [
   'accounts', 'rules', 'transfers', 'fixedExpenses', 'events', 'expenses',
-  'monthEnds', 'categories', 'favorites', 'members', 'trips', 'incomePlans', 'forecasts',
+  'monthEnds', 'categories', 'favorites', 'members', 'trips', 'incomePlans', 'forecasts', 'assets',
 ];
 
 /** 시트 탭 순서 (설정이 맨 앞) */
@@ -451,6 +453,24 @@ export const subItemsCodec: Codec = {
   },
 };
 
+/** 소수 칸 (수익률 · 금리 %). 빈 칸 · 숫자가 아닌 값 = null, 소수 둘째 자리까지 */
+const optDecimal: Codec = {
+  enc: (v) => (typeof v === 'number' && Number.isFinite(v) ? v : ''),
+  dec: (c) => {
+    if (isBlank(c) || typeof c === 'boolean') return null;
+    const n = typeof c === 'number' ? c : Number(String(c).replace(/[,\s%]/g, ''));
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  },
+};
+/** 자산현황 구분: 자산 · 부채 · 투자. 빈 칸 · 모르는 값 = 자산 */
+const assetGroup: Codec = {
+  enc: (v) => (v === '부채' || v === '투자' ? v : '자산'),
+  dec: (c) => {
+    const s = isBlank(c) ? '' : String(c).replace(/\s/g, '');
+    return s === '부채' || s === '투자' ? s : '자산';
+  },
+};
+
 /* ---------- 탭 정의 ---------- */
 
 export interface ColumnDef {
@@ -639,6 +659,17 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('recordedAt', '기록일시', optTs), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },
+  // 자산 · 대출 현황 (엑셀 내역 올리기, PLAN 4-16): id = asset:<기준일>:<구분>:<이름>. 같은 기준일에 다시 올리면 덮어써요.
+  // 원금 · 수익률 · 금리는 빈 칸이어도 돼요 (없는 값으로 읽는다)
+  assets: {
+    table: 'assets', tab: TAB_NAMES.assets, key: 'id',
+    columns: [
+      c('id', 'id', str), c('date', '기준일', date, ['날짜']), c('group', '구분', assetGroup),
+      c('kind', '종류', str), c('name', '이름', str, ['상품명']), c('amount', '금액', int, ['잔액', '평가금액']),
+      c('principal', '원금', optInt), c('rate', '수익률', optDecimal), c('interest', '금리', optDecimal),
+      c('deleted', '삭제됨', bool, ['삭제']),
+    ],
+  },
 };
 
 /* ---------- 머리글 매핑 ---------- */
@@ -823,6 +854,12 @@ export const SETTINGS_DEFS: SettingDef[] = [
       enc: (v) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : ''),
       dec: (c) => (isBlank(c) ? undefined : (toYearMonth(c) ?? undefined)),
     },
+  },
+  // 엑셀 내역 올리기 (PLAN 4-16): 카테고리 짝 · 지난번 올린 날 · 뺀 줄 · 늘 빼는 규칙 (JSON 한 칸). 빈 값 = 없음
+  {
+    field: 'bankImport',
+    key: '엑셀가져오기',
+    codec: { enc: (v) => encodeBankPrefs(v as never), dec: (c) => decodeBankPrefs(c) },
   },
 ];
 

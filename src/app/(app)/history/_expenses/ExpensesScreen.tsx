@@ -17,6 +17,7 @@ import {
 } from './selectors';
 import styles from './expenses.module.css';
 import { ownerLabel } from '../../settings/helpers';
+import { BankImportPanel } from '../_import/BankImportPanel';
 
 type DialogState = { mode: 'add' } | { mode: 'edit'; expense: Expense } | null;
 
@@ -34,6 +35,8 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
   const initialCategory = params?.get('category') || null;
   const openNew = params?.get('new') === '1';
   const [dialog, setDialog] = useState<DialogState>(openNew ? { mode: 'add' } : null);
+  // 엑셀 내역 올리기 (?import=banksalad 로 바로 열어요 — 설정 › 가져오기에서 와요)
+  const [importOpen, setImportOpen] = useState(params?.get('import') === 'banksalad');
 
   // ?new=1 은 한 번만 쓰고 주소에서 지워요 (새로고침해도 다시 열리지 않게)
   useEffect(() => {
@@ -50,14 +53,21 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
         title="내역"
         subtitle="지출을 날짜별로 모아 보고, 눌러서 고칠 수 있어요"
         actions={
-          <Button icon="plus" disabled={!ready} onClick={() => setDialog({ mode: 'add' })}>
-            지출 추가
-          </Button>
+          <>
+            <Button variant="outline" icon="upload" disabled={!ready} aria-expanded={importOpen} onClick={() => setImportOpen((v) => !v)}>
+              엑셀 올리기
+            </Button>
+            <Button icon="plus" disabled={!ready} onClick={() => setDialog({ mode: 'add' })}>
+              지출 추가
+            </Button>
+          </>
         }
       />
       {switcher}
       <RequireLedger skeleton={<ExpensesSkeleton />}>
         {(ledger) => (
+          <>
+          {importOpen ? <BankImportPanel ledger={ledger} onClose={() => setImportOpen(false)} /> : null}
           <ExpensesView
             ledger={ledger}
             initialMonth={initialMonth}
@@ -66,6 +76,7 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
             dialog={dialog}
             setDialog={setDialog}
           />
+          </>
         )}
       </RequireLedger>
     </div>

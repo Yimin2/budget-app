@@ -1,6 +1,6 @@
 import type { SharingList } from '@/domain/members';
 import type {
-  Account, AllocationRule, Category, Expense, Favorite, FixedExpense, ForecastSnapshot, LedgerData, LedgerKind,
+  Account, AllocationRule, AssetSnapshotRow, Category, Expense, Favorite, FixedExpense, ForecastSnapshot, LedgerData, LedgerKind,
   IncomePlan, LedgerSettings, Member, MonthEnd, PlannedEvent, Transfer, Trip,
 } from '@/domain/types';
 
@@ -18,6 +18,7 @@ export interface TableRows {
   trips: Trip;
   incomePlans: IncomePlan;
   forecasts: ForecastSnapshot;
+  assets: AssetSnapshotRow;
 }
 export type TableName = keyof TableRows;
 
