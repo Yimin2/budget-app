@@ -7,6 +7,7 @@ import type {
   Trip, TripItem, TripStatus, Verdict, Won, YearMonth,
 } from '@/domain/types';
 import type { TripInput } from '@/domain/trips';
+import type { MonthEndOverChoice } from '@/domain/monthEnd';
 import type { InstallmentInput, InstallmentPatch } from '@/domain/installments';
 import type { ImportFile, ImportPlan } from '@/domain/importFile';
 import type { Settlement } from '@/domain/settlement';
@@ -382,19 +383,17 @@ export interface LedgerApi {
   undoCategoryMerge(plan: CategoryMergePlan): Promise<void>;
   // 월말
   /**
-   * 지난달 남은 생활비(남은 항목)를 보낼 곳. 넘친 항목은 무엇을 골라도 다음 달 같은 항목에서 빠져요.
-   * excludedKeys(monthEndItemKey)를 주면 그 항목만 choice(저수지 · 용돈)로 보내고 나머지는 다음 달로 넘겨요 — 그달만, 설정으로 남기지 않아요.
-   * forMonth 를 주면 그 달이 아직 처리 전일 때만 적어요 (다시 눌러도 늘어나지 않게)
-   */
-  /**
    * 월말 정하기. excludedKeys = 보낼 항목, keptKeys = 안 넘길 항목 (monthEndItemKey, 그달만). 나머지 남은 항목은 다음 달로 넘겨요.
-   * choice 는 보낼 곳(저수지 · 용돈), 보낼 항목이 없으면 이월 · 그대로
+   * choice 는 보낼 곳(저수지 · 용돈), 보낼 항목이 없으면 이월 · 그대로.
+   * overflow = 넘친 항목 중 채울 항목 · 안 뺄 항목 · 채울 곳 (그달만). 나머지 넘친 항목은 다음 달 같은 항목에서 빼요.
+   * forMonth 를 주면 그 달이 아직 처리 전일 때만 적어요 (다시 눌러도 늘어나지 않게)
    */
   decideMonthEnd(
     choice: 'reservoir' | 'carryover' | 'allowance' | 'keep',
     excludedKeys?: readonly string[] | null,
     forMonth?: YearMonth | null,
     keptKeys?: readonly string[] | null,
+    overflow?: MonthEndOverChoice | null,
   ): Promise<void>;
   // 멤버
   /** 멤버 초대. incomeAccountId 를 주면 그 수입통장과 이어요 (linkMemberAccount) */

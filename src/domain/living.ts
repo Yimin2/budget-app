@@ -1,5 +1,5 @@
 import { addDays, addMonths, compareMonth, daysInMonth, daysLeftInMonth, formatDateKo, isMonthActive, isValidMonth, monthOf } from './dates';
-import { activeAccountsSorted, livingAccountIdsFor } from './internal';
+import { activeAccountsSorted, livingAccountIdsFor, subtractedOverItems } from './internal';
 import { orderedCategories } from './categories';
 import { livingOwnerName } from './household';
 import { floorTo100, formatWon } from './money';
@@ -171,13 +171,16 @@ interface Bucket {
 function carryItems(data: LedgerData, month: YearMonth, accountId: Id | null, primary: Id | null): MonthEndItem[] {
   const prev = data.monthEnds.find((m) => m.month === addMonths(month, -1) && m.choice !== 'pending');
   if (!prev) return [];
-  // 이월이면 모든 항목, 저수지 · 용돈으로 보냈거나 그대로 둔 달은 넘친 항목 + 그달 골라 넘긴 남은 항목만 (안 넘긴 항목은 더하지 않아요)
-  // (넘친 돈은 언제나 다음 달에서 빼요, overCarried 기록만)
+  // 이월이면 남은 항목 모두, 저수지 · 용돈으로 보냈거나 그대로 둔 달은 그달 골라 넘긴 남은 항목만 (안 넘긴 항목은 더하지 않아요)
+  // 넘친 항목은 '다음 달에서 빼기'로 둔 것만 빼요: 채운 항목(이체로 메움) · 안 뺀 항목은 빼지 않아요 (overCarried 기록 · 이월만)
   if (prev.choice !== 'carryover' && !prev.overCarried) return [];
   const all: MonthEndItem[] =
     prev.items && prev.items.length > 0 ? prev.items : prev.leftover !== 0 && prev.choice === 'carryover' ? [{ categoryId: null, leftover: prev.leftover }] : [];
+  const over = new Set(subtractedOverItems({ ...prev, items: all }));
   const carried =
-    prev.choice === 'carryover' ? all : [...all.filter((i) => i.leftover < 0), ...(prev.carried ?? []).filter((i) => i.leftover > 0)];
+    prev.choice === 'carryover'
+      ? all.filter((i) => i.leftover > 0 || over.has(i))
+      : [...all.filter((i) => over.has(i)), ...(prev.carried ?? []).filter((i) => i.leftover > 0)];
   return carried.filter((i) => (i.accountId ? i.accountId === accountId : accountId === primary));
 }
 

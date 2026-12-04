@@ -1,6 +1,7 @@
 import { account, emptyLedger, expense, fixed } from './_fixtures';
 import {
-  allowanceTargets, autoMonthEnds, decideMonthEnd, monthEndItemKey, monthEndOutcome, monthEndSummaryText, pendingMonthEnd, splitMonthEnd,
+  allowanceFillSources, allowanceTargets, decideMonthEnd, monthEndItemKey, monthEndOutcome, monthEndOverOutcome, monthEndOverText,
+  monthEndSummaryText, pendingMonthEnd, splitMonthEnd, splitMonthEndOver,
 } from './monthEnd';
 import { computeLiving } from './living';
 import { isCountedTransfer } from './balances';
@@ -30,15 +31,18 @@ describe('pendingMonthEnd', () => {
     d.monthEnds[0]!.choice = 'reservoir';
     expect(pendingMonthEnd(d, '2026-11-02')).toBeNull();
   });
-  it('nothing to ask when only overspent (auto-recorded), null when ledger created this month', () => {
+  it('asks about an overspent-only month too (2026-12), null when ledger created this month', () => {
     const d = base();
     d.expenses.push(expense({ date: '2026-10-20', amount: 100_000, accountId: fixedAcc.id }));
-    expect(pendingMonthEnd(d, '2026-11-02')).toMatchObject({ month: '2026-10', leftover: 0, over: -37_000 });
-    const auto = autoMonthEnds(d, '2026-11-02', 'NOW');
-    expect(auto).toEqual([
-      { month: '2026-10', leftover: 0, choice: 'carryover', decidedBy: null, decidedAt: 'NOW', overCarried: true, items: [{ categoryId: null, leftover: -37_000 }] },
-    ]);
-    d.monthEnds.push(...auto);
+    const p = pendingMonthEnd(d, '2026-11-02')!;
+    expect(p).toMatchObject({ month: '2026-10', leftover: 0, over: -37_000 });
+    // 고르지 않으면(모두 다음 달에서 빼기) 예전 자동 기록과 같아요
+    const r = decideMonthEnd(d, p.month, p.leftover, 'carryover', 'a', 'NOW', p.items);
+    expect(r.monthEnd).toEqual({
+      month: '2026-10', leftover: 0, choice: 'carryover', decidedBy: 'a', decidedAt: 'NOW', overCarried: true, items: [{ categoryId: null, leftover: -37_000 }],
+    });
+    expect(r.transfers).toEqual([]);
+    d.monthEnds.push(r.monthEnd);
     expect(pendingMonthEnd(d, '2026-11-02')).toBeNull();
     // 넘친 37,000원은 이번 달 생활비에서 빠져요
     expect(computeLiving(d, '2026-11-01').monthBudget).toBe(563_000);
@@ -418,5 +422,235 @@ describe('월말 항목마다 넘기기 · 보내기 · 안 넘기기', () => {
     expect(pendingMonthEnd(d, '2026-11-02')).toBeNull();
     expect(Object.keys(a.monthEnd).sort()).toEqual(['carried', 'choice', 'decidedAt', 'decidedBy', 'items', 'kept', 'leftover', 'month', 'overCarried']);
     expect(d.settings).toEqual(ledger().settings);
+  });
+});
+
+describe('넘친 항목마다 다음 달에서 빼기 · 채우기 · 안 빼기', () => {
+  const cats = [
+    { id: 'food', name: '식비', icon: 'utensils', defaultAccountRole: 'fixed' as const, order: 0, deleted: false },
+    { id: 'shop', name: '쇼핑', icon: 'bag', defaultAccountRole: 'fixed' as const, order: 1, deleted: false },
+    { id: 'cafe', name: '카페', icon: 'coffee', defaultAccountRole: 'fixed' as const, order: 2, deleted: false },
+    { id: 'gift', name: '선물', icon: 'gift', defaultAccountRole: 'fixed' as const, order: 3, deleted: false },
+  ];
+  const ledger = (): LedgerData =>
+    emptyLedger({
+      settings: { name: '테스트', kind: 'shared', sharedLedgerId: null, schemaVersion: 1, createdAt: '2026-10-01T00:00:00.000Z' },
+      accounts: [fixedAcc, reservoir],
+      categories: cats,
+      fixedExpenses: [
+        fixed({ kind: 'living', name: '식비', amount: 300_000, accountId: fixedAcc.id, categoryId: 'food', startMonth: '2026-10' }),
+        fixed({ kind: 'living', name: '쇼핑', amount: 100_000, accountId: fixedAcc.id, categoryId: 'shop', spread: 'monthly', startMonth: '2026-10' }),
+        fixed({ kind: 'living', name: '카페', amount: 50_000, accountId: fixedAcc.id, categoryId: 'cafe', spread: 'monthly', startMonth: '2026-10' }),
+        fixed({ kind: 'living', name: '선물', amount: 40_000, accountId: fixedAcc.id, categoryId: 'gift', spread: 'monthly', startMonth: '2026-10' }),
+      ],
+      expenses: [
+        expense({ date: '2026-10-10', amount: 268_000, accountId: fixedAcc.id, categoryId: 'food' }), // 3.2만 남음
+        expense({ date: '2026-10-12', amount: 120_000, accountId: fixedAcc.id, categoryId: 'shop' }), // 2만 넘음
+        expense({ date: '2026-10-14', amount: 80_000, accountId: fixedAcc.id, categoryId: 'cafe' }), // 3만 넘음
+        expense({ date: '2026-10-16', amount: 50_000, accountId: fixedAcc.id, categoryId: 'gift' }), // 1만 넘음
+      ],
+    });
+  const food = monthEndItemKey({ categoryId: 'food' });
+  const shop = monthEndItemKey({ categoryId: 'shop' });
+  const cafe = monthEndItemKey({ categoryId: 'cafe' });
+  const gift = monthEndItemKey({ categoryId: 'gift' });
+  const nov = (d: LedgerData) => computeLiving(d, '2026-11-02').items.map((i) => [i.categoryId, i.carryIn, i.monthBudget]);
+  const apply = (d: LedgerData, r: ReturnType<typeof decideMonthEnd>) => {
+    d.monthEnds.push(r.monthEnd);
+    d.transfers.push(...r.transfers);
+    return d;
+  };
+  const note = (d: LedgerData) => livingAllocationNotes(livingAllocationForMonth(d, '2026-11-02', fixedAcc.id, '2026-11'), '2026-11-02');
+  const decide = (d: LedgerData, overflow: Parameters<typeof decideMonthEnd>[9], picked: 'carryover' | 'reservoir' | 'keep' = 'carryover', send: string[] | null = null, keep: string[] | null = null) => {
+    const p = pendingMonthEnd(d, '2026-11-02')!;
+    return decideMonthEnd(d, p.month, p.leftover, picked, 'a', 'NOW', p.items, send, keep, overflow);
+  };
+
+  it('나누기: 채울 항목 · 안 뺄 항목 · 나머지는 빼기, 남은 항목은 어디에도 없어요', () => {
+    const p = pendingMonthEnd(ledger(), '2026-11-02')!;
+    expect([p.leftover, p.over]).toEqual([32_000, -60_000]);
+    const s = splitMonthEndOver(p.items, [cafe, food], [gift]);
+    expect([s.subtracted.map((i) => i.name), s.filled.map((i) => i.name), s.kept.map((i) => i.name)]).toEqual([['쇼핑'], ['카페'], ['선물']]);
+    expect([s.subtractedTotal, s.filledTotal, s.keptTotal]).toEqual([20_000, 30_000, 10_000]);
+    expect(splitMonthEndOver(p.items, [gift], [gift]).kept.map((i) => i.name)).toEqual(['선물']);
+    // 처음엔 모두 빼기
+    expect(splitMonthEndOver(p.items).subtractedTotal).toBe(60_000);
+  });
+
+  it('다음 달에서 빼기만 (고르지 않음): 예전과 같아요 — 채운항목 · 안뺀항목 없이 넘친 항목을 모두 빼요', () => {
+    const d = ledger();
+    const r = decide(d, { fillKeys: [], keptKeys: [], fillFrom: 'reservoir' });
+    expect(r).toEqual(decide(ledger(), null));
+    expect(r.monthEnd.filled).toBeUndefined();
+    expect(r.monthEnd.overKept).toBeUndefined();
+    expect(r.monthEnd.fillFrom).toBeUndefined();
+    apply(d, r);
+    expect(nov(d)).toEqual([['food', 32_000, 332_000], ['shop', -20_000, 80_000], ['cafe', -30_000, 20_000], ['gift', -10_000, 30_000]]);
+    expect(monthEndOverOutcome(r.monthEnd)).toEqual({ subtracted: 60_000, filled: 0, kept: 0 });
+    expect(note(d)).toContain('10월 넘은 돈 60,000원은 11월 예산에서 빼요');
+  });
+
+  it('모두 채우기 (저수지): 저수지 → 생활비 통장 이체 한 건(monthend:<월>:fill), 다음 달 예산은 줄지 않아요', () => {
+    const d = ledger();
+    const r = decide(d, { fillKeys: [shop, cafe, gift], fillFrom: 'reservoir' });
+    expect(r.monthEnd).toMatchObject({
+      choice: 'carryover', fillFrom: 'reservoir',
+      filled: [{ categoryId: 'shop', leftover: -20_000 }, { categoryId: 'cafe', leftover: -30_000 }, { categoryId: 'gift', leftover: -10_000 }],
+    });
+    expect(r.monthEnd.overKept).toBeUndefined();
+    expect(r.transfer).toBeNull();
+    expect(r.transfers.map((t) => [t.id, t.fromAccountId, t.toAccountId, t.amount, t.date, t.status])).toEqual([
+      ['monthend:2026-10:fill', reservoir.id, fixedAcc.id, 60_000, '2026-11-01', 'done'],
+    ]);
+    apply(d, r);
+    expect(isCountedTransfer(d, r.transfers[0]!)).toBe(true);
+    expect(nov(d)).toEqual([['food', 32_000, 332_000], ['shop', 0, 100_000], ['cafe', 0, 50_000], ['gift', 0, 40_000]]);
+    expect(monthEndOverOutcome(r.monthEnd)).toEqual({ subtracted: 0, filled: 60_000, kept: 0 });
+    expect(note(d)).toContain('10월 넘친 60,000원은 저수지에서 채웠어요');
+    expect(pendingMonthEnd(d, '2026-11-02')).toBeNull();
+  });
+
+  it('모두 안 빼기: 이체 없음 · 다음 달은 평소 예산 그대로 (넘친 돈은 통장에 마이너스로)', () => {
+    const d = ledger();
+    const r = decide(d, { keptKeys: [shop, cafe, gift] });
+    expect(r.monthEnd.overKept?.map((i) => [i.categoryId, i.leftover])).toEqual([['shop', -20_000], ['cafe', -30_000], ['gift', -10_000]]);
+    expect(r.monthEnd.filled).toBeUndefined();
+    expect(r.transfers).toEqual([]);
+    apply(d, r);
+    expect(nov(d)).toEqual([['food', 32_000, 332_000], ['shop', 0, 100_000], ['cafe', 0, 50_000], ['gift', 0, 40_000]]);
+    expect(monthEndOverOutcome(r.monthEnd)).toEqual({ subtracted: 0, filled: 0, kept: 60_000 });
+    expect(note(d)).toContain('10월 넘친 60,000원은 안 뺐어요');
+  });
+
+  it('섞기: 남은 항목은 보내고 넘친 항목은 빼기 · 채우기 · 안 빼기 하나씩 — 보내는 이체와 채우는 이체 id 가 겹치지 않아요', () => {
+    const d = ledger();
+    const r = decide(d, { fillKeys: [cafe], keptKeys: [gift], fillFrom: 'reservoir' }, 'reservoir', [food]);
+    expect(r.monthEnd).toMatchObject({
+      choice: 'reservoir', leftover: 32_000, fillFrom: 'reservoir',
+      filled: [{ categoryId: 'cafe', leftover: -30_000 }],
+      overKept: [{ categoryId: 'gift', leftover: -10_000 }],
+    });
+    expect(r.transfers.map((t) => [t.id, t.fromAccountId, t.toAccountId, t.amount])).toEqual([
+      ['monthend:2026-10', fixedAcc.id, reservoir.id, 32_000],
+      ['monthend:2026-10:fill', reservoir.id, fixedAcc.id, 30_000],
+    ]);
+    expect(r.transfer?.id).toBe('monthend:2026-10');
+    apply(d, r);
+    expect(r.transfers.every((t) => isCountedTransfer(d, t))).toBe(true);
+    expect(nov(d)).toEqual([['food', 0, 300_000], ['shop', -20_000, 80_000], ['cafe', 0, 50_000], ['gift', 0, 40_000]]);
+    const o = monthEndOverOutcome(r.monthEnd);
+    expect(o).toEqual({ subtracted: 20_000, filled: 30_000, kept: 10_000 });
+    expect(monthEndSummaryText(monthEndOutcome(r.monthEnd), '11월', '저수지', { ...o, from: '저수지' })).toBe(
+      '32,000원은 저수지로 보냈어요. 넘친 돈 중 20,000원은 11월 예산에서 빼고, 30,000원은 저수지에서 채우고, 10,000원은 안 뺐어요',
+    );
+    expect(note(d)).toEqual(
+      expect.arrayContaining([
+        '10월 남은 돈 32,000원은 저수지로 보냈어요',
+        '10월 넘친 돈 중 20,000원은 11월 예산에서 빼고, 30,000원은 저수지에서 채우고, 10,000원은 안 뺐어요',
+      ]),
+    );
+
+    // 남은 항목 넘기기 + 넘친 항목 채우기 하나: 이월 그대로, 채운 항목만 이체
+    const d2 = ledger();
+    const r2 = decide(d2, { fillKeys: [shop], fillFrom: 'reservoir' });
+    expect(r2.monthEnd.choice).toBe('carryover');
+    expect(r2.transfers.map((t) => [t.id, t.amount])).toEqual([['monthend:2026-10:fill', 20_000]]);
+    apply(d2, r2);
+    expect(nov(d2)).toEqual([['food', 32_000, 332_000], ['shop', 0, 100_000], ['cafe', -30_000, 20_000], ['gift', -10_000, 30_000]]);
+    // 남은 항목 그대로 + 넘친 항목 안 빼기
+    const r3 = decide(ledger(), { keptKeys: [cafe] }, 'keep', [], [food]);
+    expect(r3.monthEnd).toMatchObject({ choice: 'keep', kept: [{ categoryId: 'food' }], overKept: [{ categoryId: 'cafe' }] });
+    expect(r3.transfers).toEqual([]);
+  });
+
+  it('채울 곳이 없으면(저수지 없음 · 용돈 통장 없음) 채우기 항목은 다음 달에서 빼요', () => {
+    const d = { ...ledger(), accounts: [fixedAcc] };
+    const r = decide(d, { fillKeys: [shop], fillFrom: 'reservoir' });
+    expect(r.monthEnd.filled).toBeUndefined();
+    expect(r.monthEnd.fillFrom).toBeUndefined();
+    expect(r.transfers).toEqual([]);
+    const r2 = decide(ledger(), { fillKeys: [shop], fillFrom: null });
+    expect(r2.monthEnd.filled).toBeUndefined();
+    expect(allowanceFillSources(ledger(), '2026-10', pendingMonthEnd(ledger(), '2026-11-02')!.items)).toBeNull();
+  });
+
+  it('개인 용돈에서 채우기: 사람마다 주인의 용돈 통장 → 그 생활비 통장 (monthend:<월>:fill · :fill@<통장id>)', () => {
+    const garam = account('fixed', { id: 'liv-g', name: '생활비(가람)', ownerName: '가람' });
+    const narae = account('fixed', { id: 'liv-n', name: '생활비(나래)', order: 1, ownerName: '나래' });
+    const alG = account('allowance', { id: 'al-g', name: '가람 용돈', order: 4, ownerName: '가람' });
+    const alN = account('allowance', { id: 'al-n', name: '나래 용돈', order: 5, ownerName: '나래' });
+    const d = emptyLedger({
+      settings: { name: '테스트', kind: 'shared', sharedLedgerId: null, schemaVersion: 1, createdAt: '2026-10-01T00:00:00.000Z' },
+      accounts: [garam, narae, alG, alN, reservoir],
+      categories: [cats[0]!],
+      fixedExpenses: [
+        fixed({ kind: 'living', amount: 100_000, accountId: garam.id, categoryId: 'food', startMonth: '2026-10' }),
+        fixed({ kind: 'living', amount: 100_000, accountId: narae.id, categoryId: 'food', startMonth: '2026-10' }),
+      ],
+      expenses: [
+        expense({ date: '2026-10-05', amount: 130_000, accountId: garam.id, categoryId: 'food' }),
+        expense({ date: '2026-10-06', amount: 115_000, accountId: narae.id, categoryId: 'food' }),
+      ],
+    });
+    const p = pendingMonthEnd(d, '2026-11-02')!;
+    expect([p.leftover, p.over]).toEqual([0, -45_000]);
+    expect(allowanceFillSources(d, p.month, p.items)?.map((t) => [t.to, t.from.id, t.amount])).toEqual([
+      ['liv-g', 'al-g', 30_000],
+      ['liv-n', 'al-n', 15_000],
+    ]);
+    const r = decideMonthEnd(d, p.month, p.leftover, 'carryover', 'a', 'NOW', p.items, null, null, { fillKeys: p.items.map(monthEndItemKey), fillFrom: 'allowance' });
+    expect(r.monthEnd.fillFrom).toBe('allowance');
+    expect(r.transfers.map((t) => [t.id, t.fromAccountId, t.toAccountId, t.amount])).toEqual([
+      ['monthend:2026-10:fill', 'al-g', 'liv-g', 30_000],
+      ['monthend:2026-10:fill@liv-n', 'al-n', 'liv-n', 15_000],
+    ]);
+    apply(d, r);
+    expect(r.transfers.every((t) => isCountedTransfer(d, t))).toBe(true);
+    expect(computeLiving(d, '2026-11-02').monthBudget).toBe(200_000);
+    expect(livingAllocationNotes(livingAllocationForMonth(d, '2026-11-02', 'liv-n', '2026-11'), '2026-11-02')).toContain(
+      '10월 넘친 15,000원은 개인 용돈에서 채웠어요',
+    );
+    // 용돈 통장이 없는 사람이 있으면 개인 용돈은 고를 수 없어요
+    expect(allowanceFillSources({ ...d, accounts: [garam, narae, alG, reservoir] }, p.month, p.items)).toBeNull();
+  });
+
+  it('예전 행(채운항목 · 안뺀항목 없음)은 넘친 항목을 모두 다음 달에서 빼요, 채우기 이체는 행에 채운 항목이 있을 때만 잔액에 들어가요', () => {
+    const d = ledger();
+    d.monthEnds.push({
+      month: '2026-10', leftover: 32_000, choice: 'carryover', decidedBy: 'a', decidedAt: 'x', overCarried: true,
+      items: [{ categoryId: 'food', leftover: 32_000 }, { categoryId: 'shop', leftover: -20_000 }, { categoryId: 'cafe', leftover: -30_000 }, { categoryId: 'gift', leftover: -10_000 }],
+    });
+    expect(nov(d)).toEqual([['food', 32_000, 332_000], ['shop', -20_000, 80_000], ['cafe', -30_000, 20_000], ['gift', -10_000, 30_000]]);
+    expect(monthEndOverOutcome(d.monthEnds[0]!)).toEqual({ subtracted: 60_000, filled: 0, kept: 0 });
+    // 넘친돈이월 없는 더 예전 저수지 행: 빼지 않아요
+    expect(monthEndOverOutcome({ choice: 'reservoir', items: [{ categoryId: 'shop', leftover: -20_000 }] })).toEqual({ subtracted: 0, filled: 0, kept: 0 });
+    // 행에 채운 항목이 없으면(다른 사람이 먼저 빼기로 골랐으면) 채우기 이체는 잔액에 들어가지 않아요
+    const fill = decide(ledger(), { fillKeys: [shop], fillFrom: 'reservoir' }).transfers[0]!;
+    d.transfers.push(fill);
+    expect(isCountedTransfer(d, fill)).toBe(false);
+  });
+
+  it('다시 적어도 같은 행 · 같은 이체 id 라 늘어나지 않고, 처리한 달은 다시 묻지 않아요', () => {
+    const d = ledger();
+    const a = decide(d, { fillKeys: [cafe], keptKeys: [gift], fillFrom: 'reservoir' }, 'reservoir', [food]);
+    const b = decide(d, { fillKeys: [cafe], keptKeys: [gift], fillFrom: 'reservoir' }, 'reservoir', [food]);
+    expect(b).toEqual(a);
+    expect(new Set(a.transfers.map((t) => t.id)).size).toBe(a.transfers.length);
+    apply(d, a);
+    expect(pendingMonthEnd(d, '2026-11-02')).toBeNull();
+    // 항목별 설정은 남기지 않아요
+    expect(d.settings).toEqual(ledger().settings);
+  });
+
+  it('넘친 돈 문장', () => {
+    expect(monthEndOverText({ subtracted: 20_000, filled: 0, kept: 0 }, '이번 달', '저수지')).toBe('넘친 20,000원은 이번 달 예산에서 빼요');
+    expect(monthEndOverText({ subtracted: 0, filled: 30_000, kept: 10_000 }, '이번 달', '개인 용돈')).toBe(
+      '넘친 돈 중 30,000원은 개인 용돈에서 채우고 10,000원은 안 뺐어요',
+    );
+    expect(monthEndOverText({ subtracted: 0, filled: 0, kept: 0 }, '이번 달', '저수지')).toBe('');
+    expect(monthEndSummaryText({ carried: 0, sent: 0, kept: 0 }, '이번 달', '저수지', { subtracted: 0, filled: 30_000, kept: 0, from: '저수지' })).toBe(
+      '넘친 30,000원은 저수지에서 채웠어요',
+    );
+    expect(monthEndSummaryText({ carried: 5_000, sent: 0, kept: 0 }, '이번 달', '저수지')).toBe('5,000원은 이번 달로 넘겼어요');
   });
 });

@@ -13,10 +13,10 @@ import { autoTransferId } from './ids';
 import { isComputedRule, projectRemainders, ruleAmountFor } from './income';
 import { livingAccountIdsFor } from './internal';
 import { withTopic } from './korean';
-import { monthEndSummaryText } from './monthEnd';
+import { monthEndOverText, monthEndSummaryText } from './monthEnd';
 import { formatWon } from './money';
 import { ruleOccurrenceDate } from './recurring';
-import type { Id, ISODate, LedgerData, MonthEndChoice, MonthEndItem, Won, YearMonth } from './types';
+import type { Id, ISODate, LedgerData, MonthEndChoice, MonthEndFillSource, MonthEndItem, Won, YearMonth } from './types';
 
 export interface LivingAllocationLine {
   ruleId: Id;
@@ -36,8 +36,14 @@ export interface LivingMonthCarry {
   choice: Exclude<MonthEndChoice, 'pending'>;
   /** 이 통장의 남은 항목 합 (양수) */
   leftover: Won;
-  /** 이 통장의 넘친 항목 합 (양수로). 고른 달 예산에서 빠진 돈 */
+  /** 이 통장의 넘친 항목 중 고른 달 예산에서 빠진 돈 (양수로). 채운 몫 · 안 뺀 몫은 빼요 */
   over: Won;
+  /** 넘친 항목 중 채운 몫 (저수지 · 용돈 → 생활비 통장 이체, 2026-12) */
+  overFilled?: Won;
+  /** 채운 곳 (overFilled 가 있을 때) */
+  fillFrom?: MonthEndFillSource;
+  /** 넘친 항목 중 안 뺀 몫 (통장에 마이너스로 남김, 2026-12) */
+  overKept?: Won;
   /** 저수지 · 용돈으로 보냈거나 그대로 둔 달에 그달 골라서 다음 달로 넘긴 남은 항목 합 (leftover 중 넘긴 몫, 이월이면 0) */
   carried?: Won;
   /** 안 넘기고 생활비 통장에 그대로 둔 남은 항목 합 (leftover 중 그 몫) */
@@ -107,7 +113,13 @@ function carryInto(data: LedgerData, accountId: Id, month: YearMonth): LivingMon
   }
   // 넘친 돈은 이월이거나 overCarried 기록일 때만 다음 달에서 빠져요 (computeLiving 이월과 같게)
   if (me.choice !== 'carryover' && !me.overCarried) over = 0;
-  if (leftover === 0 && over === 0) return null;
+  // 넘친 항목 중 채운 몫 · 안 뺀 몫 (이 통장 항목만)은 예산에서 빼지 않아요
+  const mineOver = (list: MonthEndItem[] | null | undefined) =>
+    (list ?? []).reduce((s, i) => s + (i.leftover < 0 && (i.accountId ?? primary) === accountId ? -i.leftover : 0), 0);
+  const overFilled = me.fillFrom ? mineOver(me.filled) : 0;
+  const overKept = mineOver(me.overKept);
+  over = Math.max(0, over - overFilled - overKept);
+  if (leftover === 0 && over === 0 && overFilled === 0 && overKept === 0) return null;
   // 저수지 · 용돈 · 그대로인 달에 몇 항목만 넘긴 몫 · 안 넘긴 몫 (이 통장 항목만)
   const mine = (list: MonthEndItem[] | null | undefined) =>
     (list ?? []).reduce((s, i) => s + (i.leftover > 0 && (i.accountId ?? primary) === accountId ? i.leftover : 0), 0);
@@ -118,8 +130,15 @@ function carryInto(data: LedgerData, accountId: Id, month: YearMonth): LivingMon
     // 그대로: 넘기지 않은 나머지는 모두 통장에 그대로
     kept = me.choice === 'keep' ? leftover - carried : Math.min(mine(me.kept), leftover - carried);
   }
-  return { month: prev, choice: me.choice, leftover, over, ...(carried > 0 ? { carried } : {}), ...(kept > 0 ? { kept } : {}) };
+  return {
+    month: prev, choice: me.choice, leftover, over, ...(carried > 0 ? { carried } : {}), ...(kept > 0 ? { kept } : {}),
+    ...(overFilled > 0 && me.fillFrom ? { overFilled, fillFrom: me.fillFrom } : {}),
+    ...(overKept > 0 ? { overKept } : {}),
+  };
 }
+
+/** 홈 메모에 쓰는 채운 곳 이름 */
+const FILLED_FROM: Record<MonthEndFillSource, string> = { reservoir: '저수지', allowance: '개인 용돈' };
 
 /** 홈 메모에 쓰는 보낸 곳 이름 */
 const SENT_TO: Record<'reservoir' | 'allowance', string> = { reservoir: '저수지', allowance: '개인 지출용' };
@@ -158,7 +177,15 @@ export function livingAllocationNotes(a: LivingAllocationMonth, today: ISODate):
     // 둘 이상으로 나눈 달은 '○월 남은 돈 중 …'
     const split = [carried, sent, kept].filter((n) => n > 0).length > 1;
     if (c.leftover > 0 && text) out.push(`${prev} 남은 돈 ${split ? '중 ' : ''}${text}`);
-    if (a.carry.over > 0) out.push(`${prev} 넘은 돈 ${withTopic(formatWon(a.carry.over))} ${name} 예산에서 ${past ? '뺐어요' : '빼요'}`);
+    const overFilled = c.overFilled ?? 0;
+    const overKept = c.overKept ?? 0;
+    if (overFilled === 0 && overKept === 0) {
+      if (c.over > 0) out.push(`${prev} 넘은 돈 ${withTopic(formatWon(c.over))} ${name} 예산에서 ${past ? '뺐어요' : '빼요'}`);
+    } else {
+      // 채웠거나 안 뺀 넘친 항목이 있으면 '11월 넘친 돈 중 ○원은 12월 예산에서 빼고 ○원은 저수지에서 채웠어요'
+      const from = c.fillFrom ? FILLED_FROM[c.fillFrom] : '';
+      out.push(`${prev} ${monthEndOverText({ subtracted: c.over, filled: overFilled, kept: overKept }, name, from)}`);
+    }
   }
   return out;
 }

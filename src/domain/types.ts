@@ -355,7 +355,22 @@ export interface MonthEnd {
    * 없거나 null = 안 넘긴 항목 없음 (예전 기록)
    */
   kept?: MonthEndItem[] | null;
+  /**
+   * 채운 넘친 항목 (2026-12, 월말에 그때그때 고름): 다음 달에서 빼지 않고 fillFrom(저수지 · 주인 용돈 통장)에서
+   * 생활비 통장으로 이체해 메운 돈 (leftover 는 항목별처럼 음수). 없거나 null = 채운 항목 없음 (예전 기록)
+   */
+  filled?: MonthEndItem[] | null;
+  /**
+   * 안 뺀 넘친 항목 (2026-12): 다음 달에서 빼지도 채우지도 않아 생활비 통장에 마이너스로 남긴 돈 (음수).
+   * 없거나 null = 안 뺀 항목 없음 (예전 기록 = 넘친 항목은 모두 다음 달에서 빼요)
+   */
+  overKept?: MonthEndItem[] | null;
+  /** 채운 넘친 항목을 메운 곳 (filled 가 있을 때만). 없음 = 채운 항목 없음 */
+  fillFrom?: MonthEndFillSource | null;
 }
+
+/** 넘친 항목을 채울 곳: 저수지 · 생활비 통장 주인의 용돈 통장 */
+export type MonthEndFillSource = 'reservoir' | 'allowance';
 
 export interface Category {
   id: Id;
@@ -551,7 +566,7 @@ export interface PendingMonthEnd {
   month: YearMonth;
   /** 남은 항목(양수)만의 합. 이 돈의 갈 곳을 골라요 */
   leftover: Won;
-  /** 넘친 항목(음수)의 합 (0 이하). 고르지 않아도 다음 달 같은 항목에서 빠져요 */
+  /** 넘친 항목(음수)의 합 (0 이하). 항목마다 다음 달에서 빼기 · 채우기 · 안 빼기를 골라요 (처음엔 빼기) */
   over: Won;
   items: (MonthEndItem & { name: string; icon: string })[];
 }

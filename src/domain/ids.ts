@@ -24,6 +24,10 @@ export function allowanceIncomeId(sharedLedgerId: string, fixedId: string, month
 export function monthEndTransferId(month: string): string {
   return `monthend:${month}`;
 }
+/** 월말에 넘친 항목을 채우는 이체(저수지 · 용돈 → 생활비 통장)의 결정적 id. 보내는 이체(monthend:<월>)와 겹치지 않게 :fill */
+export function monthEndFillTransferId(month: string): string {
+  return `monthend:${month}:fill`;
+}
 /**
  * 용돈 배분 규칙 id 앞부분 (8-2). 용돈 항목에서 옮긴 배분(`allowance-rule-<고정지출id>`)과 새 가계부 마법사의 용돈 배분.
  * 정한 금액 그대로 보내는 배분이라 '알아서 맞추기' 자동 고치기(4-15)가 건드리지 않는다

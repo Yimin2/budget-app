@@ -40,6 +40,7 @@ export function TransferInfoDialog({ transfer: t, onClose }: TransferInfoDialogP
   const pending = planned || t.date > ledger.today;
   const auto = t.ruleId !== null;
   const monthEnd = t.id.startsWith('monthend:');
+  const monthEndFill = monthEnd && t.id.split('@')[0]!.endsWith(':fill');
 
   async function remove() {
     if (saving) return;
@@ -198,7 +199,11 @@ export function TransferInfoDialog({ transfer: t, onClose }: TransferInfoDialogP
         <p className={styles.note}>미래 날짜 기록이라 그날부터 잔액에 들어가요.</p>
       ) : null}
       {auto ? <p className={styles.note}>매달 배분 규칙으로 자동 기록됐어요. 금액은 설정의 매달 배분에서 바꿔요.</p> : null}
-      {monthEnd ? <p className={styles.note}>월말 처리에서 남은 생활비를 저수지로 보낸 기록이에요.</p> : null}
+      {monthEnd ? (
+        <p className={styles.note}>
+          {monthEndFill ? '월말 처리에서 넘친 생활비를 채운 기록이에요.' : '월말 처리에서 남은 생활비를 보낸 기록이에요.'}
+        </p>
+      ) : null}
     </Dialog>
   );
 }

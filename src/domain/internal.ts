@@ -1,6 +1,6 @@
 /** domain 내부 도우미 (index 에서 내보내지 않음) */
 import { isMonthActive } from './dates';
-import type { Account, AccountRole, Id, LedgerData, YearMonth } from './types';
+import type { Account, AccountRole, Id, LedgerData, MonthEnd, MonthEndItem, YearMonth } from './types';
 
 export function activeAccountsSorted(data: LedgerData): Account[] {
   return data.accounts.filter((a) => !a.deleted).sort((a, b) => a.order - b.order);
@@ -101,4 +101,15 @@ export function incomeAccountsToMerge(data: LedgerData): {
       return [{ ...t, ...(to ? { toAccountId: hub.id } : {}), ...(from ? { fromAccountId: hub.id } : {}) }];
     }),
   };
+}
+
+/** 월말 항목 키 (화면에서 고르기 · 넘길 항목 고르기): '<통장id>|<카테고리id>', 통장 · 카테고리가 없으면 빈 칸 */
+export function monthEndItemKey(i: Pick<MonthEndItem, 'categoryId' | 'accountId'>): string {
+  return `${i.accountId ?? ''}|${i.categoryId ?? ''}`;
+}
+
+/** 다음 달에서 빼는 넘친 항목 (computeLiving 이월 · 홈 메모): 채운 항목 · 안 뺀 항목을 뺀 나머지. 예전 행은 넘친 항목 모두 */
+export function subtractedOverItems(m: Pick<MonthEnd, 'items' | 'filled' | 'overKept'>): MonthEndItem[] {
+  const skip = new Set([...(m.filled ?? []), ...(m.overKept ?? [])].map(monthEndItemKey));
+  return (m.items ?? []).filter((i) => i.leftover < 0 && !skip.has(monthEndItemKey(i)));
 }

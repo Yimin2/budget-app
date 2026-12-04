@@ -4,7 +4,7 @@
  * 열을 추가해도 읽을 수 있다. 쓰기 값은 RAW(문자열·숫자·불리언).
  */
 import type {
-  AccountRole, EventStatus, FixedKind, LedgerKind, LedgerSettings, LivingSpread, MemberRole, MonthEndChoice, MonthEndItem, Repeat,
+  AccountRole, EventStatus, FixedKind, LedgerKind, LedgerSettings, LivingSpread, MemberRole, MonthEndChoice, MonthEndFillSource, MonthEndItem, Repeat,
   RuleKind, TransferKind, TransferStatus, TripItem,
 } from '@/domain/types';
 import { TRIP_ITEMS, TRIP_ITEM_LABELS } from '@/domain/trips';
@@ -353,6 +353,17 @@ export const RULE_KIND_LABELS: Record<RuleKind, string> = { fixed: '고정', rem
 
 const role = enumCodec(ROLE_LABELS, 'other', { 고정지출: 'fixed' });
 
+/** 월말 '채운곳' 칸: 저수지 · 용돈. 빈 칸 · 모르는 값 = 없음 (채운 항목 없음) */
+export const FILL_SOURCE_LABELS: Record<MonthEndFillSource, string> = { reservoir: '저수지', allowance: '용돈' };
+const fillSource: Codec = {
+  enc: (v) => (typeof v === 'string' && v in FILL_SOURCE_LABELS ? FILL_SOURCE_LABELS[v as MonthEndFillSource] : ''),
+  dec: (c) => {
+    if (isBlank(c)) return undefined;
+    const t = String(c).replace(/\s/g, '');
+    return (Object.keys(FILL_SOURCE_LABELS) as MonthEndFillSource[]).find((k) => k === t.toLowerCase() || FILL_SOURCE_LABELS[k] === t);
+  },
+};
+
 /* 생활비 쓰는 날 (PLAN 4-1). 나중에 더한 열이라 빈 칸 = 매일 · 공휴일 포함 · 주 N회 없음 (없는 값으로 읽는다) */
 const DAY_CHARS = ['일', '월', '화', '수', '목', '금', '토'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -584,6 +595,11 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('carried', '넘긴항목', optMonthEndItems),
       // 안 넘기고 생활비 통장에 그대로 둔 남은 항목 (2026-12, 항목별과 같은 JSON). 나중에 더한 열이라 빈 칸 = 안 넘긴 항목 없음
       c('kept', '안넘긴항목', optMonthEndItems),
+      // 넘친 항목 중 채운 항목 · 안 뺀 항목 (2026-12, 항목별과 같은 JSON, 음수) · 채운 곳(저수지 · 용돈).
+      // 나중에 더한 열이라 빈 칸 = 넘친 항목은 모두 다음 달에서 빼요 (예전 기록)
+      c('filled', '채운항목', optMonthEndItems),
+      c('overKept', '안뺀항목', optMonthEndItems),
+      c('fillFrom', '채운곳', fillSource),
     ],
   },
   categories: {
