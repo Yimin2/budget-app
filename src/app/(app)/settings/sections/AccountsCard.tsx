@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { formatDateKo, formatWon, isPayeeAccount } from '@/domain';
 import type { Account, AccountRole } from '@/domain/types';
 import { ACCOUNT_ROLE_ICON, Badge, Button, Card, ConfirmDialog, DateInput, Dialog, EmptyState, Field, ListRow, Money, MoneyInput, Select, TextInput, focusFirstInvalid } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { PersonPicker, peopleOptions } from '../../_components/PersonPicker';
-import { roleOptionsFor, ROLE_TEXT, ownerText, payeePersonLabel } from '../helpers';
+import { ExpandButton } from '../../_components/ExpandButton';
+import { roleOptionsFor, ownerText, payeePersonLabel } from '../helpers';
 import { incomeAccountName, isEmail } from '@/app/start/new/wizard';
 import { useRunner } from '../useRunner';
 import { groupAccounts, meKeyOf } from '../../_components/accountGroups';
@@ -32,6 +33,9 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
   const [nameError, setNameError] = useState<string | undefined>();
   const [emailError, setEmailError] = useState<string | undefined>();
   const [confirmDelete, setConfirmDelete] = useState<Account | null>(null);
+  // 고치기 창의 [자세히]: 통장 종류(역할) 바꾸기. 새 통장은 종류를 골라야 해서 펼쳐 둬요
+  const [advanced, setAdvanced] = useState(false);
+  const advancedId = useId();
   const accounts = ledger.activeAccounts;
   const isShared = ledger.data.settings.kind === 'shared';
   const people = peopleOptions(ledger.data);
@@ -46,6 +50,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
   function openNew(role: AccountRole = 'other') {
     setNameError(undefined);
     setEmailError(undefined);
+    setAdvanced(true);
     setDraft({
       id: null,
       name: '',
@@ -61,6 +66,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
   function openEdit(a: Account) {
     setNameError(undefined);
     setEmailError(undefined);
+    setAdvanced(false);
     setDraft({
       id: a.id,
       name: a.name,
@@ -171,17 +177,17 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
                     icon={ACCOUNT_ROLE_ICON[a.role]}
                     title={a.name}
                     subtitle={
-                      <span className="st-sub">
-                        <Badge size="sm" dot={false}>
-                          {ROLE_TEXT[a.role]}
-                        </Badge>
-                        {ownerText(a) ? (
-                          <Badge size="sm" tone="info" dot={false}>
-                            {ownerText(a)}
-                          </Badge>
-                        ) : null}
-                        {a.bank || a.accountNumber ? <span>{[a.bank, a.accountNumber].filter(Boolean).join(' ')}</span> : null}
-                      </span>
+                      // 역할(월급 · 이벤트 · 저수지)은 아이콘과 이름으로 충분해요. 바꾸기는 고치기 창의 [자세히] (2026-12 덜어내기)
+                      ownerText(a) || a.bank || a.accountNumber ? (
+                        <span className="st-sub">
+                          {ownerText(a) ? (
+                            <Badge size="sm" tone="info" dot={false}>
+                              {ownerText(a)}
+                            </Badge>
+                          ) : null}
+                          {a.bank || a.accountNumber ? <span>{[a.bank, a.accountNumber].filter(Boolean).join(' ')}</span> : null}
+                        </span>
+                      ) : undefined
                     }
                     trailing={
                       <span className="st-trail">
@@ -199,7 +205,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
         ))
       )}
       {[
-        { key: 'payees', list: payees, title: '보낼 곳', desc: '월급에서 돈을 보내기만 하는 곳이에요 (각자 생활비 · 용돈). 잔액은 관리하지 않고, 이름 · 은행 · 계좌번호만 적어요.' },
+        { key: 'payees', list: payees, title: '각자 생활비 · 용돈', desc: '월급에서 보내기만 하는 통장이에요. 잔액은 관리하지 않고 은행 · 계좌번호만 적어요.' },
         { key: 'sources', list: sources, title: '각자 월급 받는 통장', desc: '각자 월급이 들어오는 통장이에요. 여기서 월급통장 하나로 보내요. 잔액은 관리하지 않아요.' },
       ].map((g) =>
         g.list.length > 0 ? (
@@ -272,9 +278,6 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
                 data-autofocus=""
               />
             </Field>
-            <Field label="역할" hint="역할에 따라 생활비·이벤트 예측·월말 처리에 쓰는 통장이 정해져요.">
-              <Select value={draft.role} onChange={(v) => setDraft({ ...draft, role: v as AccountRole })} options={roleOptionsFor(draft.id ? ledger.data.accounts.find((a) => a.id === draft.id)?.role : null)} />
-            </Field>
             <PersonPicker
               label="주인"
               optional
@@ -314,6 +317,23 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
               <MoneyInput value={draft.openingBalance} onChange={(v) => setDraft({ ...draft, openingBalance: v })} allowNegative />
             </Field>
             )}
+            {draft.id ? (
+              <ExpandButton
+                open={advanced}
+                onToggle={() => setAdvanced(!advanced)}
+                controls={advancedId}
+                openLabel="자세히"
+                closeLabel="접기"
+                label="통장 종류"
+              />
+            ) : null}
+            {advanced ? (
+              <div id={advancedId} className="stack" data-testid="account-advanced">
+                <Field label="통장 종류" hint="생활비 · 이벤트 예측 · 월말 정리에 어느 통장을 쓸지 정해요.">
+                  <Select value={draft.role} onChange={(v) => setDraft({ ...draft, role: v as AccountRole })} options={roleOptionsFor(draft.id ? ledger.data.accounts.find((a) => a.id === draft.id)?.role : null)} />
+                </Field>
+              </div>
+            ) : null}
             {draft.id ? (
               <div className="st-danger">
                 <Button
