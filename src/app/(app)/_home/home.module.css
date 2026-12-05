@@ -1,10 +1,11 @@
 /* 홈 · 사도 돼? 화면 전용 배치. 색·간격·모서리·시간은 토큰만 써요.
    글자 크기 12·14·15·16·18·22·28·36·48, 굵기 400·500·700·800. */
 
-/* ───────── 홈 배치 ─────────
-   모바일(<768): 한 줄. 태블릿(768–1279): 이벤트통장 · 최근 지출만 두 칸.
-   데스크톱(≥1280): 왼쪽(오늘 · 사도 돼? · 자주 쓰는 지출 · 항목별 생활비) / 오른쪽(부족 알림 · 정산 · 이벤트통장 · 이번 달 쓴 돈 · 최근 지출).
-   어느 칸에 둘지는 HomeView 가 넓이에 따라 DOM 에서 옮겨요 (탭 순서 = 보이는 순서) */
+/* ───────── 홈 배치 (대시보드, 2026-12) ─────────
+   모바일(<768): 한 줄 — 숫자 네 칸 · 자주 쓰는 지출 · 항목별 생활비 · 보낼 돈 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출.
+   태블릿(768–1279): 같은 순서, 숫자 칸만 왼쪽 큰 칸 + 오른쪽 세 칸.
+   데스크톱(≥1280): 숫자 칸 · 자주 쓰는 지출은 가로 가득, 그 아래 왼쪽(넓게: 항목별 생활비 · 돈 흐름 · 12개월) /
+   오른쪽(보낼 돈 · 챙길 것 · 자산 · 대출). 어느 칸에 둘지는 HomeView 가 넓이에 따라 DOM 에서 옮겨요 (탭 순서 = 보이는 순서) */
 .home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -17,39 +18,59 @@
 .oHeader {
   order: 0;
 }
-.oSend {
-  order: 0;
-}
-.oHero {
+.meChooser {
   order: 1;
 }
-.oCta {
+.kpis,
+.oHero {
   order: 2;
 }
 .oFav {
   order: 3;
 }
 .oItems {
-  order: 3;
-}
-/* 이번 달 쓴 돈: 항목별 생활비 바로 아래 (같은 순서 안에서 DOM 순서) */
-.oSpent {
-  order: 3;
-}
-.oBanner {
   order: 4;
 }
-.oClaims {
-  order: 4;
-}
-.oEvent {
+.oSend {
   order: 5;
 }
+.oTodo,
 .oRecent {
   order: 6;
 }
-.oBalances {
+.oFlow,
+.oEvent {
   order: 7;
+}
+.oTrend {
+  order: 8;
+}
+.oAssets {
+  order: 9;
+}
+
+/* 숫자 네 칸: 폰은 오늘 써도 되는 돈(가득) · 쓴 돈 | 남을 돈 · 순자산(가득) */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    'today today'
+    'spent left'
+    'net net';
+  gap: var(--space-3);
+  min-width: 0;
+}
+.kpis > :first-child {
+  grid-area: today;
+}
+.kSpent {
+  grid-area: spent;
+}
+.kLeft {
+  grid-area: left;
+}
+.kNet {
+  grid-area: net;
 }
 @media (min-width: 768px) {
   .home {
@@ -63,10 +84,24 @@
   .col > .half {
     grid-column: auto;
   }
+  .kpis {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas:
+      'today spent'
+      'today left'
+      'today net';
+    gap: var(--space-4);
+  }
 }
 @media (min-width: 1280px) {
   .home {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .kpis {
+    grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'today spent left'
+      'today net net';
   }
   .col {
     display: flex;
@@ -76,10 +111,7 @@
   }
   .home > .col {
     grid-column: auto;
-  }
-  /* 항목별 생활비가 없으면 왼쪽 칸이 두 칸 너비로 */
-  .home > .colFull {
-    grid-column: 1 / -1;
+    order: 4;
   }
 }
 

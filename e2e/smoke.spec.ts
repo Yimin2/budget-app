@@ -23,6 +23,18 @@ test('체험 모드로 시작하면 홈이 열려요', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('홈 대시보드: 숫자 칸 · 챙길 것 · 돈 흐름 · 자산이 보이고 옆으로 넘치지 않아요', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await startDemo(page);
+  for (const name of ['이번 달 쓴 돈 (둘이)', '이번 달 남을 돈 (예상)', '순자산', '항목별 생활비 · 민지', '챙길 것', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출']) {
+    await expect(page.getByRole('region', { name }), name).toBeVisible();
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, '홈 가로 넘침').toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
 test('모든 화면이 오류 없이 열리고 옆으로 넘치지 않아요', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

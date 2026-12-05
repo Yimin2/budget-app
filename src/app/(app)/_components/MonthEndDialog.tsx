@@ -21,10 +21,18 @@ const FILL_LABEL: Record<MonthEndFillSource, string> = { reservoir: '저수지',
 const OVER_LABEL: Record<OverMode, string> = { subtract: '다음 달에서 빼기', fill: '채우기', keep: '안 빼기' };
 const toward = (s: string) => `${s}${directionParticle(s)}`;
 
+/** 홈 '챙길 것'에서 월말 창을 다시 열 때 보내는 신호 */
+const MONTH_END_OPEN = 'budget:month-end-open';
+
+/** '나중에 고를게요'로 닫은 월말 창을 다시 열어요 (고를 달이 없으면 아무 일도 없어요) */
+export function openMonthEnd() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(MONTH_END_OPEN));
+}
+
 /**
  * 월말 처리. 지난 달 생활비가 남았고 아직 아무도 고르지 않았으면 저절로 열려요.
  * 고르지 않은 달이 여럿이면 오래된 달부터 차례로 물어요 (한 달을 고르면 다음 달이 이어서 보여요).
- * '나중에 고를게요' 로 닫으면 이번 접속 동안은 다시 열지 않아요 (다음에 열면 다시 물어요).
+ * '나중에 고를게요' 로 닫으면 이번 접속 동안은 저절로 다시 열지 않아요 (다음에 열면 다시 물어요. 홈 '챙길 것'의 월말 줄로 바로 다시 열어요).
  * 이월하는 달은 남은 달의 다음 달이에요 — 지난달이면 '이번 달', 더 앞이면 '12월'처럼 달 이름으로 적어요.
  * 남은 항목마다 [넘기기 · 보내기 · 안 넘기기]를 골라요 (처음엔 모두 넘기기):
  * - 넘기기: 다음 달 같은 항목 예산에 더해요
@@ -51,6 +59,12 @@ export function MonthEndDialog() {
   const [fillSource, setFillSource] = useState<MonthEndFillSource | null>(null);
   // 고른 뒤 실제로 적용된 선택(다른 사람이 먼저 골랐을 수도 있어요)을 알리기 위해 기억해요
   const watching = useRef<{ ledgerId: string; month: string } | null>(null);
+
+  useEffect(() => {
+    const reopen = () => setDismissedKey(null);
+    window.addEventListener(MONTH_END_OPEN, reopen);
+    return () => window.removeEventListener(MONTH_END_OPEN, reopen);
+  }, []);
 
   const pending = ledger.status === 'ready' ? ledger.pendingMonthEnd : null;
   const ledgerId = ledger.ref?.id ?? null;

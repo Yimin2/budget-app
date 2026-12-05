@@ -1,7 +1,8 @@
 /* 홈 · 사도 돼? 화면에서 쓰는 순수 함수. 화면과 떼어 테스트해요. */
-import { formatMonthKo, formatWon, monthOf, parseWon } from '@/domain';
+import { addDays, bankUploadLine, formatManShort, formatMonthKo, formatShortDate, formatWon, monthOf, parseWon, settlementSummary } from '@/domain';
 import type {
-  Account, AccountRole, Category, EventProjection, Expense, Id, ISODate, LedgerData, ProjectionMonth, TripStatus, Won, YearMonth,
+  Account, AccountRole, BankUpload, Category, EventProjection, Expense, Id, ISODate, LedgerData, LivingStatus, PendingMonthEnd, ProjectionMonth,
+  Settlement, TripStatus, Won, YearMonth,
 } from '@/domain';
 
 /* ───────── 이벤트 일정 ───────── */
@@ -247,4 +248,97 @@ export function livingHistoryHref(month: YearMonth, accountId: Id | null, catego
   if (accountId) q.set('account', accountId);
   if (categoryId) q.set('category', categoryId);
   return `/history?${q.toString()}`;
+}
+
+/* ───────── 챙길 것 (홈 대시보드) ───────── */
+
+export interface TodoItem {
+  key: string;
+  title: string;
+  subtitle?: string;
+  /** 오른쪽 금액 (만 단위) */
+  amount?: string;
+  /** 이동할 화면. 없으면 action */
+  href?: string;
+  /** 월말: 같은 화면에서 월말 창을 다시 열어요 */
+  action?: 'monthEnd';
+  tone?: 'warning';
+}
+
+export interface TodoInput {
+  today: ISODate;
+  pendingMonthEnd: PendingMonthEnd | null;
+  settlement: Settlement | null;
+  projection: EventProjection | null;
+  trips: TripStatus[];
+  /** 지금 보는 사람의 생활비 (넘친 항목) */
+  living: LivingStatus | null;
+  /** 넘친 항목 앞에 붙일 사람 이름 (사람별 생활비일 때) */
+  owner?: string | null;
+  upload: BankUpload | null;
+  /** 다가오는 일정을 볼 날 수 (기본 14일) */
+  days?: number;
+}
+
+/**
+ * 홈 '챙길 것': 지금 손볼 일을 급한 순으로 — 월말 정리 · 생활비 넘친 항목 · 이번 달 줄 돈(정산) · 모자라는 달 ·
+ * 2주 안 일정(지난 예정 일정 먼저) · 마지막으로 엑셀 올린 날. 항목마다 그 화면으로 가요
+ */
+export function todoItems(input: TodoInput): TodoItem[] {
+  const { today } = input;
+  const out: TodoItem[] = [];
+  const baseYear = Number(today.slice(0, 4));
+  if (input.pendingMonthEnd) {
+    out.push({
+      key: 'month-end',
+      title: `${formatMonthKo(input.pendingMonthEnd.month, baseYear)} 월말 정리가 남았어요`,
+      subtitle: '남은 생활비를 어디로 보낼지 골라요',
+      action: 'monthEnd',
+      tone: 'warning',
+    });
+  }
+  if (input.living) {
+    const who = input.owner ? `${input.owner} ` : '';
+    for (const i of input.living.items.filter((x) => x.remaining < 0).slice(0, 2)) {
+      out.push({
+        key: `over-${i.accountId ?? ''}-${i.categoryId ?? ''}`,
+        title: `${who}${i.name} ${formatManShort(-i.remaining)} 넘었어요`,
+        subtitle: '이번 달 생활비',
+        href: livingHistoryHref(input.living.month, i.accountId ?? input.living.livingAccountId, i.categoryId ?? 'none'),
+        tone: 'warning',
+      });
+    }
+  }
+  if (input.settlement) {
+    const sum = settlementSummary(input.settlement);
+    if (sum.total > 0) {
+      out.push({
+        key: 'settle',
+        title: `${formatShortDate(sum.date)} 정산 · 줄 돈`,
+        subtitle: sum.people.map((p) => `${p.name} ${formatManShort(p.amount)}`).join(' · ') || undefined,
+        amount: formatManShort(sum.total),
+        href: '/plan/settle',
+      });
+    }
+  }
+  const shortage = shortageBannerText(input.projection, today);
+  if (shortage) out.push({ key: 'shortage', title: shortage.title, subtitle: shortage.description, href: '/plan', tone: 'warning' });
+  const until = addDays(today, input.days ?? 14);
+  const soon = upcomingEvents(input.projection, today, 20, input.trips).filter((e) => e.overdue || e.date <= until);
+  for (const e of soon.slice(0, 3)) {
+    out.push({
+      key: `event-${e.id}-${e.date}`,
+      title: `${formatShortDate(e.date)} ${e.name}`,
+      subtitle: e.overdue ? '날짜가 지났어요 · 썼는지 알려 주세요' : e.tripId ? '여행 남은 예산' : e.date === today ? '오늘이에요' : undefined,
+      amount: formatManShort(e.amount),
+      href: e.tripId ? `/plan/trips?id=${encodeURIComponent(e.tripId)}` : '/plan',
+    });
+  }
+  out.push({
+    key: 'bank-upload',
+    title: '엑셀 내역 올리기',
+    subtitle: bankUploadLine(input.upload, today) ?? '카드 · 계좌 내역을 뱅크샐러드 엑셀로 올려요',
+    href: '/history?import=banksalad',
+  });
+  return out;
 }
