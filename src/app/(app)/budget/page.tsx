@@ -7,6 +7,7 @@ import { HashTarget } from '../_components/HashTarget';
 import { PageSkeleton } from '../_components/PageSkeleton';
 import { RequireLedger, type ReadyLedger } from '../_components/RequireLedger';
 import { AccountCards } from './AccountCards';
+import { BudgetAdvice } from './BudgetAdvice';
 import { MoneyFlow } from './MoneyFlow';
 import { MonthNotice, MonthSwitcher } from './MonthBar';
 import { ledgerForMonth } from './monthLedger';
@@ -58,6 +59,7 @@ function BudgetMonths({ ledger }: { ledger: ReadyLedger }) {
       </div>
       {view.empty ? null : (
         <>
+          {view.kind === 'current' && !readOnly ? <BudgetAdvice ledger={ledger} /> : null}
           <nav aria-label="예산 차례">
             <ol className="bd-index">
               {BUDGET_SECTIONS.map((s, i) => (
