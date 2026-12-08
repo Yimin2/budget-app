@@ -6,7 +6,6 @@ import { useLedger, useSession } from '@/state';
 import { AppShell, Avatar, Banner, isNavActive, useToast } from '@/ui';
 import { CreateSheet, type CreateState } from './_components/CreateSheet';
 import { LedgerSwitcher } from './_components/LedgerSwitcher';
-import { MonthEndDialog } from './_components/MonthEndDialog';
 import { APP_NAV, FAB_HIDDEN_EXACT, FAB_HIDDEN_PATHS, MOBILE_NAV, SETTINGS_HREF } from './_components/nav';
 import { PageSkeleton, SwitcherSkeleton } from './_components/PageSkeleton';
 import { syncStatus } from './_components/syncLabel';
@@ -110,7 +109,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </Banner>
       ) : null}
       {ready ? children : <PageSkeleton />}
-      {ready ? <MonthEndDialog /> : null}
       {ready ? <CreateSheet state={create} onChange={setCreate} /> : null}
     </AppShell>
   );

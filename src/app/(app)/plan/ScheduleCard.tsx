@@ -163,6 +163,11 @@ export function ScheduleCard(props: ScheduleCardProps) {
   const pastTrips = trips.filter((t) => t.phase === 'past').length;
   const empty = sections.total === 0;
   const thisMonth = monthOf(today);
+  // 일정 없는 달은 접어 둬요 (이번 달 · 모자라는 달은 늘 보여요)
+  const [showEmpty, setShowEmpty] = useState(false);
+  const isQuiet = (y: (typeof year)[number]) => y.group === null && y.month !== thisMonth && !((props.monthEnds?.get(y.month) ?? 0) < 0);
+  const quietCount = year.filter(isQuiet).length;
+  const shownYear = showEmpty ? year : year.filter((y) => !isQuiet(y));
 
   useEffect(() => {
     if (focusReq > 0) panelRef.current?.focus();
@@ -219,7 +224,7 @@ export function ScheduleCard(props: ScheduleCardProps) {
           <div className={styles.listArea}>
             <section aria-label="다가오는 일정" className={styles.upcoming}>
               <ul id={`${ids}-groups`} className={styles.yearList} aria-label="앞으로 12개월">
-                {year.map(({ month, group: g }, i) => {
+                {shownYear.map(({ month, group: g }, i) => {
                   const headId = `${ids}-${month}`;
                   const panelId = `${headId}-list`;
                   const isOpen = g !== null && openMonths.has(month);
@@ -228,7 +233,7 @@ export function ScheduleCard(props: ScheduleCardProps) {
                   const names = g ? g.entries.map((e) => (e.kind === 'event' ? e.event.name : e.trip.trip.name)) : [];
                   const summary = names.length === 0 ? '일정 없음' : names.length <= 2 ? names.join(' · ') : `${names.slice(0, 2).join(' · ')} 외 ${names.length - 2}건`;
                   // 해가 바뀌는 곳에 '2027년' 머리 (달 이름은 '1월'처럼 짧게)
-                  const yearChanged = i === 0 || year[i - 1]!.month.slice(0, 4) !== month.slice(0, 4);
+                  const yearChanged = i === 0 || shownYear[i - 1]!.month.slice(0, 4) !== month.slice(0, 4);
                   return (
                     <li key={month} className={cx(styles.yearRow, !g && styles.yearEmpty, short && styles.yearShort)}>
                       {yearChanged ? (
@@ -279,6 +284,11 @@ export function ScheduleCard(props: ScheduleCardProps) {
                   );
                 })}
               </ul>
+              {quietCount > 0 ? (
+                <Button variant="ghost" aria-expanded={showEmpty} aria-controls={`${ids}-groups`} onClick={() => setShowEmpty((v) => !v)}>
+                  {showEmpty ? '일정 없는 달 접기' : `일정 없는 달 ${quietCount}개 보기`}
+                </Button>
+              ) : null}
             </section>
             {sections.past.length > 0 ? <PastSection {...props} /> : null}
             {pastTrips > 0 ? (

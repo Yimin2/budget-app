@@ -90,9 +90,16 @@ describe('일정 카드', () => {
     const { card } = await renderCard({ open: false });
     const upcoming = within(card).getByRole('region', { name: '다가오는 일정' });
     const year = within(upcoming).getByRole('list', { name: '앞으로 12개월' });
-    // 일정 없는 달도 한 줄 (12개월 + 그 뒤 일정이 있는 달)
+    // 일정 없는 달은 접어 두고 (이번 달 · 모자라는 달은 늘 보여요), 버튼으로 펼치면 달마다 한 줄 (12개월 + 그 뒤 일정이 있는 달)
+    const shown = year.querySelectorAll(':scope > li').length;
+    expect(shown).toBeLessThan(12);
+    const more = within(upcoming).getByRole('button', { name: /^일정 없는 달 \d+개 보기$/ });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
     expect(year.querySelectorAll(':scope > li').length).toBeGreaterThanOrEqual(12);
     expect(within(year).getAllByText('일정 없음').length).toBeGreaterThan(0);
+    fireEvent.click(within(upcoming).getByRole('button', { name: '일정 없는 달 접기' }));
+    expect(year.querySelectorAll(':scope > li').length).toBe(shown);
     // 해가 바뀌는 곳에 '2027년' 머리
     expect(year.textContent).toContain('2027년');
     // 다른 달은 접혀 있어요: 결혼기념일은 한 줄 요약으로만 보이다가, 그 달을 누르면 일정 줄이 펼쳐져요

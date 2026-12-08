@@ -4,12 +4,12 @@ import { useId, useState } from 'react';
 import { formatManShort, formatMonthKo, formatWon } from '@/domain';
 import type { CompromisePlan, RepayMonths, ShortageFix, SpentBasisView } from '@/domain';
 import { useLedger } from '@/state';
-import { Button, Dialog, Icon, cx } from '@/ui';
+import { Button, Icon, cx } from '@/ui';
 import { CompromisePanel } from './CompromisePanel';
 import { monthLabel, summarizeEventNames } from './selectors';
 import styles from './eventsHome.module.css';
 
-/** 홈 '대처하기' 링크가 여는 주소 조각 (이벤트 화면에 오면 대처 창을 바로 열어요) */
+/** 홈 '대처하기' 링크가 여는 주소 조각 (이벤트 화면에 오면 대처 방법을 바로 펼쳐요) */
 export const FIX_HASH = 'fix';
 
 export interface StatusCardProps {
@@ -24,7 +24,7 @@ export interface StatusCardProps {
 
 /**
  * 이벤트 화면 맨 위 상태 카드 (PLAN 4-2, 쓴 날 기준).
- * 모자라는 달이 있으면 '2027년 4월에 30만 모자라요' + 그달 일정 이름 + [대처하기](추천 타협안 창),
+ * 모자라는 달이 있으면 '2027년 4월에 30만 모자라요 · 매달 5만 더 모으면 돼요' + 그달 일정 이름 + [대처하기](같은 자리에서 추천 타협안을 펼침, 창 없음),
  * 없으면 '앞으로 12개월 동안 모자라지 않아요'. 아래 두 칸: 지금 쓸 수 있는 돈(통장 − 돌려줄 돈) · 다음 적립
  */
 export function StatusCard({ view, today, compromise, repayMonths, onRepayMonths, compact = false }: StatusCardProps) {
@@ -47,31 +47,36 @@ export function StatusCard({ view, today, compromise, repayMonths, onRepayMonths
       ? { value: `+${formatManShort(s.incoming)}`, note: `${Number(s.incomingOn.slice(5, 7))}월 ${Number(s.incomingOn.slice(8))}일` }
       : { value: `+${formatManShort(ahead[0]?.projection?.contributions || ahead[1]?.inflow || 0)}`, note: '매달 적립' };
 
-  const dialog = canFix ? (
-    <Dialog open={fixOpen && first !== null} onClose={() => setFixOpen(false)} title="모자라는 달 대처하기" wide>
-      {compromise ? (
-        <CompromisePanel plan={compromise} months={repayMonths} onMonths={onRepayMonths} />
-      ) : fix ? (
-        <FixWays fix={fix} today={today} />
-      ) : null}
-    </Dialog>
-  ) : null;
+  const panelId = `${titleId}-fix`;
+  // 한 줄 답: 매달 얼마 더 모으면 되는지 (창을 열지 않아도 보여요)
+  const quick = first && fix?.increaseMonthly ? `매달 ${formatManShort(fix.increaseMonthly.amount)} 더 모으면 돼요` : '';
+  const toggle =
+    first && canFix ? (
+      <Button variant="ghost" iconRight={fixOpen ? 'chevron-up' : 'chevron-down'} aria-expanded={fixOpen} aria-controls={panelId} onClick={() => setFixOpen((v) => !v)}>
+        {fixOpen ? '접기' : '대처하기'}
+      </Button>
+    ) : null;
+  const panel =
+    first && canFix && fixOpen ? (
+      <div id={panelId} role="region" aria-label="모자라는 달 대처하기" className={styles.fixPanel}>
+        {compromise ? <CompromisePanel plan={compromise} months={repayMonths} onMonths={onRepayMonths} /> : fix ? <FixWays fix={fix} today={today} /> : null}
+      </div>
+    ) : null;
 
   if (compact) {
     if (!first) return null;
     return (
-      <div className={styles.shortLine} data-testid="events-status">
-        <Icon name="alert-triangle" size={16} />
-        <span>
-          {monthLabel(first.month, today)}에 {formatManShort(-first.end)} 모자라요
-          <span className="sr-only"> ({formatWon(-first.end)})</span>
-        </span>
-        {canFix ? (
-          <Button variant="ghost" iconRight="chevron-right" onClick={() => setFixOpen(true)}>
-            대처하기
-          </Button>
-        ) : null}
-        {dialog}
+      <div className={styles.shortWrap} data-testid="events-status">
+        <div className={styles.shortLine}>
+          <Icon name="alert-triangle" size={16} />
+          <span>
+            {monthLabel(first.month, today)}에 {formatManShort(-first.end)} 모자라요
+            <span className="sr-only"> ({formatWon(-first.end)})</span>
+            {quick ? ` · ${quick}` : ''}
+          </span>
+          {toggle}
+        </div>
+        {panel}
       </div>
     );
   }
@@ -91,14 +96,11 @@ export function StatusCard({ view, today, compromise, repayMonths, onRepayMonths
               : `앞으로 ${ahead.length}개월 동안 모자라지 않아요`}
             {first ? <span className="sr-only"> ({formatWon(-first.end)})</span> : null}
           </h2>
-          {first && sub ? <p className={styles.statusSub}>{sub}</p> : null}
+          {first && (sub || quick) ? <p className={styles.statusSub}>{[quick, sub].filter(Boolean).join(' · ')}</p> : null}
         </div>
       </div>
-      {first && canFix ? (
-        <Button variant="primary" iconRight="chevron-right" className={styles.fixButton} onClick={() => setFixOpen(true)}>
-          대처하기
-        </Button>
-      ) : null}
+      {toggle ? <div className={styles.fixButton}>{toggle}</div> : null}
+      {panel}
       <dl className={styles.facts}>
         <div data-testid="status-usable">
           <dt>지금 쓸 수 있는 돈</dt>
@@ -117,7 +119,6 @@ export function StatusCard({ view, today, compromise, repayMonths, onRepayMonths
           </dd>
         </div>
       </dl>
-      {dialog}
     </section>
   );
 }

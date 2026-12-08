@@ -7,7 +7,7 @@ import {
   type MonthEndOverMode,
 } from '@/domain';
 import { useLedger, useSession } from '@/state';
-import { Button, Dialog, Icon, isIconName, SegmentedControl, useToast } from '@/ui';
+import { Button, Card, Icon, isIconName, SegmentedControl, cx, useToast } from '@/ui';
 import './screens.css';
 
 /** 보내기로 고른 항목을 보낼 곳 */
@@ -21,18 +21,10 @@ const FILL_LABEL: Record<MonthEndFillSource, string> = { reservoir: '저수지',
 const OVER_LABEL: Record<OverMode, string> = { subtract: '다음 달에서 빼기', fill: '채우기', keep: '안 빼기' };
 const toward = (s: string) => `${s}${directionParticle(s)}`;
 
-/** 홈 '챙길 것'에서 월말 창을 다시 열 때 보내는 신호 */
-const MONTH_END_OPEN = 'budget:month-end-open';
-
-/** '나중에 고를게요'로 닫은 월말 창을 다시 열어요 (고를 달이 없으면 아무 일도 없어요) */
-export function openMonthEnd() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(MONTH_END_OPEN));
-}
-
 /**
- * 월말 처리. 지난 달 생활비가 남았고 아직 아무도 고르지 않았으면 저절로 열려요.
+ * 홈의 '지난달 정리' 카드 (월말 처리). 지난 달 생활비가 남았거나 넘쳤고 아직 아무도 고르지 않았으면 홈 위쪽에 보여요.
+ * 창이 저절로 뜨지 않아요: 처음엔 한 줄(얼마 남았는지 · 넘쳤는지)만 보이고 [정리하기]를 누르면 같은 자리에서 펼쳐져요.
  * 고르지 않은 달이 여럿이면 오래된 달부터 차례로 물어요 (한 달을 고르면 다음 달이 이어서 보여요).
- * '나중에 고를게요' 로 닫으면 이번 접속 동안은 저절로 다시 열지 않아요 (다음에 열면 다시 물어요. 홈 '챙길 것'의 월말 줄로 바로 다시 열어요).
  * 이월하는 달은 남은 달의 다음 달이에요 — 지난달이면 '이번 달', 더 앞이면 '12월'처럼 달 이름으로 적어요.
  * 남은 항목마다 [넘기기 · 보내기 · 안 넘기기]를 골라요 (처음엔 모두 넘기기):
  * - 넘기기: 다음 달 같은 항목 예산에 더해요
@@ -44,11 +36,11 @@ export function openMonthEnd() {
  * - 안 빼기: 빼지도 채우지도 않아요. 생활비 통장에 마이너스로 남아요
  * 고른 것은 저장하지 않아서 다음 달은 다시 모두 넘기기 · 빼기예요.
  */
-export function MonthEndDialog() {
+export function MonthEndCard({ className }: { className?: string }) {
   const ledger = useLedger();
   const session = useSession();
   const toast = useToast();
-  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const uid = useId();
   // 그달 항목마다 고른 것 (넘기기는 적지 않아요. 달이 바뀌면 다시 모두 넘기기)
@@ -60,16 +52,10 @@ export function MonthEndDialog() {
   // 고른 뒤 실제로 적용된 선택(다른 사람이 먼저 골랐을 수도 있어요)을 알리기 위해 기억해요
   const watching = useRef<{ ledgerId: string; month: string } | null>(null);
 
-  useEffect(() => {
-    const reopen = () => setDismissedKey(null);
-    window.addEventListener(MONTH_END_OPEN, reopen);
-    return () => window.removeEventListener(MONTH_END_OPEN, reopen);
-  }, []);
-
   const pending = ledger.status === 'ready' ? ledger.pendingMonthEnd : null;
   const ledgerId = ledger.ref?.id ?? null;
   const key = pending && ledgerId ? `${ledgerId}:${pending.month}` : null;
-  const open = key !== null && key !== dismissedKey;
+  const open = key !== null && key === openKey;
 
   const data = ledger.data;
   const isShared = data?.settings.kind === 'shared';
@@ -228,26 +214,26 @@ export function MonthEndDialog() {
     ? `${isLastMonth ? '지난달' : monthText} 생활비가 ${amountText} 남았어요`
     : `${isLastMonth ? '지난달' : monthText} 생활비가 ${overText} 넘쳤어요`;
 
+  const bodyId = `${uid}-body`;
   return (
-    <Dialog
-      open={open}
-      onClose={() => (busy ? undefined : setDismissedKey(key))}
-      dismissible={!busy}
-      wide
-      title={title}
-      description={intro}
-      actions={
-        <>
-          <Button variant="ghost" onClick={() => setDismissedKey(key)} disabled={busy}>
-            나중에 고를게요
-          </Button>
-          <Button onClick={decide} loading={busy} disabled={busy} data-autofocus="">
-            {confirmLabel}
-          </Button>
-        </>
-      }
-    >
-      <div className="stack">
+    <Card as="section" aria-label="지난달 정리" className={cx('me-card', className)} data-testid="month-end-card">
+      <div className="me-card-head">
+        <div className="me-card-text">
+          <h2 className="me-card-title">{title}</h2>
+          <p className="me-card-sub">{open ? intro : hasLeftover ? '남은 돈을 다음 달로 넘길지, 다른 통장으로 보낼지 골라요' : '넘친 돈을 다음 달에서 뺄지, 채울지 골라요'}</p>
+        </div>
+        <Button
+          variant={open ? 'ghost' : 'primary'}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          disabled={busy}
+          onClick={() => setOpenKey(open ? null : key)}
+        >
+          {open ? '접기' : '정리하기'}
+        </Button>
+      </div>
+      {open ? (
+      <div id={bodyId} className="stack">
         <div className="me-amount">
           <span className="lbl">{hasLeftover ? `${monthText}에 남은 생활비` : `${monthText}에 넘친 생활비`}</span>
           <span className="val">{hasLeftover ? amountText : overText}</span>
@@ -428,8 +414,14 @@ export function MonthEndDialog() {
             <span>공용 가계부는 먼저 고른 사람의 선택이 적용돼요. 누가 골랐는지 기록에 남아요.</span>
           </p>
         ) : null}
+        <div className="me-card-actions">
+          <Button onClick={decide} loading={busy} disabled={busy}>
+            {confirmLabel}
+          </Button>
+        </div>
       </div>
-    </Dialog>
+      ) : null}
+    </Card>
   );
 }
 

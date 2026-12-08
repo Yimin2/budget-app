@@ -1,7 +1,7 @@
 /* 홈 · 사도 돼? 화면에서 쓰는 순수 함수. 화면과 떼어 테스트해요. */
 import { addDays, bankUploadLine, formatManShort, formatMonthKo, formatShortDate, formatWon, monthOf, parseWon, settlementSummary } from '@/domain';
 import type {
-  Account, AccountRole, BankUpload, Category, EventProjection, Expense, Id, ISODate, LedgerData, LivingStatus, PendingMonthEnd, ProjectionMonth,
+  Account, AccountRole, BankUpload, Category, EventProjection, Expense, Id, ISODate, LedgerData, LivingStatus, ProjectionMonth,
   Settlement, TripStatus, Won, YearMonth,
 } from '@/domain';
 
@@ -258,16 +258,13 @@ export interface TodoItem {
   subtitle?: string;
   /** 오른쪽 금액 (만 단위) */
   amount?: string;
-  /** 이동할 화면. 없으면 action */
+  /** 이동할 화면 */
   href?: string;
-  /** 월말: 같은 화면에서 월말 창을 다시 열어요 */
-  action?: 'monthEnd';
   tone?: 'warning';
 }
 
 export interface TodoInput {
   today: ISODate;
-  pendingMonthEnd: PendingMonthEnd | null;
   settlement: Settlement | null;
   projection: EventProjection | null;
   trips: TripStatus[];
@@ -281,22 +278,13 @@ export interface TodoInput {
 }
 
 /**
- * 홈 '챙길 것': 지금 손볼 일을 급한 순으로 — 월말 정리 · 생활비 넘친 항목 · 이번 달 줄 돈(정산) · 모자라는 달 ·
+ * 홈 '챙길 것': 지금 손볼 일을 급한 순으로 — 생활비 넘친 항목 (월말 정리는 홈 위쪽 '지난달 정리' 카드가 맡아요) · 이번 달 줄 돈(정산) · 모자라는 달 ·
  * 2주 안 일정(지난 예정 일정 먼저) · 마지막으로 엑셀 올린 날. 항목마다 그 화면으로 가요
  */
 export function todoItems(input: TodoInput): TodoItem[] {
   const { today } = input;
   const out: TodoItem[] = [];
   const baseYear = Number(today.slice(0, 4));
-  if (input.pendingMonthEnd) {
-    out.push({
-      key: 'month-end',
-      title: `${formatMonthKo(input.pendingMonthEnd.month, baseYear)} 월말 정리가 남았어요`,
-      subtitle: '남은 생활비를 어디로 보낼지 골라요',
-      action: 'monthEnd',
-      tone: 'warning',
-    });
-  }
   if (input.living) {
     const who = input.owner ? `${input.owner} ` : '';
     for (const i of input.living.items.filter((x) => x.remaining < 0).slice(0, 2)) {

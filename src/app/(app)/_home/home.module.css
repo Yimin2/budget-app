@@ -25,6 +25,12 @@
 .oHero {
   order: 2;
 }
+/* 지난달 정리 카드: 숫자 칸 바로 아래 (가로 가득) */
+.oMonthEnd {
+  order: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
 .oFav {
   order: 3;
 }

@@ -414,6 +414,21 @@
   flex: 1;
   min-width: 0;
 }
+/* 한 줄 + 같은 자리에서 펼치는 대처 방법 (창 없음) */
+.shortWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.fixPanel {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+}
 
 /* 막대 위 금액 (2026-11): 좁은 칸이라 작게, 넘쳐도 옆 칸과 겹치지 않게 가운데 */
 .val {

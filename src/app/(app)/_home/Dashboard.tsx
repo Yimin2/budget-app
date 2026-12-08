@@ -8,7 +8,6 @@ import {
 } from '@/domain';
 import { useLedger } from '@/state';
 import { Button, Card, ListRow, cx } from '@/ui';
-import { openMonthEnd } from '../_components/MonthEndDialog';
 import { todoItems } from './selectors';
 import styles from './dashboard.module.css';
 import { useCardTitle } from './useCardTitle';
@@ -120,13 +119,12 @@ export function NetWorthTile({ className }: { className?: string }) {
 export function TodoCard({ living, owner, className }: { living: LivingStatus | null; owner: string | null; className?: string }) {
   const ledger = useLedger();
   const heading = useCardTitle('챙길 것');
-  const { data, today, pendingMonthEnd, settlement, eventProjection, trips, mySpenderKey } = ledger;
+  const { data, today, settlement, eventProjection, trips, mySpenderKey } = ledger;
   const items = useMemo(
     () =>
       data
         ? todoItems({
             today,
-            pendingMonthEnd,
             settlement,
             projection: eventProjection,
             trips,
@@ -135,7 +133,7 @@ export function TodoCard({ living, owner, className }: { living: LivingStatus | 
             upload: lastBankUpload(data, mySpenderKey),
           })
         : [],
-    [data, today, pendingMonthEnd, settlement, eventProjection, trips, living, owner, mySpenderKey],
+    [data, today, settlement, eventProjection, trips, living, owner, mySpenderKey],
   );
   if (!data) return null;
   const count = items.filter((i) => i.key !== 'bank-upload').length;
@@ -155,7 +153,6 @@ export function TodoCard({ living, owner, className }: { living: LivingStatus | 
               subtitle={i.subtitle}
               trailing={i.amount ? <strong className={styles.num}>{i.amount}</strong> : undefined}
               href={i.href}
-              onClick={i.action === 'monthEnd' ? openMonthEnd : undefined}
             />
           </li>
         ))}
