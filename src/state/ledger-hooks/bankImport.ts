@@ -9,10 +9,11 @@ export function useBankImportActions(ctx: ImportActionsCtx) {
   const { requireData, mutate, stamp, nowIso } = ctx;
 
   const saveBankImportPrefs = useCallback<LedgerApi['saveBankImportPrefs']>(
-    async (prefs) => {
+    async (prefs, merchants) => {
+      const patch = { bankImport: prefs, ...(merchants ? { bankMerchants: merchants } : {}) };
       await mutate(
-        (d) => ({ ...d, settings: { ...d.settings, bankImport: prefs } }),
-        (r) => r.updateSettings({ bankImport: prefs }),
+        (d) => ({ ...d, settings: { ...d.settings, ...patch } }),
+        (r) => r.updateSettings(patch),
         '엑셀 올리기 설정을 저장하지 못했어요',
       );
     },

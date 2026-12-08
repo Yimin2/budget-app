@@ -586,40 +586,121 @@ export function similarMemo(a: string, b: string): boolean {
 export type BankRowStatus = 'new' | 'existing' | 'similar';
 
 /**
- * 줄마다: existing = 이미 올린 줄 (같은 id 의 지우지 않은 지출 · 수입), similar = 직접 기록한 지출 중 같은 날 · 같은 금액 ·
- * 비슷한 내용이 있음 (직접 기록 하나는 한 줄에만 짝지어요), new = 그 밖. 지운(되돌린) 줄은 new 예요
+ * 겹친 까닭: memo = 직접 적은 지출과 같은 날 · 같은 금액 · 비슷한 내용, fixed = 자동으로 적힌 고정비 · 할부와 같은 금액(앞뒤 3일),
+ * amount = 직접 적은 지출과 같은 날 · 같은 금액 (내용은 달라요 — 빠른 지출 등), fixedAmount = 자동으로 적힌 고정비 · 할부와
+ * 이름이 비슷하고 날짜가 가깝지만(앞뒤 5일) 금액이 달라요
+ */
+export type BankMatchKind = 'memo' | 'fixed' | 'amount' | 'fixedAmount';
+
+/** 엑셀 줄과 겹치는 가계부 기록 */
+export interface BankMatch {
+  id: Id;
+  kind: BankMatchKind;
+  date: ISODate;
+  amount: Won;
+  memo: string;
+  /** 자동으로 적힌 고정비 · 할부 */
+  fixed: boolean;
+}
+
+export interface BankRowState {
+  status: BankRowStatus;
+  matchId?: Id;
+  /** status 가 similar 일 때 겹치는 기록 */
+  match?: BankMatch;
+  /** 금액만 다른 고정비 · 할부 (status 는 new — 고르면 그 기록의 금액을 고치고 이 줄은 건너뛰어요) */
+  amountDiff?: BankMatch;
+}
+
+/** 자동 기록과 엑셀 줄의 날짜가 이만큼 벌어져도 같은 결제로 봐요 (주말 · 결제일 밀림) */
+export const BANK_FIXED_DAYS = 3;
+export const BANK_FIXED_AMOUNT_DAYS = 5;
+
+function dayNumber(date: ISODate): number {
+  return Math.round(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS);
+}
+
+/** 두 쪽 다 글자가 있고 비슷한지 (빈 내용은 비슷하다고 보지 않아요) */
+function similarName(a: string, b: string): boolean {
+  return squash(a).length >= 2 && squash(b).length >= 2 && similarMemo(a, b);
+}
+
+/**
+ * 줄마다: existing = 이미 올린 줄 (같은 id 의 지우지 않은 지출 · 수입), similar = 가계부에 이미 있는 기록과 겹쳐 보이는 줄
+ * (BankMatchKind 의 memo → fixed → amount 순서로 찾고, 가계부 기록 하나는 한 줄에만 짝지어요), new = 그 밖.
+ * 지운(되돌린) 줄은 new 예요
  */
 export function bankRowStatuses(
   rows: readonly BankRow[],
   data: Pick<LedgerData, 'expenses' | 'transfers'>,
-): Map<Id, { status: BankRowStatus; matchId?: Id }> {
+): Map<Id, BankRowState> {
   const live = new Set<string>();
   for (const e of data.expenses) if (!e.deleted && e.id.startsWith(BANK_ID_PREFIX)) live.add(e.id);
   for (const t of data.transfers) if (!t.deleted && t.id.startsWith(BANK_ID_PREFIX)) live.add(t.id);
-  const manual = new Map<string, { id: Id; memo: string }[]>();
+  interface Cand { id: Id; memo: string; date: ISODate; amount: Won; day: number; fixed: boolean }
+  const manual = new Map<string, Cand[]>();
+  const fixedByAmount = new Map<Won, Cand[]>();
+  const fixedAll: Cand[] = [];
   for (const e of data.expenses) {
-    if (e.deleted || e.id.startsWith('imp:') || e.fixedExpenseId) continue;
-    const k = `${e.date}|${e.amount}`;
-    const list = manual.get(k) ?? [];
-    list.push({ id: e.id, memo: e.memo });
-    manual.set(k, list);
+    if (e.deleted || e.id.startsWith('imp:')) continue;
+    const c: Cand = { id: e.id, memo: e.memo, date: e.date, amount: e.amount, day: dayNumber(e.date), fixed: !!e.fixedExpenseId };
+    if (c.fixed) {
+      fixedAll.push(c);
+      const list = fixedByAmount.get(e.amount) ?? [];
+      list.push(c);
+      fixedByAmount.set(e.amount, list);
+    } else {
+      const k = `${e.date}|${e.amount}`;
+      const list = manual.get(k) ?? [];
+      list.push(c);
+      manual.set(k, list);
+    }
   }
   const used = new Set<Id>();
-  const out = new Map<Id, { status: BankRowStatus; matchId?: Id }>();
+  const out = new Map<Id, BankRowState>();
+  const open: BankRow[] = [];
   for (const r of rows) {
-    if (live.has(r.id)) {
-      out.set(r.id, { status: 'existing' });
-      continue;
+    if (live.has(r.id)) out.set(r.id, { status: 'existing' });
+    else if (r.amount < 0) open.push(r);
+    else out.set(r.id, { status: 'new' });
+  }
+  const take = (r: BankRow, c: Cand, kind: BankMatchKind) => {
+    used.add(c.id);
+    out.set(r.id, { status: 'similar', matchId: c.id, match: { id: c.id, kind, date: c.date, amount: c.amount, memo: c.memo, fixed: c.fixed } });
+  };
+  // 1) 직접 적은 지출: 같은 날 · 같은 금액 · 비슷한 내용
+  for (const r of open) {
+    const c = (manual.get(`${r.date}|${-r.amount}`) ?? []).find((m) => !used.has(m.id) && similarMemo(r.content, m.memo));
+    if (c) take(r, c, 'memo');
+  }
+  // 2) 자동으로 적힌 고정비 · 할부: 같은 금액, 앞뒤 3일 (이름이 비슷한 것 · 가까운 날 먼저)
+  for (const r of open) {
+    if (out.has(r.id)) continue;
+    const day = dayNumber(r.date);
+    const c = (fixedByAmount.get(-r.amount) ?? [])
+      .filter((m) => !used.has(m.id) && Math.abs(m.day - day) <= BANK_FIXED_DAYS)
+      .sort((a, b) => Number(similarName(r.content, b.memo)) - Number(similarName(r.content, a.memo)) || Math.abs(a.day - day) - Math.abs(b.day - day))[0];
+    if (c) take(r, c, 'fixed');
+  }
+  // 3) 직접 적은 지출: 같은 날 · 같은 금액 (내용이 달라도 — 빠른 지출)
+  for (const r of open) {
+    if (out.has(r.id)) continue;
+    const c = (manual.get(`${r.date}|${-r.amount}`) ?? []).find((m) => !used.has(m.id));
+    if (c) take(r, c, 'amount');
+  }
+  // 4) 금액만 다른 고정비 · 할부: 이름이 비슷하고 앞뒤 5일 — 건너뛰지 않고 알려만 줘요
+  for (const r of open) {
+    if (out.has(r.id)) continue;
+    const day = dayNumber(r.date);
+    const c = fixedAll
+      .filter((m) => !used.has(m.id) && m.amount !== -r.amount && Math.abs(m.day - day) <= BANK_FIXED_AMOUNT_DAYS && similarName(r.content, m.memo))
+      .sort((a, b) => Math.abs(a.day - day) - Math.abs(b.day - day))[0];
+    if (c) {
+      used.add(c.id);
+      out.set(r.id, { status: 'new', amountDiff: { id: c.id, kind: 'fixedAmount', date: c.date, amount: c.amount, memo: c.memo, fixed: true } });
+    } else {
+      out.set(r.id, { status: 'new' });
     }
-    if (r.amount < 0) {
-      const match = (manual.get(`${r.date}|${-r.amount}`) ?? []).find((m) => !used.has(m.id) && similarMemo(r.content, m.memo));
-      if (match) {
-        used.add(match.id);
-        out.set(r.id, { status: 'similar', matchId: match.id });
-        continue;
-      }
-    }
-    out.set(r.id, { status: 'new' });
   }
   return out;
 }
@@ -823,6 +904,65 @@ export function bankCategoryMap(
   return out;
 }
 
+/* ---------- 가게 이름으로 기억한 카테고리 ---------- */
+
+/** 기억하는 가게 수 한도 (설정 칸 한 개에 들어가게) */
+export const BANK_MERCHANT_MAX = 600;
+
+/** 가게 키: 내용의 빈칸을 없애고 소문자로, 앞 24글자. 내용이 비면 '' */
+export function bankMerchantKey(content: string): string {
+  return squash(content).slice(0, 24);
+}
+
+/** 전에 올린 적 있는 가게: 올려서 기록한 지출의 내용 + 기억한 가게 */
+export function bankKnownMerchants(data: Pick<LedgerData, 'expenses' | 'settings'>): Set<string> {
+  const out = new Set<string>(Object.keys(data.settings.bankMerchants ?? {}));
+  for (const e of data.expenses) {
+    if (e.deleted || !e.id.startsWith(BANK_ID_PREFIX)) continue;
+    const k = bankMerchantKey(e.memo.split(' · ')[0] ?? '');
+    if (k) out.add(k);
+  }
+  return out;
+}
+
+/**
+ * 기록한 뒤 기억할 가게 → 카테고리: 이번에 줄에서 직접 고친 카테고리만 더해요 (카테고리를 없앤 가게는 잊어요).
+ * 많으면 최근에 고친 600곳만
+ */
+export function nextBankMerchants(
+  prev: Readonly<Record<string, Id>> | null | undefined,
+  plan: Pick<BankPlan, 'toRecord'>,
+  categoryOverrides: ReadonlyMap<Id, Id | ''>,
+): Record<string, Id> {
+  const out = new Map<string, Id>(Object.entries(prev ?? {}));
+  for (const p of [...plan.toRecord].reverse()) {
+    if (p.kind !== 'expense' || !categoryOverrides.has(p.row.id)) continue;
+    const k = bankMerchantKey(p.row.content);
+    if (!k) continue;
+    out.delete(k);
+    if (p.categoryId) out.set(k, p.categoryId);
+  }
+  return Object.fromEntries([...out.entries()].slice(-BANK_MERCHANT_MAX));
+}
+
+export function encodeBankMerchants(m: Readonly<Record<string, Id>> | null | undefined): string {
+  const entries = Object.entries(m ?? {}).filter(([k, v]) => k.trim() && typeof v === 'string' && v);
+  return entries.length === 0 ? '' : JSON.stringify(Object.fromEntries(entries.slice(-BANK_MERCHANT_MAX)));
+}
+
+export function decodeBankMerchants(cell: unknown): Record<string, Id> | undefined {
+  if (typeof cell !== 'string' || !cell.trim()) return undefined;
+  try {
+    const o = JSON.parse(cell) as unknown;
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
+    const out: Record<string, Id> = {};
+    for (const [k, v] of Object.entries(o as Record<string, unknown>)) if (k.trim() && typeof v === 'string' && v) out[k] = v;
+    return Object.keys(out).length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /* ---------- 미리보기 계획 ---------- */
 
 export type BankExcludedBy = 'manual' | 'remembered' | 'rule';
@@ -846,6 +986,18 @@ export interface BankPlanRow {
   claim: boolean;
   /** 청구에 묶은 여행 (없으면 null) */
   tripId: Id | null;
+  /** 겹치는 가계부 기록 (겹쳐도 따로 기록하기로 한 줄 · 금액만 다른 고정비) */
+  match?: BankMatch;
+  /** 확인이 필요한 까닭: category = 카테고리가 없어요, new = 처음 보는 가게. 없으면 null */
+  review: 'category' | 'new' | null;
+}
+
+/** 겹치는 줄 하나 (미리보기의 '겹치는 기록' 목록) */
+export interface BankOverlap {
+  row: BankRow;
+  match: BankMatch;
+  /** 겹쳐도 따로 기록 (fixedAmount 는 반대로: true = 가계부 기록의 금액을 고치고 이 줄은 건너뛰어요) */
+  on: boolean;
 }
 
 export interface BankPlanInput {
@@ -853,10 +1005,18 @@ export interface BankPlanInput {
   data: LedgerData;
   filter: BankFilter;
   period: BankPeriod;
-  /** 비슷한 기록이 있는 줄도 기록 */
+  /** 겹치는 기록이 있는 줄도 모두 기록 */
   includeSimilar: boolean;
+  /** 겹쳐도 따로 기록할 줄 */
+  keepBoth?: ReadonlySet<Id>;
+  /** 금액만 다른 고정비 · 할부: 가계부 기록의 금액을 엑셀 금액으로 고치고 건너뛸 줄 */
+  mergeAmount?: ReadonlySet<Id>;
   /** 대분류 → 카테고리 (bankCategoryMap) */
   map: Readonly<Record<string, Id | ''>>;
+  /** 가게 이름(bankMerchantKey) → 카테고리. 줄마다 고친 카테고리를 기억한 것 — 대분류 짝보다 먼저 봐요 */
+  merchants?: Readonly<Record<string, Id>>;
+  /** 전에 올린 적 있는 가게 (bankKnownMerchants). 비어 있으면 '처음 보는 가게'를 따지지 않아요 */
+  knownMerchants?: ReadonlySet<string>;
   /** 줄마다 고친 카테고리 ('' = 없음) */
   categoryOverrides?: ReadonlyMap<Id, Id | ''>;
   /** 쓴 사람의 통장 */
@@ -884,8 +1044,16 @@ export interface BankPlan {
   considered: number;
   /** 이미 올린 줄 (건너뛰어요) */
   existing: number;
-  /** 비슷한 기록이 있는 줄 (includeSimilar 가 아니면 건너뛰어요) */
+  /** 겹치는 기록이 있는 줄 (따로 기록하기로 한 줄 포함) */
   similar: number;
+  /** 겹치는 줄 목록 (날짜 최신 먼저) */
+  overlaps: BankOverlap[];
+  /** 금액만 다른 고정비 · 할부 줄 목록 */
+  amountDiffs: BankOverlap[];
+  /** 기록할 때 같이 고칠 가계부 지출의 금액 (mergeAmount 로 고른 줄) */
+  fixes: { id: Id; amount: Won }[];
+  /** 확인이 필요한 줄 수 (기록할 줄 중) */
+  reviewCount: number;
   /** 미리보기 줄 (뺀 줄 포함, 최신 날짜 먼저) */
   rows: BankPlanRow[];
   /** 기록할 줄 */
@@ -918,28 +1086,50 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
   let similar = 0;
   let lastDate: ISODate | null = null;
   const rows: BankPlanRow[] = [];
+  const overlaps: BankOverlap[] = [];
+  const amountDiffs: BankOverlap[] = [];
+  const fixes: { id: Id; amount: Won }[] = [];
+  const alive = (id: Id | '' | undefined | null): id is Id => !!id && categories.some((c) => c.id === id && !c.deleted);
+  const known = input.knownMerchants && input.knownMerchants.size > 0 ? input.knownMerchants : null;
   for (const r of candidates) {
     if (lastDate === null || r.date > lastDate) lastDate = r.date;
-    const st = statuses.get(r.id)!.status;
+    const state = statuses.get(r.id)!;
+    const st = state.status;
     if (st === 'existing') {
       existing++;
       continue;
     }
     if (st === 'similar') {
       similar++;
-      if (!input.includeSimilar) continue;
+      const on = input.includeSimilar || (input.keepBoth?.has(r.id) ?? false);
+      overlaps.push({ row: r, match: state.match!, on });
+      if (!on) continue;
+    }
+    if (state.amountDiff) {
+      const on = input.mergeAmount?.has(r.id) ?? false;
+      amountDiffs.push({ row: r, match: state.amountDiff, on });
+      if (on) {
+        fixes.push({ id: state.amountDiff.id, amount: Math.abs(r.amount) });
+        continue;
+      }
     }
     if (input.removed?.has(r.id)) continue;
     const kind = bankKind(r) === 'income' ? 'income' : 'expense';
     const override = input.categoryOverrides?.get(r.id);
+    const merchantKey = bankMerchantKey(r.content);
+    const remembered = merchantKey ? input.merchants?.[merchantKey] : undefined;
     const categoryId =
       kind === 'income'
         ? null
         : override !== undefined
-          ? override && categories.some((c) => c.id === override && !c.deleted)
+          ? alive(override)
             ? override
             : null
-          : resolveBankCategory(r, input.map, categories);
+          : alive(remembered)
+            ? remembered
+            : resolveBankCategory(r, input.map, categories);
+    const review: BankPlanRow['review'] =
+      kind !== 'expense' ? null : categoryId === null ? 'category' : known && merchantKey && !known.has(merchantKey) ? 'new' : null;
     let choice: RecordChoice | null = null;
     let accountId: Id | null = input.incomeAccountId;
     const claim = kind === 'expense' && !!input.accounts.event && (input.claims?.has(r.id) ?? false);
@@ -973,8 +1163,13 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       ...(excludedBy === 'rule' && rule ? { rule } : {}),
       claim,
       tripId: claim ? (input.claims?.get(r.id) ?? null) : null,
+      ...(state.match ? { match: state.match } : state.amountDiff ? { match: state.amountDiff } : {}),
+      review,
     });
   }
+  const newestFirst = (a: BankOverlap, b: BankOverlap) => (a.row.date < b.row.date ? 1 : a.row.date > b.row.date ? -1 : a.row.line - b.row.line);
+  overlaps.sort(newestFirst);
+  amountDiffs.sort(newestFirst);
   rows.sort((a, b) => {
     const ka = `${a.row.date}T${a.row.time}`;
     const kb = `${b.row.date}T${b.row.time}`;
@@ -1002,6 +1197,10 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
     considered: candidates.length,
     existing,
     similar,
+    overlaps,
+    amountDiffs,
+    fixes,
+    reviewCount: toRecord.filter((p) => p.review !== null).length,
     rows,
     toRecord,
     excludedCount: { manual: count('manual'), remembered: count('remembered'), rule: count('rule') },
