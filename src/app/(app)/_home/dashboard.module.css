@@ -210,6 +210,12 @@
 .barIn {
   background: var(--chart-1);
 }
+.dotPlan,
+.barPlan {
+  background: color-mix(in srgb, var(--chart-1) 35%, transparent);
+  outline: 1px dashed var(--chart-1);
+  outline-offset: -1px;
+}
 .dotOut,
 .barOut {
   background: var(--danger);

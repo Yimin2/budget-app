@@ -171,9 +171,10 @@ export function TrendCard({ className }: { className?: string }) {
   const heading = useCardTitle('12개월 들어온 돈 · 나간 돈');
   const months = useMemo(() => (data ? incomeSpendTrend(data, monthOf(today), 12) : []), [data, today]);
   if (!data) return null;
-  const max = Math.max(0, ...months.flatMap((m) => [m.income, m.spent]));
+  const max = Math.max(0, ...months.flatMap((m) => [m.income, m.plannedIncome, m.spent]));
+  const hasPlanned = months.some((m) => m.plannedIncome > 0);
   const baseYear = Number(today.slice(0, 4));
-  const live = months.filter((m) => m.income > 0 || m.spent > 0);
+  const live = months.filter((m) => m.income > 0 || m.spent > 0 || m.plannedIncome > 0);
   const avg = (k: 'income' | 'spent') => {
     const rows = months.filter((m) => m[k] > 0);
     return rows.length > 0 ? Math.round(rows.reduce((s, m) => s + m[k], 0) / rows.length) : 0;
@@ -186,6 +187,12 @@ export function TrendCard({ className }: { className?: string }) {
           <i className={styles.dotIn} />
           들어온 돈
         </span>
+        {hasPlanned ? (
+          <span>
+            <i className={styles.dotPlan} />
+            들어올 돈 (계획)
+          </span>
+        ) : null}
         <span>
           <i className={styles.dotOut} />
           나간 돈
@@ -202,14 +209,17 @@ export function TrendCard({ className }: { className?: string }) {
               return (
                 <li key={m.month} className={cx(styles.trendMonth, current && styles.trendNow)}>
                   <span className={styles.trendPair} aria-hidden="true">
-                    <i className={styles.barIn} style={{ height: `${pct(m.income)}%` } as CSSProperties} />
+                    <i
+                      className={m.plannedIncome > 0 ? styles.barPlan : styles.barIn}
+                      style={{ height: `${pct(m.plannedIncome > 0 ? m.plannedIncome : m.income)}%` } as CSSProperties}
+                    />
                     <i className={styles.barOut} style={{ height: `${pct(m.spent)}%` } as CSSProperties} />
                   </span>
                   <span className={styles.trendLabel} aria-hidden="true">
                     {Number(m.month.slice(5, 7))}
                   </span>
                   <span className="sr-only">
-                    {`${name}${current ? ' (이번 달, 오늘까지)' : ''} 들어온 돈 ${formatManShort(m.income)} · 나간 돈 ${formatManShort(m.spent)}`}
+                    {`${name}${current ? ' (이번 달, 오늘까지)' : ''} ${m.plannedIncome > 0 ? `들어올 돈(계획) ${formatManShort(m.plannedIncome)}` : `들어온 돈 ${formatManShort(m.income)}`} · 나간 돈 ${formatManShort(m.spent)}`}
                   </span>
                 </li>
               );
@@ -228,7 +238,8 @@ export function TrendCard({ className }: { className?: string }) {
 
 const ASSET_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-4)', 'var(--chart-6)'];
 
-export function AssetsCard({ className }: { className?: string }) {
+/** detailLink: 자산 화면으로 가는 링크 (자산 화면 안에서는 꺼요) */
+export function AssetsCard({ className, detailLink = true }: { className?: string; detailLink?: boolean }) {
   const { data } = useLedger();
   const snap = useMemo(() => (data ? latestAssetSnapshot(data) : null), [data]);
   const heading = useCardTitle('자산 · 대출');
@@ -295,6 +306,14 @@ export function AssetsCard({ className }: { className?: string }) {
         <Link href={BANK_IMPORT_HREF} className={styles.inlineLink}>
           다시 올리기
         </Link>
+        {detailLink ? (
+          <>
+            {' · '}
+            <Link href="/assets" className={styles.inlineLink}>
+              추이 · 투자 · 대출 보기
+            </Link>
+          </>
+        ) : null}
       </p>
     </Card>
   );

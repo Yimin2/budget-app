@@ -10,7 +10,7 @@
 import { isCountedTransfer } from './balances';
 import { addMonths, monthOf, monthRange } from './dates';
 import { autoTransferId } from './ids';
-import { activeIncomePlans, incomePlanMemo, isComputedRule, projectRemainders, recordedIncomeAmount, ruleAmountFor } from './income';
+import { activeIncomePlans, incomePlanMemo, isComputedRule, plannedIncome, projectRemainders, recordedIncomeAmount, ruleAmountFor } from './income';
 import { ruleOccurrenceDate } from './recurring';
 import { eventMonthUsage, type Settlement } from './settlement';
 import { budgetVsActual, groupByCategory, spendingTrend } from './stats';
@@ -258,6 +258,8 @@ export interface IncomeSpendMonth {
   income: Won;
   /** 쓴 돈 (그달 지출 전체) */
   spent: Won;
+  /** 수입 기록이 없는 달(지출이 있거나 이번 달)에 대신 보여 줄 계획한 수입. 기록이 있으면 0 */
+  plannedIncome: Won;
 }
 
 /** endMonth 까지 n 달(오래된 순)의 들어온 돈 · 쓴 돈 */
@@ -271,7 +273,11 @@ export function incomeSpendTrend(data: LedgerData, endMonth: YearMonth, n = 12):
     if (!income.has(m) || !isCountedTransfer(data, t)) continue;
     income.set(m, income.get(m)! + t.amount);
   }
-  return trend.map((t) => ({ month: t.month, income: income.get(t.month) ?? 0, spent: t.total }));
+  return trend.map((t) => {
+    const got = income.get(t.month) ?? 0;
+    const fill = got === 0 && (t.total > 0 || t.month === endMonth) ? plannedIncome(data, t.month) : 0;
+    return { month: t.month, income: got, spent: t.total, plannedIncome: fill };
+  });
 }
 
 /* ---------- 자산 · 대출 ---------- */

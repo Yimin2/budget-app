@@ -572,7 +572,22 @@ export function createDemoLedger(
       deleted: false,
       ...extra,
     });
+    // 지난 두 번의 기록 (자산 화면의 순자산 추이 · 대출이 줄어든 돈)
+    const past = (back: number, bank: number, saving: number, stock: number, loan: number): AssetSnapshotRow[] => {
+      const date = addMonths(monthOf(asOf), -back) + '-01';
+      const at = (row: AssetSnapshotRow, amount: number): AssetSnapshotRow => ({ ...row, id: row.id.replace(asOf, date), date, amount });
+      return [
+        at(asset('자산', '자유입출금', '예시은행 통장', 0), bank),
+        at(asset('자산', '저축성', '예시 적금', 0), saving),
+        at(asset('자산', '투자성', '예시 증권 계좌', 0), stock),
+        at(asset('자산', '자동차', '예시 자동차', 0), 21_000_000),
+        at(asset('투자', '주식', '예시 주식', 0, { principal: 14_000_000 }), stock),
+        at(asset('부채', '학자금대출', '예시 학자금 대출', 0, { principal: 25_000_000, interest: 1.7 }), loan),
+      ];
+    };
     data.assets = [
+      ...past(2, 7_100_000, 10_000_000, 14_200_000, 18_600_000),
+      ...past(1, 7_900_000, 11_000_000, 14_900_000, 18_300_000),
       asset('자산', '자유입출금', '예시은행 통장', 8_400_000),
       asset('자산', '저축성', '예시 적금', 12_000_000),
       asset('자산', '투자성', '예시 증권 계좌', 15_500_000),

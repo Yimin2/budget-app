@@ -9,7 +9,8 @@ async function startDemo(page: Page) {
 
 const SCREENS: { path: string; heading: string }[] = [
   { path: '/history', heading: '내역' },
-  { path: '/history?tab=accounts', heading: '내역' },
+  { path: '/assets', heading: '자산' },
+  { path: '/assets?tab=accounts', heading: '자산' },
   { path: '/history/stats', heading: '내역' },
   { path: '/plan', heading: '이벤트' },
   { path: '/plan/trips', heading: '여행' },

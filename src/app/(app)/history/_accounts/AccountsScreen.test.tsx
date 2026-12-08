@@ -48,7 +48,7 @@ describe('통장 목록', () => {
     expect(links).toHaveLength(5);
     expect(links[1]!.textContent).toContain('고정지출통장');
     expect(links.some((l) => (l.textContent ?? '').includes('준호 수입통장'))).toBe(false);
-    expect(links[2]!.getAttribute('href')).toBe('/history?tab=accounts&id=demo-acc-event');
+    expect(links[2]!.getAttribute('href')).toBe('/assets?tab=accounts&id=demo-acc-event');
     expect(links[2]!.textContent).toContain('이벤트통장');
     // 시작 600,000 + 배분 300,000 − 제주 여행 숙소 예약금 150,000 (항공권은 민지 청구라 아직 안 빠짐)
     expect(links[2]!.textContent).toContain('750,000원');
@@ -218,6 +218,6 @@ describe('통장 상세', () => {
   it('없는 통장이면 안내', async () => {
     await open('id=nope');
     expect(await screen.findByText('통장을 찾을 수 없어요')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '통장 목록 보기' }).getAttribute('href')).toBe('/history?tab=accounts');
+    expect(screen.getByRole('link', { name: '통장 목록 보기' }).getAttribute('href')).toBe('/assets?tab=accounts');
   });
 });

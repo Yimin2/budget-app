@@ -123,7 +123,7 @@ describe('대시보드 숫자', () => {
   it('12개월: 달마다 기록된 수입 · 쓴 돈 (오래된 순)', () => {
     const t = incomeSpendTrend(ledger(), '2026-11', 3);
     expect(t.map((m) => m.month)).toEqual(['2026-09', '2026-10', '2026-11']);
-    expect(t[1]).toEqual({ month: '2026-10', income: 2_900_000, spent: 45_000 });
+    expect(t[1]).toEqual({ month: '2026-10', income: 2_900_000, spent: 45_000, plannedIncome: 0 });
     // 이번 달 쓴 돈은 통계와 같이 그달 지출 전체 (미리 적은 것 포함)
     expect(t[2]!.income).toBe(3_100_000);
   });

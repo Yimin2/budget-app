@@ -15,8 +15,8 @@ export const ROLE_LABEL: Record<AccountRole, string> = ACCOUNT_ROLE_LABEL;
 /** 역할별 아이콘 (홈·설정과 같은 모양) */
 export const ROLE_ICON = ACCOUNT_ROLE_ICON;
 
-/** 통장 목록 주소 (내역 · 통장 잔액 탭) */
-export const ACCOUNTS_HREF = '/history?tab=accounts';
+/** 통장 목록 주소 (자산 · 통장 잔액 탭) */
+export const ACCOUNTS_HREF = '/assets?tab=accounts';
 
 /** 받침에 맞춰 '으로' / '로' (ㄹ 받침은 '로'). 한글이 아니면 '(으)로' */
 export function ro(word: string): string {
