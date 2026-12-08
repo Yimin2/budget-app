@@ -16,6 +16,14 @@ vi.mock('next/navigation', () => ({
 }));
 
 import AppLayout from '../../layout';
+import { MonthEndCard } from '../MonthEndCard';
+
+/** 홈의 '지난달 정리' 카드를 [정리하기]로 펼쳐요 */
+async function openCard(): Promise<HTMLElement> {
+  const card = await screen.findByRole('region', { name: '지난달 정리' });
+  fireEvent.click(within(card).getByRole('button', { name: '정리하기' }));
+  return card;
+}
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -151,7 +159,7 @@ describe('앱 틀 (app)/layout', () => {
     await waitFor(() => expect(current(h).session.activeLedger?.id).toBe(DEMO_LEDGER_ID));
   });
 
-  it('월말 처리: 지난달 생활비가 남았으면 저절로 묻고, 저수지로 보내면 기록해요', async () => {
+  it('월말 처리: 지난달 생활비가 남았으면 홈 카드로 알리고, 펼쳐서 저수지로 보내면 기록해요', async () => {
     const ledgerStorage = createMemoryStorage();
     const lastMonth = createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z');
     const leftover = livingLeftover(lastMonth, '2026-10');
@@ -159,13 +167,11 @@ describe('앱 틀 (app)/layout', () => {
     await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
 
     const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
+      <MonthEndCard />,
       { ledgerStorage },
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openCard();
     expect(within(dialog).getByRole('heading', { name: /지난달 생활비가/ }).textContent).toContain('지난달 생활비가');
     expect(within(dialog).getByText('공용 가계부는 먼저 고른 사람의 선택이 적용돼요. 누가 골랐는지 기록에 남아요.')).toBeTruthy();
     // 항목별 남은 돈 (넘친 항목은 따로 '넘친 항목' 목록)
@@ -183,7 +189,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(sendRadios.every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
     expect(within(dialog).getByRole('radiogroup', { name: '보낼 곳' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '저수지로 보내기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '지난달 정리' })).toBeNull());
     const data = current(h).ledger.data!;
     expect(data.monthEnds.find((m) => m.month === '2026-10')).toMatchObject({ choice: 'reservoir', decidedBy: 'minji@demo' });
     expect(data.transfers.some((t) => t.id === 'monthend:2026-10' && t.amount === leftover)).toBe(true);
@@ -195,20 +201,18 @@ describe('앱 틀 (app)/layout', () => {
     const lastMonth = createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z');
     await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
     const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
+      <MonthEndCard />,
       { ledgerStorage },
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openCard();
     const pending = current(h).ledger.pendingMonthEnd!;
     // 처음엔 남은 항목이 모두 넘기기예요
     const carryRadios = within(within(dialog).getByRole('list', { name: '항목별 남은 돈' })).getAllByRole('radio', { name: '넘기기' });
     expect(carryRadios).toHaveLength(pending.items.filter((i) => i.leftover > 0).length);
     expect(carryRadios.every((r) => r.getAttribute('aria-checked') === 'true')).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: '이번 달로 넘기기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '지난달 정리' })).toBeNull());
     const row = current(h).ledger.data!.monthEnds.find((m) => m.month === '2026-10')!;
     expect(row.choice).toBe('carryover');
     expect(row.items).toEqual(pending.items.map((i) => ({ categoryId: i.categoryId, leftover: i.leftover })));
@@ -221,13 +225,11 @@ describe('앱 틀 (app)/layout', () => {
     const lastMonth = createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z');
     await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
     const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
+      <MonthEndCard />,
       { ledgerStorage },
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openCard();
     const pending = current(h).ledger.pendingMonthEnd!;
     const positives = pending.items.filter((i) => i.leftover > 0);
     expect(positives.length).toBeGreaterThan(2);
@@ -255,7 +257,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(within(dest).getByRole('radio', { name: '저수지' }).getAttribute('aria-checked')).toBe('true');
 
     fireEvent.click(within(dialog).getByRole('button', { name: '이대로 정하기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '지난달 정리' })).toBeNull());
     const data = current(h).ledger.data!;
     const saved = data.monthEnds.find((m) => m.month === '2026-10')!;
     expect(saved.choice).toBe('reservoir');
@@ -284,17 +286,15 @@ describe('앱 틀 (app)/layout', () => {
     const ledgerStorage = createMemoryStorage();
     await new LocalBackend(ledgerStorage).create(createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z'), DEMO_LEDGER_ID);
     const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
+      <MonthEndCard />,
       { ledgerStorage },
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openCard();
     const pending = current(h).ledger.pendingMonthEnd!;
     fireEvent.click(within(dialog).getByRole('button', { name: '모두 안 넘기기' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '통장에 그대로 두기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '지난달 정리' })).toBeNull());
     const data = current(h).ledger.data!;
     expect(data.monthEnds.find((m) => m.month === '2026-10')).toMatchObject({ choice: 'keep' });
     expect(data.transfers.some((t) => t.id.startsWith('monthend:2026-10'))).toBe(false);
@@ -313,13 +313,11 @@ describe('앱 틀 (app)/layout', () => {
     lastMonth.expenses.push(extra('x-food', 'demo-cat-food', 56_100), extra('x-cafe', 'demo-cat-cafe', 35_900), extra('x-bus', 'demo-cat-transport', 16_500));
     await new LocalBackend(ledgerStorage).create(lastMonth, DEMO_LEDGER_ID);
     const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
+      <MonthEndCard />,
       { ledgerStorage },
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openCard();
     const pending = current(h).ledger.pendingMonthEnd!;
     const over = (name: string) => pending.items.find((i) => i.name === name)!;
     const [food, cafe, bus] = [over('식비'), over('카페'), over('교통')];
@@ -349,7 +347,7 @@ describe('앱 틀 (app)/layout', () => {
 
     const leftover = pending.leftover;
     fireEvent.click(within(dialog).getByRole('button', { name: '이대로 정하기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '지난달 정리' })).toBeNull());
     const data = current(h).ledger.data!;
     const saved = data.monthEnds.find((m) => m.month === '2026-10')!;
     expect(saved).toMatchObject({
@@ -381,19 +379,21 @@ describe('앱 틀 (app)/layout', () => {
     expect(again.transfers.filter((t) => t.id.startsWith('monthend:2026-10'))).toHaveLength(1);
   });
 
-  it('월말 처리: 나중에 고를게요로 닫으면 이번 접속 동안은 다시 묻지 않아요', async () => {
+  it('월말 처리: 창이 저절로 뜨지 않고 한 줄만 보여요. [정리하기]로 펼치고 [접기]로 닫아요', async () => {
     const ledgerStorage = createMemoryStorage();
     await new LocalBackend(ledgerStorage).create(createDemoLedger('2026-10-31', '2026-10-01T00:00:00.000Z'), DEMO_LEDGER_ID);
-    const h = renderApp(
-      <AppLayout>
-        <p>홈</p>
-      </AppLayout>,
-      { ledgerStorage },
-    );
+    const h = renderApp(<MonthEndCard />, { ledgerStorage });
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: '나중에 고를게요' }));
+    const card = await screen.findByRole('region', { name: '지난달 정리' });
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(card).getByRole('heading', { name: /지난달 생활비가 .+ 남았어요/ })).toBeTruthy();
+    expect(within(card).queryByRole('list', { name: '항목별 남은 돈' })).toBeNull();
+    const toggle = within(card).getByRole('button', { name: '정리하기' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(within(card).getByRole('list', { name: '항목별 남은 돈' })).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: '접기' }));
+    expect(within(card).queryByRole('list', { name: '항목별 남은 돈' })).toBeNull();
     expect(current(h).ledger.pendingMonthEnd).not.toBeNull();
   });
 });

@@ -194,7 +194,43 @@
   background: var(--border);
 }
 
-/* ───────── 월말 처리 (MonthEndDialog) ───────── */
+/* ───────── 월말 처리 (홈 '지난달 정리' 카드, MonthEndCard) ───────── */
+.me-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-color: var(--warning-border, var(--border));
+}
+.me-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.me-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.me-card-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+}
+.me-card-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+}
+.me-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
 .me-amount {
   display: flex;
   flex-direction: column;

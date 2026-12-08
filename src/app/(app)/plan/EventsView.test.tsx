@@ -58,15 +58,20 @@ describe('EventsView — 체험 가계부', () => {
     expect(h.probe.ledger!.eventProjection!.shortages[0]!.month).toBe('2027-04');
   });
 
-  it('[대처하기]를 누르면 추천 타협안 창이 열려요', async () => {
+  it('[대처하기]를 누르면 같은 자리에서 대처 방법이 펼쳐져요 (창 없음)', async () => {
     await renderEvents();
     const status = screen.getByTestId('events-status');
     fireEvent.click(within(status).getByRole('button', { name: '대처하기' }));
-    const dialog = await screen.findByRole('dialog', { name: '모자라는 달 대처하기' });
+    const dialog = await screen.findByRole('region', { name: '모자라는 달 대처하기' });
     // 평소 쓰는 돈 기록이 없으면 타협안 대신 두 가지 방법을 알려 줘요 (바로 바꾸는 버튼은 없어요)
     expect(within(dialog).getByTestId('fix-ways').textContent).toMatch(/매달 적립을 .+ 늘리면/);
     expect(within(dialog).getByTestId('fix-ways').textContent).toMatch(/저수지에서 .+ 옮기면/);
     expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 한 줄에 매달 얼마 더 모으면 되는지 바로 보여요
+    expect(status.textContent).toMatch(/모자라요.* · 매달 .+ 더 모으면 돼요/);
+    fireEvent.click(within(status).getByRole('button', { name: '접기' }));
+    expect(screen.queryByRole('region', { name: '모자라는 달 대처하기' })).toBeNull();
   });
 
   it('달 말 잔액: 지난 달(최대 3개월) + 앞으로 12개월, 막대를 누르면 그달 상세 시트 · 이전/다음 달', async () => {
@@ -293,7 +298,7 @@ describe('EventsView — 체험 가계부', () => {
 describe('EventsView — 추천 타협안', () => {
   afterEach(() => window.localStorage.clear());
 
-  it('[대처하기] 창: 요약 · 셈 · 개월 칩 · 카테고리별 줄일 금액, 고른 개월 수는 이 기기에 저장해요', async () => {
+  it('[대처하기] 펼침: 요약 · 셈 · 개월 칩 · 카테고리별 줄일 금액, 고른 개월 수는 이 기기에 저장해요', async () => {
     const h = await renderEvents();
     await act(async () => {
       await h.probe.ledger!.addExpense({ date: '2026-10-12', amount: 900_000, accountId: 'demo-acc-event', categoryId: null });
@@ -301,7 +306,7 @@ describe('EventsView — 추천 타협안', () => {
     });
     const status = await screen.findByTestId('events-status');
     fireEvent.click(await within(status).findByRole('button', { name: '대처하기' }));
-    const dialog = await screen.findByRole('dialog', { name: '모자라는 달 대처하기' });
+    const dialog = await screen.findByRole('region', { name: '모자라는 달 대처하기' });
     expect(within(dialog).getByTestId('compromise-summary').textContent).toMatch(/^추천: 적립 월 .+ · 쓰는 돈 월 .+ 줄이기 → .+ · 저수지 빚 30만을 24개월에 갚아요$/);
     expect(within(dialog).getByTestId('compromise-raise').textContent).toMatch(/^적립이 실제 필요보다 월 .+원 적어요 → 월 .+원으로 올려야 해요$/);
     expect(within(dialog).getByTestId('compromise-cut').textContent).toContain('저수지 빚을 24개월에 갚으려면 쓰는 돈을 월 1.3만원 줄여야 해요');

@@ -11,6 +11,7 @@ import { MeChooser, TodayCard } from './TodayCard';
 import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
 import { QuickSuggestions } from './QuickSuggestions';
 import { SendCard } from './SendCard';
+import { MonthEndCard } from '../_components/MonthEndCard';
 import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
 import { MoneyFlowCard } from './MoneyFlowCard';
 
@@ -114,6 +115,7 @@ function HomeBody() {
         <LeftoverTile className={styles.kLeft} />
         <NetWorthTile className={styles.kNet} />
       </div>
+      <MonthEndCard className={styles.oMonthEnd} />
       <QuickSuggestions />
       {wide ? (
         <>

@@ -2,7 +2,7 @@
 export { APP_NAV, MOBILE_NAV, SETTINGS_HREF } from './nav';
 export { LedgerSwitcher, type LedgerSwitcherProps } from './LedgerSwitcher';
 export { LedgerKindBadge, LEDGER_KIND_TEXT } from './LedgerKindBadge';
-export { MonthEndDialog } from './MonthEndDialog';
+export { MonthEndCard } from './MonthEndCard';
 export { RequireLedger, LedgerLoadError, isLedgerReady, type ReadyLedger, type RequireLedgerProps } from './RequireLedger';
 export { PageSkeleton, SwitcherSkeleton, type PageSkeletonProps } from './PageSkeleton';
 export { ClaimsCard } from './ClaimsCard';

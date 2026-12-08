@@ -51,7 +51,6 @@ describe('챙길 것', () => {
   it('월말 · 넘친 항목 · 2주 안 일정(지난 일정 먼저) · 엑셀 올린 날 순서로, 항목마다 그 화면', () => {
     const items = todoItems({
       today: TODAY,
-      pendingMonthEnd: { month: '2026-10', leftover: 10_000, over: 0, items: [] },
       settlement: null,
       projection,
       trips: [],
@@ -60,21 +59,20 @@ describe('챙길 것', () => {
       upload: { at: '2026-11-18', from: '2026-11-01', to: '2026-11-18' },
     });
     expect(items.map((i) => i.title)).toEqual([
-      '10월 월말 정리가 남았어요',
       '가나 식비 5.2만 넘었어요',
       '11/15 가 결혼식',
       '11/30 나 생일',
       '엑셀 내역 올리기',
     ]);
-    expect(items[0]).toMatchObject({ action: 'monthEnd', tone: 'warning' });
-    expect(items[1]!.href).toBe('/history?month=2026-11&account=acc-a&category=cat-food');
-    expect(items[2]!.subtitle).toMatch(/날짜가 지났어요/);
-    expect(items[3]).toMatchObject({ href: '/plan', amount: '5만' });
-    expect(items[4]).toMatchObject({ href: '/history?import=banksalad', subtitle: '마지막으로 올린 날 11/18 · 새로 올릴 내역 있을 수 있어요' });
+    expect(items[0]).toMatchObject({ tone: 'warning' });
+    expect(items[0]!.href).toBe('/history?month=2026-11&account=acc-a&category=cat-food');
+    expect(items[1]!.subtitle).toMatch(/날짜가 지났어요/);
+    expect(items[2]).toMatchObject({ href: '/plan', amount: '5만' });
+    expect(items[3]).toMatchObject({ href: '/history?import=banksalad', subtitle: '마지막으로 올린 날 11/18 · 새로 올릴 내역 있을 수 있어요' });
   });
 
   it('챙길 일이 없으면 엑셀 올리기 한 줄만 (올린 적 없으면 안내 문구)', () => {
-    const items = todoItems({ today: TODAY, pendingMonthEnd: null, settlement: null as Settlement | null, projection: null, trips: [], living: null, upload: null });
+    const items = todoItems({ today: TODAY, settlement: null as Settlement | null, projection: null, trips: [], living: null, upload: null });
     expect(items).toEqual([
       { key: 'bank-upload', title: '엑셀 내역 올리기', subtitle: '카드 · 계좌 내역을 뱅크샐러드 엑셀로 올려요', href: '/history?import=banksalad' },
     ]);
