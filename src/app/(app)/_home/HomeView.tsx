@@ -135,11 +135,11 @@ function HomeBody() {
           {send}
           {todo}
           {items}
-          {flow}
-          {/* 폰은 길어서 12개월 · 자산은 접어 두고 눌러서 펼쳐요 */}
+          {/* 폰은 길어서 돈 흐름 · 12개월 · 자산은 접어 두고 눌러서 펼쳐요 */}
           <details className={styles.more}>
-            <summary className={styles.moreSummary}>12개월 흐름 · 자산 · 대출 보기</summary>
+            <summary className={styles.moreSummary}>돈 흐름 · 12개월 · 자산 · 대출 보기</summary>
             <div className={styles.moreBody}>
+              {flow}
               {trend}
               {assets}
             </div>

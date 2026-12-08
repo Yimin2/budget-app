@@ -28,8 +28,8 @@ test('홈 대시보드: 숫자 칸 · 챙길 것 · 돈 흐름 · 자산이 보�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await startDemo(page);
-  // 폰은 12개월 · 자산을 접어 둬요. 접혀 있으면 펼쳐서 봐요
-  const more = page.getByText('12개월 흐름 · 자산 · 대출 보기');
+  // 폰은 돈 흐름 · 12개월 · 자산을 접어 둬요. 접혀 있으면 펼쳐서 봐요
+  const more = page.getByText('돈 흐름 · 12개월 · 자산 · 대출 보기');
   if (await more.isVisible()) await more.click();
   for (const name of ['이번 달 쓴 돈 (둘이)', '이번 달 남을 돈 (예상)', '순자산', '항목별 생활비 · 민지', '챙길 것', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출']) {
     await expect(page.getByRole('region', { name }), name).toBeVisible();
