@@ -33,7 +33,7 @@ describe('내역 화면', () => {
   it('탭 주소: 모르는 값은 지출, 지출은 /history', () => {
     expect(parseHistoryTab(null)).toBe('expenses');
     expect(parseHistoryTab('nope')).toBe('expenses');
-    expect(parseHistoryTab('accounts')).toBe('accounts');
+    expect(parseHistoryTab('accounts')).toBe('expenses');
     expect(historyHref('expenses')).toBe('/history');
     expect(historyHref('transfers')).toBe('/history?tab=transfers');
   });
@@ -42,11 +42,11 @@ describe('내역 화면', () => {
     await open();
     expect(screen.getByRole('heading', { level: 1, name: '내역' })).toBeTruthy();
     const tabs = screen.getByRole('radiogroup', { name: '내역 종류' });
-    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['지출', '이체', '통장 잔액', '통계']);
+    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['지출', '이체', '통계']);
     expect(within(tabs).getByRole('radio', { name: '지출' }).getAttribute('aria-checked')).toBe('true');
     expect(await screen.findByRole('region', { name: '2026년 11월 지출 목록' })).toBeTruthy();
-    fireEvent.click(within(tabs).getByRole('radio', { name: '통장 잔액' }));
-    expect(nav.router.replace).toHaveBeenCalledWith('/history?tab=accounts', { scroll: false });
+    fireEvent.click(within(tabs).getByRole('radio', { name: '이체' }));
+    expect(nav.router.replace).toHaveBeenCalledWith('/history?tab=transfers', { scroll: false });
   });
 
   it('통계는 내역의 네 번째 탭이에요 (누르면 /history/stats)', async () => {
@@ -68,13 +68,9 @@ describe('내역 화면', () => {
     expect(screen.getByRole('button', { name: '이체 기록' })).toBeTruthy();
   });
 
-  it('통장 잔액 탭: 잔액 합계 · 통장 카드 · 매달 배분, 통장 하나(&id=)는 탭 없이 상세', async () => {
-    await open('tab=accounts');
-    expect(screen.getByRole('region', { name: '통장 잔액 합계' })).toBeTruthy();
-    expect(screen.getByRole('radiogroup', { name: '내역 종류' })).toBeTruthy();
-    cleanup();
-    await open('tab=accounts&id=demo-acc-event');
-    expect(screen.queryByRole('radiogroup', { name: '내역 종류' })).toBeNull();
-    expect(screen.getByRole('link', { name: '통장 목록' }).getAttribute('href')).toBe('/history?tab=accounts');
+  it('옛 통장 잔액 주소(?tab=accounts)는 자산 화면으로 보내요', () => {
+    nav.params = new URLSearchParams('tab=accounts&id=demo-acc-event');
+    renderApp(<HistoryScreen />);
+    expect(nav.router.replace).toHaveBeenCalledWith('/assets?tab=accounts&id=demo-acc-event');
   });
 });

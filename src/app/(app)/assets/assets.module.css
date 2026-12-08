@@ -1,0 +1,176 @@
+/* 자산 화면 전용 배치. 색 · 간격 · 모서리는 토큰만 써요 */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .col {
+    gap: var(--space-6);
+  }
+}
+.card {
+  min-width: 0;
+}
+.netCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.netLabel {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.netValue {
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.netSub {
+  font-size: 14px;
+  line-height: 22px;
+}
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+}
+.aside {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.good {
+  color: var(--success-text);
+}
+.bad {
+  color: var(--danger-text);
+}
+
+/* 순자산 추이: 날짜 · 막대 · 금액 */
+.trend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trendRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 14px;
+  line-height: 22px;
+}
+.trendDate {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.trendTrack {
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+.trendBar {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--chart-1);
+}
+.trendNeg {
+  background: var(--danger);
+}
+.trendValue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+.trendValue small {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* 대출 · 투자 */
+.sum {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sumText {
+  margin: 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+.lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+}
+.line + .line {
+  border-top: 1px solid var(--border);
+}
+.line:last-child {
+  padding-bottom: 0;
+}
+.lineHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: 16px;
+  line-height: 26px;
+}
+.lineName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.lineSub {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lineSub .good {
+  color: var(--success-text);
+}
+.lineSub .bad {
+  color: var(--danger-text);
+}

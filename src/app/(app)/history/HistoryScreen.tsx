@@ -1,17 +1,17 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 import { SegmentedControl } from '@/ui';
-import { AccountsScreen } from './_accounts/AccountsScreen';
+import { PageSkeleton } from '../_components/PageSkeleton';
 import { ExpensesScreen } from './_expenses/ExpensesScreen';
 import { TransfersScreen } from './TransfersScreen';
 
-export type HistoryTab = 'expenses' | 'transfers' | 'accounts';
+export type HistoryTab = 'expenses' | 'transfers';
 
 const TABS: { value: HistoryTab; label: string }[] = [
   { value: 'expenses', label: '지출' },
   { value: 'transfers', label: '이체' },
-  { value: 'accounts', label: '통장 잔액' },
 ];
 
 /** ?tab= 값 → 탭 (모르는 값이면 지출) */
@@ -27,7 +27,7 @@ export function historyHref(tab: HistoryTab): string {
 /** 통계 화면 주소 (내역의 네 번째 탭, 2026-11 하단 메뉴에서 옮김) */
 export const STATS_TAB_HREF = '/history/stats';
 
-/** 내역 위쪽 탭: 지출 · 이체 · 통장 잔액 · 통계. 통계는 /history/stats 로 가요 */
+/** 내역 위쪽 탭: 지출 · 이체 · 통계. 통계는 /history/stats 로 가요 (통장 잔액은 자산 화면으로 옮겼어요) */
 export function HistorySwitcher({ value }: { value: HistoryTab | 'stats' }) {
   const router = useRouter();
   const options: { value: HistoryTab | 'stats'; label: string }[] = [...TABS, { value: 'stats', label: '통계' }];
@@ -43,17 +43,22 @@ export function HistorySwitcher({ value }: { value: HistoryTab | 'stats' }) {
 }
 
 /**
- * '/history' 내역: 지출 · 이체 · 통장 잔액 · 통계를 위쪽 탭으로 바꿔 봐요 (통계는 /history/stats).
- * ?tab=transfers · ?tab=accounts (&id=<통장 id> 면 통장 하나), 지출은 ?month= · ?account= · ?category= · ?new=1
+ * '/history' 내역: 지출 · 이체 · 통계를 위쪽 탭으로 바꿔 봐요 (통계는 /history/stats).
+ * ?tab=transfers, 지출은 ?month= · ?account= · ?category= · ?new=1.
+ * 옛 주소 ?tab=accounts(&id=) 는 자산 화면의 통장 잔액으로 보내요
  */
 export function HistoryScreen() {
   const params = useSearchParams();
-  const tab = parseHistoryTab(params?.get('tab'));
+  const router = useRouter();
+  const moved = params?.get('tab') === 'accounts';
   const accountId = params?.get('id') || null;
+  useEffect(() => {
+    if (moved) router.replace(`/assets?tab=accounts${accountId ? `&id=${encodeURIComponent(accountId)}` : ''}`);
+  }, [moved, accountId, router]);
+  if (moved) return <PageSkeleton label="통장 잔액으로 옮기는 중이에요" />;
 
+  const tab = parseHistoryTab(params?.get('tab'));
   const switcher = <HistorySwitcher value={tab} />;
-
-  if (tab === 'accounts') return <AccountsScreen switcher={accountId ? undefined : switcher} />;
   if (tab === 'transfers') return <TransfersScreen switcher={switcher} />;
   return <ExpensesScreen switcher={switcher} />;
 }

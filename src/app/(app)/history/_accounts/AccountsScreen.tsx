@@ -22,7 +22,7 @@ export function accountHref(id: Id): string {
   return `${ACCOUNTS_HREF}&id=${encodeURIComponent(id)}`;
 }
 
-/** '/history?tab=accounts' 통장 잔액 · '&id=<통장 id>' 통장 상세 */
+/** '/assets?tab=accounts' 통장 잔액 · '&id=<통장 id>' 통장 상세 */
 export function AccountsScreen({ switcher }: { switcher?: ReactNode } = {}) {
   const params = useSearchParams();
   const id = params?.get('id') || null;
@@ -42,7 +42,7 @@ function Overview({ switcher }: { switcher?: ReactNode }) {
   return (
     <>
       <PageHeader
-        title="내역"
+        title="자산"
         subtitle="통장별 잔액과 매달 배분이에요"
         actions={
           <Button variant="outline" icon="arrow-left-right" disabled={!ready} onClick={() => setRecord('transfer')}>

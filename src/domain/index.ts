@@ -49,5 +49,6 @@ export * from './sendList';
 export { accountsToPayee, incomeAccountsToMerge, isPayeeAccount, managedAccounts } from './internal';
 export * from './pasteExpenses';
 export * from './accountModel';
+export * from './assets';
 export * from './bankImport';
 export * from './dashboard';

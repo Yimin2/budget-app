@@ -47,7 +47,7 @@ export function LedgerNameCard({ ledger }: { ledger: ReadyLedger }) {
         </Button>
       </form>
       {settings.kind === 'personal' ? (
-        <p className="st-desc">용돈 수입은 내역의 통장 잔액에서 직접 기록해 주세요.</p>
+        <p className="st-desc">용돈 수입은 자산의 통장 잔액에서 직접 기록해 주세요.</p>
       ) : (
         <>
           <p className="st-desc">함께 쓰는 사람은 아래 멤버 · 공유에서 초대할 수 있어요.</p>

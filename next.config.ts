@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
       // Production 배포를 다른 주소(별칭)로 열면 실서비스 주소로 308 (미리보기 · 로컬은 없음)
       ...canonicalHostRedirects({ VERCEL_ENV: process.env.VERCEL_ENV, SITE_HOST: process.env.SITE_HOST }),
       { source: '/expenses', destination: '/history', permanent: false },
-      { source: '/accounts', destination: '/history?tab=accounts', permanent: false },
+      { source: '/accounts', destination: '/assets?tab=accounts', permanent: false },
       { source: '/events', destination: '/plan', permanent: false },
       { source: '/events/trips', destination: '/plan/trips', permanent: false },
       // 정산은 이벤트 화면의 달별 내역으로 합쳤어요 (2026-11)
