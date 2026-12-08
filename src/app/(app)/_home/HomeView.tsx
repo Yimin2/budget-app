@@ -91,7 +91,7 @@ function HomeBody() {
   const trend = <TrendCard key="trend" className={styles.oTrend} />;
   const assets = <AssetsCard key="assets" className={styles.oAssets} />;
 
-  // 대시보드 (2026-12): 맨 위 숫자 네 칸 → 자주 쓰는 지출 → 항목별 생활비 → 보낼 돈 · 챙길 것 → 돈 흐름 → 12개월 → 자산 · 대출.
+  // 대시보드 (2026-12): 맨 위 숫자 네 칸 → 자주 쓰는 지출 → 보낼 돈 · 챙길 것 → 항목별 생활비 → 돈 흐름 → 12개월 → 자산 · 대출.
   // 넓은 화면(1280px 이상)은 아래를 두 칸으로: 왼쪽(넓게) = 항목별 생활비 · 돈 흐름 · 12개월, 오른쪽 = 보낼 돈 · 챙길 것 · 자산 · 대출.
   // 탭 순서 = 보이는 순서가 되게 넓이에 따라 DOM 을 바꿔요
   return (
@@ -130,12 +130,18 @@ function HomeBody() {
         </>
       ) : (
         <>
-          {items}
           {send}
           {todo}
+          {items}
           {flow}
-          {trend}
-          {assets}
+          {/* 폰은 길어서 12개월 · 자산은 접어 두고 눌러서 펼쳐요 */}
+          <details className={styles.more}>
+            <summary className={styles.moreSummary}>12개월 흐름 · 자산 · 대출 보기</summary>
+            <div className={styles.moreBody}>
+              {trend}
+              {assets}
+            </div>
+          </details>
         </>
       )}
     </>

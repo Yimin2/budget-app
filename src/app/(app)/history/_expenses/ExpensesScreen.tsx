@@ -57,7 +57,8 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
             <Button variant="outline" icon="upload" disabled={!ready} aria-expanded={importOpen} onClick={() => setImportOpen((v) => !v)}>
               엑셀 올리기
             </Button>
-            <Button icon="plus" disabled={!ready} onClick={() => setDialog({ mode: 'add' })}>
+            {/* 좁은 화면은 오른쪽 아래 [+] 버튼이 있어서 넓은 화면에서만 보여요 */}
+            <Button icon="plus" disabled={!ready} onClick={() => setDialog({ mode: 'add' })} className="show-wide">
               지출 추가
             </Button>
           </>

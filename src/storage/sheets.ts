@@ -131,25 +131,42 @@ export class GoogleClient {
     for (;;) {
       const token = await this.getAccessToken(refreshed);
       let res: Response;
+      // 응답이 끝없이 안 오면 저장 중 화면이 멈춰요 — 30초 뒤 끊고 네트워크 오류로 다뤄요
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
       try {
-        res = await this.fetchImpl(url, {
-          method,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        });
-      } catch {
-        if (idempotent && retries < this.maxRetries) {
-          await this.sleep(this.backoffMs * 2 ** retries++);
-          continue;
+        try {
+          res = await this.fetchImpl(url, {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            },
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+            signal: abort.signal,
+          });
+        } catch {
+          if (idempotent && retries < this.maxRetries) {
+            await this.sleep(this.backoffMs * 2 ** retries++);
+            continue;
+          }
+          throw new StorageError(MESSAGES.network, 0);
         }
-        throw new StorageError(MESSAGES.network, 0);
-      }
-      if (res.ok) {
-        const text = await res.text();
-        return (text ? JSON.parse(text) : {}) as T;
+        if (res.ok) {
+          let text: string;
+          try {
+            text = await res.text();
+          } catch {
+            if (idempotent && retries < this.maxRetries) {
+              await this.sleep(this.backoffMs * 2 ** retries++);
+              continue;
+            }
+            throw new StorageError(MESSAGES.network, 0);
+          }
+          return (text ? JSON.parse(text) : {}) as T;
+        }
+      } finally {
+        clearTimeout(timer);
       }
       if (res.status === 401 && !refreshed) {
         refreshed = true;
@@ -163,6 +180,9 @@ export class GoogleClient {
     }
   }
 }
+
+/** 요청 하나를 기다리는 한도 */
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 const enc = encodeURIComponent;
 

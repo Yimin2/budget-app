@@ -146,15 +146,25 @@ export function findRecurringCandidates(data: LedgerData, today: ISODate): Recur
   const parent = items.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const paired = new Set<number>();
+  // 한 해 안의 날짜(1월 1일부터 며칠째)가 가까운 것끼리만 견줘요 — 모든 짝을 다 보면 지출이 많을 때 느려요
+  const SLOTS = 372;
+  const REACH = RECURRING_WINDOW_DAYS + 3;
+  const slotOf = (d: ISODate) => (Number(d.slice(5, 7)) - 1) * 31 + Number(d.slice(8, 10)) - 1;
+  const slots: number[][] = Array.from({ length: SLOTS }, () => []);
+  items.forEach((it, i) => slots[slotOf(it.e.date)]!.push(i));
   for (let i = 0; i < items.length; i++) {
-    for (let j = i + 1; j < items.length; j++) {
-      const a = items[i]!;
-      const b = items[j]!;
-      if (a.e.date.slice(0, 4) === b.e.date.slice(0, 4)) continue;
-      if (!sameDayOtherYear(a.e.date, b.e.date) || !similar(a, b)) continue;
-      parent[find(i)] = find(j);
-      paired.add(i);
-      paired.add(j);
+    const a = items[i]!;
+    const at = slotOf(a.e.date);
+    for (let k = -REACH; k <= REACH; k++) {
+      for (const j of slots[(at + k + SLOTS) % SLOTS]!) {
+        if (j <= i) continue;
+        const b = items[j]!;
+        if (a.e.date.slice(0, 4) === b.e.date.slice(0, 4)) continue;
+        if (!sameDayOtherYear(a.e.date, b.e.date) || !similar(a, b)) continue;
+        parent[find(i)] = find(j);
+        paired.add(i);
+        paired.add(j);
+      }
     }
   }
   const groups = new Map<number, number[]>();

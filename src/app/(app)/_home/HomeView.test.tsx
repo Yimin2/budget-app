@@ -41,7 +41,7 @@ describe('HomeView — 체험 가계부', () => {
     const living = h.probe.ledger!.living!;
     expect(living.todayAvailable).toBeGreaterThan(0);
     expect(within(hero).getByText(formatWon(living.todayAvailable))).toBeTruthy();
-    expect(within(hero).getByText(formatWon(living.remaining))).toBeTruthy();
+    expect(within(hero).getByText(formatManShort(living.remaining))).toBeTruthy();
     expect(within(hero).getByText(`${living.daysLeft}일 남음`)).toBeTruthy();
     expect(within(hero).getByRole('progressbar', { name: '이번 달 생활비 사용' })).toBeTruthy();
     // 사도 돼? 는 홈에서 빠졌어요 (+ 버튼에서)
