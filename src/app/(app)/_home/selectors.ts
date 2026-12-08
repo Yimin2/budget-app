@@ -83,11 +83,11 @@ export function shortageBannerText(
   if (!projection || projection.shortages.length === 0) return null;
   const baseYear = Number(monthOf(today).slice(0, 4));
   const first = projection.shortages[0]!;
-  const title = `${formatMonthKo(first.month, baseYear)}에 이벤트통장이 ${formatWon(first.amount)} 모자라요`;
+  const title = `${formatMonthKo(first.month, baseYear)}에 이벤트통장이 ${formatManShort(first.amount)} 모자라요`;
   const month = projection.months.find((m) => m.month === first.month);
   const names = month ? summarizeEventNames(month.events.map((e) => e.name)) : '';
   const others = projection.shortages.length - 1;
-  const usual = month && month.usual > 0 ? `평소 쓰는 돈 ${formatWon(month.usual)} 포함` : '';
+  const usual = month && month.usual > 0 ? `평소 쓰는 돈 ${formatManShort(month.usual)} 포함` : '';
   const parts = [names, usual, others > 0 ? `다른 ${others}개월도 모자라요` : ''].filter(Boolean);
   return { title, description: parts.length > 0 ? parts.join(' · ') : '미리 채워 두면 걱정 없어요' };
 }

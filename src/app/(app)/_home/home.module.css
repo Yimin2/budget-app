@@ -28,13 +28,14 @@
 .oFav {
   order: 3;
 }
-.oItems {
+/* 폰: 보낼 돈 · 챙길 것이 긴 항목별 생활비 카드보다 먼저 */
+.oSend {
   order: 4;
 }
-.oSend {
+.oTodo {
   order: 5;
 }
-.oTodo,
+.oItems,
 .oRecent {
   order: 6;
 }
@@ -898,4 +899,36 @@ a.itemPlanned {
   line-height: 18px;
   font-weight: 700;
   color: var(--text-muted);
+}
+
+/* 폰: 12개월 · 자산 · 대출은 접어 둬요 */
+.more {
+  order: 8;
+  min-width: 0;
+}
+.moreSummary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--primary-text);
+  cursor: pointer;
+  list-style: none;
+}
+.moreSummary::-webkit-details-marker {
+  display: none;
+}
+.more[open] > .moreSummary {
+  margin-bottom: var(--space-4);
+}
+.moreBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }

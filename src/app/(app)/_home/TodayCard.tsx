@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { formatNumber, formatWon, withSubject } from '@/domain';
+import { formatManShort, formatWon, withSubject } from '@/domain';
 import type { LivingStatus, LivingView } from '@/domain';
 import { useLedger } from '@/state';
 import { Card, Chip, ChipGroup, Icon, Money, ProgressBar, SegmentedControl, useToast, cx } from '@/ui';
@@ -165,20 +165,14 @@ export function TodayCard({
         <div className={styles.heroMeta}>
           {living.remaining >= 0 ? (
             <span>
-              이번 달 남은 생활비 <strong>{formatWon(living.remaining)}</strong>
+              이번 달 남은 생활비 <strong>{formatManShort(living.remaining)}</strong>
             </span>
           ) : (
             <span className={styles.bad}>
-              이번 달 생활비를 <strong className={styles.bad}>{formatWon(-living.remaining)}</strong> 넘었어요
+              이번 달 생활비를 <strong className={styles.bad}>{formatManShort(-living.remaining)}</strong> 넘었어요
             </span>
           )}
           <span>{living.daysLeft}일 남음</span>
-        </div>
-        <div className={styles.heroMeta}>
-          <span>
-            {formatNumber(living.spent)} / {formatWon(living.monthBudget)} 썼어요
-            {living.carryIn !== 0 ? ` · 지난달 이월 ${formatWon(living.carryIn)} 포함` : ''}
-          </span>
         </div>
       </div>
       {person && household ? (

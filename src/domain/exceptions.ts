@@ -67,6 +67,7 @@ export function findExceptionCandidates(data: LedgerData, today: ISODate): Excep
   }
 
   const names = new Map(data.categories.map((c) => [c.id, c.name]));
+  const originals = new Map(data.expenses.map((x) => [x.id, x] as const));
   const describe = (e: Expense): ExceptionCandidate => {
     const s = stats.get(e.categoryId ?? null);
     const ratio = s && s.monthly > 0 ? e.amount / s.monthly : null;
@@ -77,7 +78,7 @@ export function findExceptionCandidates(data: LedgerData, today: ISODate): Excep
           ? 'p90'
           : 'marked';
     const name = e.memo.trim() || (e.categoryId !== null ? names.get(e.categoryId) : undefined) || '이벤트 지출';
-    const original = data.expenses.find((x) => x.id === e.id) ?? e;
+    const original = originals.get(e.id) ?? e;
     return { expense: original, name, reason, ratio, marked: isMarked(e) };
   };
 

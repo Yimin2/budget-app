@@ -24,6 +24,8 @@ export function isReconnectError(e: unknown): boolean {
 export const RECONNECT_MESSAGE = '구글 연결이 끊겼어요. 아래 버튼으로 다시 연결해 주세요';
 /** 열 때 통장 주인을 멤버와 이었을 때 한 번 보여 주는 알림 (PLAN 4-8) */
 export const OWNER_LINK_NOTICE = '통장 주인을 멤버와 이었어요';
+/** 자동 기록(고정비 · 배분)을 시트에 쓰지 못했을 때 */
+export const AUTO_RECORD_FAILED_NOTICE = '자동 기록을 저장하지 못했어요. 화면에는 보이지만 다음에 열 때 다시 저장해요';
 /** 시트를 못 읽어 보관한 내용을 보여 줄 때 (읽기 전용) */
 export const OFFLINE_MESSAGE = '연결이 안 돼서 마지막으로 맞춘 내용을 보여 줘요';
 /** 연결이 안 된 동안 쓰기를 막을 때 */

@@ -14,7 +14,7 @@ import { useSession, useSessionInternals } from '../session';
 import { DEMO_LEDGER_ID } from '../storageKeys';
 import type { LedgerApi } from '../types';
 import {
-  koreanMessage, isReconnectError, RECONNECT_MESSAGE, OWNER_LINK_NOTICE, OFFLINE_MESSAGE, OFFLINE_WRITE_MESSAGE, AUTO_REFRESH_MS,
+  koreanMessage, isReconnectError, RECONNECT_MESSAGE, OWNER_LINK_NOTICE, AUTO_RECORD_FAILED_NOTICE, OFFLINE_MESSAGE, OFFLINE_WRITE_MESSAGE, AUTO_REFRESH_MS,
   isNetworkFailure, type Keyed, upsertIn, insertIn, type PendingWrite, msUntilNextMidnight, type SyncMeta, type LoadedState, NO_SYNC,
 } from './helpers';
 
@@ -137,7 +137,8 @@ export function useLedgerCore() {
           wrote = true;
         }
       } catch {
-        // 쓰기 실패해도 화면에는 반영 (다음 접속 때 다시 시도, id 가 같아 중복 없음)
+        // 쓰기 실패해도 화면에는 반영 (다음 접속 때 다시 시도, id 가 같아 중복 없음) — 조용히 넘기지 않고 알려요
+        setNotice(AUTO_RECORD_FAILED_NOTICE);
       }
       merged = {
         ...merged,
@@ -185,7 +186,7 @@ export function useLedgerCore() {
       }
       return merged;
     },
-    [backendFor, nowIso],
+    [backendFor, nowIso, setNotice],
   );
 
   /**

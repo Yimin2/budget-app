@@ -36,11 +36,11 @@ describe('홈 대시보드 (부부 예시 · 지난 기록)', () => {
     expect(within(net).getByText(formatManShort(snap.net))).toBeTruthy();
   });
 
-  it('자주 쓰는 지출 다음에 항목별 생활비, 그 뒤에 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 (보이는 순서 = 읽는 순서)', async () => {
+  it('자주 쓰는 지출 다음에 챙길 것, 그 뒤에 항목별 생활비 · 돈 흐름 · 12개월 · 자산 · 대출 (보이는 순서 = 읽는 순서)', async () => {
     await renderHome({ couple: true, history: true });
     await screen.findByRole('region', { name: '항목별 생활비 · 민지' });
     const names = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby') && document.getElementById(r.getAttribute('aria-labelledby')!)?.textContent);
-    const order = ['오늘 내가 써도 되는 돈', '자주 쓰는 지출', '항목별 생활비 · 민지', '챙길 것', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출'];
+    const order = ['오늘 내가 써도 되는 돈', '자주 쓰는 지출', '챙길 것', '항목별 생활비 · 민지', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출'];
     const idx = order.map((n) => names.indexOf(n));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);

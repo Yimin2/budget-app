@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import {
   CLAIM_ACCOUNT_ERROR, canClaimOnAccount, claimAccountFor, claimTransferId,
   claimLoanTransferId, expenseLoanTransferId, followLoanTransfers, computeClaimDue,
@@ -15,6 +15,12 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
     todayRef, nowIso, requireData, mutate, upsertRow, insertRows, stamp,
   } = ctx;
   /* ---------- 지출 ---------- */
+
+  /**
+   * 저장에 실패한 지출의 id. 같은 내용으로 다시 누르면 그 id 를 다시 써요 — 응답만 끊기고 시트에는 이미 적힌 경우
+   * 같은 지출이 두 번 들어가지 않게 (insert 는 시트에 있는 id 를 건너뛰어요)
+   */
+  const failedAdd = useRef<{ sig: string; id: Id } | null>(null);
 
   /** 지출의 여행 칸. 여행 id 가 있으면 지우지 않은 여행인지 확인해요 (지금 묶인 여행은 지웠어도 그대로) */
   const tripFields = useCallback(
@@ -46,8 +52,10 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
       const trip = tripFields(input.tripId, input.tripItem);
       // 일정과 여행은 하나만 (둘 다 묶으면 일정 남은 금액과 여행 남은 예산에서 두 번 빠진다)
       if (trip.tripId && input.eventId) throw new Error('일정과 여행 중 하나만 연결해 주세요');
+      const sig = JSON.stringify(input);
+      const id = failedAdd.current?.sig === sig ? failedAdd.current.id : newId();
       const row: Expense = {
-        id: newId(),
+        id,
         date: input.date,
         amount,
         accountId: input.accountId,
@@ -60,7 +68,13 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         ...trip,
         ...(input.excluded ? { excluded: true } : {}),
       };
-      await insertRows('expenses', [row], '지출을 기록하지 못했어요');
+      try {
+        await insertRows('expenses', [row], '지출을 기록하지 못했어요');
+      } catch (err) {
+        failedAdd.current = { sig, id };
+        throw err;
+      }
+      failedAdd.current = null;
       return row;
     },
     [tripFields, stamp, insertRows, requireData, todayRef],

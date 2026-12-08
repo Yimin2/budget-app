@@ -64,7 +64,7 @@ describe('upcomingEvents', () => {
 describe('shortageBannerText', () => {
   it('평소 쓰는 돈이 들어간 달이면 함께 알려요', () => {
     const p = projection([month('2026-11', 100), { ...month('2027-01', -50_000), usual: 200_000 }]);
-    expect(shortageBannerText(p, TODAY)?.description).toBe('평소 쓰는 돈 200,000원 포함');
+    expect(shortageBannerText(p, TODAY)?.description).toBe('평소 쓰는 돈 20만 포함');
   });
 
   it('첫 부족 달 · 금액 · 일정 요약', () => {
@@ -78,7 +78,7 @@ describe('shortageBannerText', () => {
       month('2027-06', -10_000),
     ]);
     expect(shortageBannerText(p, TODAY)).toEqual({
-      title: '2027년 5월에 이벤트통장이 300,000원 모자라요',
+      title: '2027년 5월에 이벤트통장이 30만 모자라요',
       description: '결혼식 2건 · 어버이날 · 다른 1개월도 모자라요',
     });
   });
@@ -88,7 +88,7 @@ describe('shortageBannerText', () => {
   it('체험 가계부: 5개월 뒤 300,000원 부족', () => {
     const data = createDemoLedger(TODAY, `${TODAY}T01:00:00.000Z`);
     const text = shortageBannerText(projectEventAccount(data, TODAY), TODAY);
-    expect(text?.title).toBe('2027년 4월에 이벤트통장이 300,000원 모자라요');
+    expect(text?.title).toBe('2027년 4월에 이벤트통장이 30만 모자라요');
     expect(text?.description).toContain('결혼식 4건');
   });
 });
