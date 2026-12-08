@@ -51,4 +51,5 @@ export * from './pasteExpenses';
 export * from './accountModel';
 export * from './assets';
 export * from './bankImport';
+export * from './budgetAdvice';
 export * from './dashboard';
