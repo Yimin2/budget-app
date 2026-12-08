@@ -128,6 +128,18 @@ describe('대시보드 숫자', () => {
     expect(t[2]!.income).toBe(3_100_000);
   });
 
+  it('12개월: 수입 기록이 없는 달은 (지출이 있거나 이번 달이면) 계획한 수입을 대신 보여요', () => {
+    const d = ledger();
+    const noIncome = { ...d, transfers: d.transfers.filter((t) => t.kind !== 'income') };
+    const t = incomeSpendTrend(noIncome, '2026-11', 3);
+    // 9월: 지출도 수입도 없음 → 채우지 않아요
+    expect(t[0]).toMatchObject({ month: '2026-09', income: 0, plannedIncome: 0 });
+    // 10월: 지출만 있음 → 계획한 수입 (300만 + 200만)
+    expect(t[1]).toMatchObject({ month: '2026-10', income: 0, plannedIncome: 5_000_000 });
+    // 이번 달
+    expect(t[2]).toMatchObject({ month: '2026-11', income: 0, plannedIncome: 5_000_000 });
+  });
+
   it('자산 · 대출: 종류별로 묶고 큰 순, 많으면 그 밖으로', () => {
     const row = (group: AssetSnapshotRow['group'], kind: string, name: string, amount: number): AssetSnapshotRow => ({
       id: `asset:2026-11-19:${group}:${name}`, date: '2026-11-19', group, kind, name, amount, principal: null, rate: null, interest: null, deleted: false,

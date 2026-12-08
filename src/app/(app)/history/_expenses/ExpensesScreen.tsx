@@ -25,6 +25,9 @@ type DialogState = { mode: 'add' } | { mode: 'edit'; expense: Expense } | null;
  * '/history' 내역의 지출 (기본 탭). 주소로 미리 정할 수 있어요:
  * ?month=2026-11 (볼 달) · ?account=<통장 id> (통장 필터) · ?category=<카테고리 id | none> (카테고리 필터) · ?new=1 (열자마자 지출 기록 창)
  */
+/** 한 번에 그리는 줄 수 (날짜 묶음 단위로 끊어요) */
+const PAGE_ROWS = 150;
+
 export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
   const params = useSearchParams();
   const router = useRouter();
@@ -118,7 +121,22 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
   );
   const badgesOf = useMemo(() => expenseBadgeReader(data), [data]);
   const totals = useMemo(() => splitTotals(data, list, month), [data, list, month]);
-  const groups = useMemo(() => groupByDate(list), [list]);
+  const allGroups = useMemo(() => groupByDate(list), [list]);
+  // 긴 달은 나눠 그려요 (한 달에 수백 건이면 한꺼번에 그리느라 느려요). 달 · 필터가 바뀌면 처음부터
+  const pageKey = `${month}|${filter.accountId ?? ''}|${filter.categoryId ?? ''}|${filter.spender ?? ''}`;
+  const [page, setPage] = useState({ key: pageKey, rows: PAGE_ROWS });
+  const rowLimit = page.key === pageKey ? page.rows : PAGE_ROWS;
+  const groups = useMemo(() => {
+    const out: typeof allGroups = [];
+    let n = 0;
+    for (const g of allGroups) {
+      if (n >= rowLimit) break;
+      out.push(g);
+      n += g.items.length;
+    }
+    return out;
+  }, [allGroups, rowLimit]);
+  const hiddenRows = list.length - groups.reduce((n, g) => n + g.items.length, 0);
   const visibleIds = useMemo(() => groups.flatMap((g) => g.items.map((e) => e.id)), [groups]);
   const filterCount = activeFilterCount(filter);
 
@@ -358,6 +376,11 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                 </section>
               );
             })}
+            {hiddenRows > 0 ? (
+              <Button variant="outline" block onClick={() => setPage({ key: pageKey, rows: rowLimit + PAGE_ROWS })}>
+                {Math.min(hiddenRows, PAGE_ROWS)}건 더 보기 (남은 {hiddenRows}건)
+              </Button>
+            ) : null}
           </>
         )}
       </Card>
