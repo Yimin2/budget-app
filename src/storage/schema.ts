@@ -8,7 +8,7 @@ import type {
   RuleKind, TransferKind, TransferStatus, TripItem,
 } from '@/domain/types';
 import { TRIP_ITEMS, TRIP_ITEM_LABELS } from '@/domain/trips';
-import { decodeBankPrefs, encodeBankPrefs } from '@/domain/bankImport';
+import { decodeBankMerchants, decodeBankPrefs, encodeBankMerchants, encodeBankPrefs } from '@/domain/bankImport';
 import type { TableName, TableRows } from './types';
 
 /** 시트에 쓰는 셀 값. 빈 셀은 '' */
@@ -876,6 +876,12 @@ export const SETTINGS_DEFS: SettingDef[] = [
     field: 'bankImport',
     key: '엑셀가져오기',
     codec: { enc: (v) => encodeBankPrefs(v as never), dec: (c) => decodeBankPrefs(c) },
+  },
+  // 엑셀 내역 올리기: 가게 이름 → 카테고리 (줄마다 고친 카테고리를 기억, JSON 한 칸). 빈 값 = 없음
+  {
+    field: 'bankMerchants',
+    key: '엑셀가게분류',
+    codec: { enc: (v) => encodeBankMerchants(v as never), dec: (c) => decodeBankMerchants(c) },
   },
 ];
 

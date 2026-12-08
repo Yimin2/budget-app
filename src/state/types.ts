@@ -292,7 +292,8 @@ export interface LedgerApi {
 
   // 엑셀 내역 올리기 (PLAN 4-16)
   /** 카테고리 짝 · 지난번 올린 날 · 뺀 줄 · 늘 빼는 규칙 · 사람마다 마지막으로 올린 날을 설정 탭 '엑셀가져오기'에 저장해요 */
-  saveBankImportPrefs(prefs: BankImportPrefs): Promise<void>;
+  /** merchants 를 주면 가게 이름 → 카테고리 기억('엑셀가게분류')도 같이 저장해요 */
+  saveBankImportPrefs(prefs: BankImportPrefs, merchants?: Record<string, Id>): Promise<void>;
   /** 수입 줄을 정한 id 의 수입 이체로 기록 (이미 있으면 건너뛰고, 지운 것은 되살려요). 실제로 쓴 id 를 돌려줘요 */
   addImportedIncomes(inputs: { id: Id; date: ISODate; amount: Won; accountId: Id; memo: string }[]): Promise<Id[]>;
   /** 올린 수입 되돌리기 (지운 건수) */

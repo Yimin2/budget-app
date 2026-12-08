@@ -3,7 +3,7 @@ import { account, emptyLedger, expense, fixed } from './_fixtures';
 import {
   BANKSALAD_HEADERS, BANK_UNKNOWN_FORMAT, DEFAULT_BANK_FILTER, assetSnapshotRows, bankGroup, bankGroupCounts, bankImportId, bankKind,
   bankMemo, bankRowIncluded, bankRowStatuses, bankRuleMatches, bankUploadLine, buildBankPlan, decodeBankPrefs, defaultBankPeriod,
-  detectBankFormat, encodeBankPrefs, inBankPeriod, lastBankUpload, latestAssetSnapshot, nextBankPrefs, parseBanksalad,
+  bankKnownMerchants, bankMerchantKey, decodeBankMerchants, detectBankFormat, encodeBankMerchants, encodeBankPrefs, nextBankMerchants, inBankPeriod, lastBankUpload, latestAssetSnapshot, nextBankPrefs, parseBanksalad,
   parseBanksaladSummary, resolveBankCategory, shortHash, suggestBankCategory, trimSkippedIds, bankCategoryMap,
   type BankCell, type BankPlanInput, type BankRow, type BankSheet,
 } from './bankImport';
@@ -245,13 +245,22 @@ describe('이미 있음 · 비슷한 기록', () => {
       ],
     });
     const st = bankRowStatuses(rows, data);
-    expect(st.get(rows[0]!.id)).toEqual({ status: 'similar', matchId: 'manual-1' });
+    expect(st.get(rows[0]!.id)).toMatchObject({ status: 'similar', matchId: 'manual-1', match: { kind: 'memo', fixed: false } });
     expect(st.get(rows[1]!.id)!.status).toBe('new');
-    expect(st.get(rows[2]!.id)!.status).toBe('new');
+    // 같은 날 · 같은 금액이면 내용이 달라도 겹치는 기록 (빠른 지출로 적은 것)
+    expect(st.get(rows[2]!.id)).toMatchObject({ status: 'similar', matchId: 'manual-2', match: { kind: 'amount' } });
 
     const plan = buildBankPlan(planInput(rows, data));
-    expect(plan.similar).toBe(1);
-    expect(plan.toRecord.map((p) => p.row.content)).toEqual(['완전히다른곳', '가짜카페']);
+    expect(plan.similar).toBe(2);
+    expect(plan.overlaps.map((o) => [o.row.content, o.match.id, o.on])).toEqual([
+      ['완전히다른곳', 'manual-2', false],
+      ['가짜식당 강남점', 'manual-1', false],
+    ]);
+    expect(plan.toRecord.map((p) => p.row.content)).toEqual(['가짜카페']);
+    // 줄마다 따로 기록 · 모두 따로 기록
+    const keep = buildBankPlan(planInput(rows, data, { keepBoth: new Set([rows[2]!.id]) }));
+    expect(keep.toRecord.map((p) => p.row.content)).toEqual(['완전히다른곳', '가짜카페']);
+    expect(keep.overlaps.find((o) => o.row.id === rows[2]!.id)!.on).toBe(true);
     expect(buildBankPlan(planInput(rows, data, { includeSimilar: true })).toRecord).toHaveLength(3);
 
     // 기록한 뒤(같은 id 의 지출이 있음) 다시 올리면 더할 것이 없어요
@@ -259,11 +268,110 @@ describe('이미 있음 · 비슷한 기록', () => {
       expenses: [...data.expenses, ...plan.toRecord.map((p) => expense({ id: p.row.id, date: p.row.date, amount: p.amount, accountId: p.accountId! }))],
     });
     const again = buildBankPlan(planInput(rows, after));
-    expect(again.existing).toBe(2);
+    expect(again.existing).toBe(1);
     expect(again.toRecord).toHaveLength(0);
     // 되돌려 지운 줄은 다시 새 줄
     const undone = ledger({ expenses: after.expenses.map((e) => (e.id.startsWith('imp:') ? { ...e, deleted: true } : e)) });
-    expect(buildBankPlan(planInput(rows, undone)).toRecord).toHaveLength(2);
+    expect(buildBankPlan(planInput(rows, undone)).toRecord).toHaveLength(1);
+  });
+
+  it('자동으로 적힌 고정비 · 할부는 같은 금액 · 앞뒤 3일이면 겹치는 기록 (가계부 기록 하나는 한 줄에만)', () => {
+    const rows = parse([
+      { date: '2026-11-06', amount: -17000, content: '가짜구독서비스' },
+      { date: '2026-11-07', amount: -17000, content: '다른가게' },
+      { date: '2026-11-20', amount: -17000, content: '가짜구독서비스' },
+    ]);
+    const data = ledger({
+      expenses: [
+        expense({ id: 'fx:f1:2026-11', date: '2026-11-05', amount: 17000, accountId: 'acc-living-a', memo: '가짜구독', fixedExpenseId: 'f1' }),
+      ],
+    });
+    const st = bankRowStatuses(rows, data);
+    expect(st.get(rows[0]!.id)).toMatchObject({ status: 'similar', match: { id: 'fx:f1:2026-11', kind: 'fixed', fixed: true } });
+    expect(st.get(rows[1]!.id)!.status).toBe('new');
+    expect(st.get(rows[2]!.id)!.status).toBe('new');
+    expect(buildBankPlan(planInput(rows, data)).toRecord.map((p) => p.row.date)).toEqual(['2026-11-20', '2026-11-07']);
+  });
+
+  it('금액만 다른 고정비는 건너뛰지 않고 알려 줘요. 같은 결제로 고르면 가계부 금액을 고치고 그 줄은 건너뛰어요', () => {
+    const rows = parse([
+      { date: '2026-11-27', amount: -163200, content: '가짜아파트 관리비' },
+      { date: '2026-11-27', amount: -5000, content: '가짜편의점' },
+    ]);
+    const data = ledger({
+      expenses: [
+        expense({ id: 'fx:f2:2026-11', date: '2026-11-25', amount: 150000, accountId: 'acc-living-a', memo: '관리비', fixedExpenseId: 'f2' }),
+      ],
+    });
+    const plan = buildBankPlan(planInput(rows, data));
+    expect(plan.similar).toBe(0);
+    expect(plan.amountDiffs.map((o) => [o.row.content, o.match.id, o.match.amount, o.on])).toEqual([['가짜아파트 관리비', 'fx:f2:2026-11', 150000, false]]);
+    expect(plan.toRecord).toHaveLength(2);
+    expect(plan.fixes).toEqual([]);
+
+    const merged = buildBankPlan(planInput(rows, data, { mergeAmount: new Set([rows[0]!.id]) }));
+    expect(merged.toRecord.map((p) => p.row.content)).toEqual(['가짜편의점']);
+    expect(merged.fixes).toEqual([{ id: 'fx:f2:2026-11', amount: 163200 }]);
+    // 금액을 고친 뒤 다시 올리면 같은 금액의 고정비라 겹치는 기록으로 건너뛰어요
+    const after = ledger({ expenses: data.expenses.map((e) => ({ ...e, amount: 163200 })) });
+    const again = buildBankPlan(planInput(rows, after));
+    expect(again.overlaps.map((o) => o.match.kind)).toEqual(['fixed']);
+    expect(again.toRecord.map((p) => p.row.content)).toEqual(['가짜편의점']);
+  });
+});
+
+describe('가게 이름으로 기억한 카테고리 · 확인할 줄', () => {
+  const rows = parse([
+    { date: '2026-11-01', amount: -9000, content: '가짜식당 강남점', major: '식비' },
+    { date: '2026-11-02', amount: -3000, content: '가짜식당 강남점', major: '식비' },
+    { date: '2026-11-03', amount: -4500, content: '처음가는가게', major: '식비' },
+    { date: '2026-11-04', amount: -7000, content: '모르는분류가게', major: '없는분류' },
+  ]);
+
+  it('기억한 가게는 대분류 짝보다 먼저 · 줄에서 고친 것이 가장 먼저', () => {
+    const data = ledger();
+    const key = bankMerchantKey('가짜식당 강남점');
+    expect(key).toBe('가짜식당강남점');
+    const plan = buildBankPlan(planInput(rows, data, { merchants: { [key]: 'c-cafe' } }));
+    const cat = (content: string, p = plan) => p.rows.filter((r) => r.row.content === content).map((r) => r.categoryId);
+    expect(cat('가짜식당 강남점')).toEqual(['c-cafe', 'c-cafe']);
+    expect(cat('처음가는가게')).toEqual(['c-food']);
+    const over = buildBankPlan(planInput(rows, data, { merchants: { [key]: 'c-cafe' }, categoryOverrides: new Map([[rows[0]!.id, 'c-trans']]) }));
+    expect(cat('가짜식당 강남점', over).sort()).toEqual(['c-cafe', 'c-trans']);
+    // 지운 카테고리를 기억하고 있으면 대분류 짝으로
+    expect(cat('가짜식당 강남점', buildBankPlan(planInput(rows, data, { merchants: { [key]: 'gone' } })))).toEqual(['c-food', 'c-food']);
+  });
+
+  it('확인할 줄: 카테고리 없는 줄, (전에 올린 적이 있으면) 처음 보는 가게', () => {
+    const first = buildBankPlan(planInput(rows, ledger()));
+    expect(first.rows.map((p) => p.review)).toEqual(['category', null, null, null]);
+    expect(first.reviewCount).toBe(1);
+
+    const data = ledger({
+      expenses: [expense({ id: 'imp:banksalad:2026-10-01T12:00:00:-9000:abc', date: '2026-10-01', amount: 9000, accountId: 'acc-living-a', memo: '가짜식당 강남점 · 점심' })],
+    });
+    const known = bankKnownMerchants(data);
+    expect([...known]).toEqual(['가짜식당강남점']);
+    const plan = buildBankPlan(planInput(rows, data, { knownMerchants: known }));
+    expect(plan.rows.map((p) => [p.row.content, p.review])).toEqual([
+      ['모르는분류가게', 'category'],
+      ['처음가는가게', 'new'],
+      ['가짜식당 강남점', null],
+      ['가짜식당 강남점', null],
+    ]);
+    expect(plan.reviewCount).toBe(2);
+  });
+
+  it('줄에서 고친 카테고리만 기억하고, 없앤 가게는 잊어요. 설정 칸 JSON 으로 쓰고 읽어요', () => {
+    const data = ledger();
+    const overrides = new Map<string, string>([[rows[0]!.id, 'c-cafe'], [rows[2]!.id, '']]);
+    const plan = buildBankPlan(planInput(rows, data, { categoryOverrides: overrides }));
+    const next = nextBankMerchants({ 처음가는가게: 'c-food', 예전가게: 'c-trans' }, plan, overrides);
+    expect(next).toEqual({ 예전가게: 'c-trans', 가짜식당강남점: 'c-cafe' });
+    expect(decodeBankMerchants(encodeBankMerchants(next))).toEqual(next);
+    expect(encodeBankMerchants({})).toBe('');
+    expect(decodeBankMerchants('{oops')).toBeUndefined();
+    expect(decodeBankMerchants('')).toBeUndefined();
   });
 });
 

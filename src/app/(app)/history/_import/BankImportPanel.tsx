@@ -2,10 +2,11 @@
 
 import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, RECORD_CHOICE_LABEL, bankCategoryMap, bankCount, bankGroup, bankGroupCounts, bankKind, bankMonthCounts,
-  bankRowIncluded, bankRuleLabel, bankUploadLine, buildBankPlan, defaultBankPeriod, formatDateKo, formatWon, inBankPeriod, lastBankUpload,
-  linkableTrips, monthOf, nextBankPrefs, parseBanksalad, recordAccountsFor, sameBankRule, tripItemForCategory,
-  type BankFilter, type BankParseResult, type BankPeriod, type BankPeriodReason, type BankPlanRow, type BankRule, type Id,
+  BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, RECORD_CHOICE_LABEL, bankCategoryMap, bankCount, bankGroup, bankGroupCounts, bankKind, bankKnownMerchants,
+  bankMerchantKey, bankMonthCounts, bankRowIncluded, bankRuleLabel, bankUploadLine, buildBankPlan, defaultBankPeriod, formatDateKo, formatWon,
+  inBankPeriod, lastBankUpload, linkableTrips, monthOf, nextBankMerchants, nextBankPrefs, parseBanksalad, recordAccountsFor, sameBankRule,
+  tripItemForCategory,
+  type BankFilter, type BankMatch, type BankOverlap, type BankParseResult, type BankPeriod, type BankPeriodReason, type BankPlanRow, type BankRule, type Id,
   type PersonRef, type RecordChoice, type YearMonth,
 } from '@/domain';
 import { Badge, Button, Chip, ChipGroup, Field, Icon, ProgressBar, SegmentedControl, Select, cx, useToast } from '@/ui';
@@ -73,6 +74,13 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   const [groups, setGroups] = useState<Set<string>>(new Set());
   const [includeIncome, setIncludeIncome] = useState(false);
   const [includeSimilar, setIncludeSimilar] = useState(false);
+  const [keepBoth, setKeepBoth] = useState<Set<Id>>(new Set());
+  const [mergeAmount, setMergeAmount] = useState<Set<Id>>(new Set());
+  const [showOverlaps, setShowOverlaps] = useState(false);
+  /** 미리보기: 확인할 줄만 (null = 아직 안 골랐어요 → 확인할 줄이 있으면 그것만) */
+  const [reviewOnly, setReviewOnly] = useState<boolean | null>(null);
+  const [newCat, setNewCat] = useState<{ major: string; name: string } | null>(null);
+  const [creating, setCreating] = useState(false);
   const [period, setPeriod] = useState<BankPeriod>({ from: null, to: null, since: null });
   const [periodReason, setPeriodReason] = useState<BankPeriodReason>('all');
   const [mapEdits, setMapEdits] = useState<Record<string, Id | ''>>({});
@@ -111,6 +119,8 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
     [majors, prefs, categories, mapEdits],
   );
   const activeRules = useMemo(() => rules.map((r) => r.rule), [rules]);
+  const merchants = data.settings.bankMerchants;
+  const knownMerchants = useMemo(() => bankKnownMerchants(data), [data]);
 
   const plan = useMemo(
     () =>
@@ -121,7 +131,11 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             filter,
             period,
             includeSimilar,
+            keepBoth,
+            mergeAmount,
             map,
+            merchants,
+            knownMerchants,
             categoryOverrides,
             accounts,
             choiceOverrides,
@@ -134,10 +148,13 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             skipped: prefs?.skipped ?? [],
           })
         : null,
-    [parsed, rows, data, filter, period, includeSimilar, map, categoryOverrides, accounts, choiceOverrides, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
+    [parsed, rows, data, filter, period, includeSimilar, keepBoth, mergeAmount, map, merchants, knownMerchants, categoryOverrides, accounts, choiceOverrides, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
   );
 
-  const mainRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
+  const allRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
+  const reviewRows = useMemo(() => allRows.filter((p) => p.excludedBy === null && p.review !== null), [allRows]);
+  const onlyReview = (reviewOnly ?? true) && reviewRows.length > 0 && reviewRows.length < allRows.length;
+  const mainRows = onlyReview ? reviewRows : allRows;
   const pages = Math.max(1, Math.ceil(mainRows.length / BANK_PAGE_SIZE));
   const curPage = Math.min(page, pages - 1);
   const pageRows = mainRows.slice(curPage * BANK_PAGE_SIZE, (curPage + 1) * BANK_PAGE_SIZE);
@@ -153,6 +170,11 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
     setGroups(new Set());
     setIncludeIncome(false);
     setIncludeSimilar(false);
+    setKeepBoth(new Set());
+    setMergeAmount(new Set());
+    setShowOverlaps(false);
+    setReviewOnly(null);
+    setNewCat(null);
     setMapEdits({});
     setCategoryOverrides(new Map());
     setChoiceOverrides(new Map());
@@ -222,6 +244,36 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   const rememberRule = (rule: BankRule, remember: boolean) =>
     setRules((list) => list.map((r) => (sameBankRule(r.rule, rule) ? { ...r, remember } : r)));
 
+  /** 줄의 카테고리를 고치면 같은 가게의 다른 줄도 같이 바꿔요 (다음에 올릴 때도 기억해요) */
+  function setRowCategory(p: BankPlanRow, v: Id | '') {
+    const key = bankMerchantKey(p.row.content);
+    const same = key && plan ? plan.rows.filter((x) => x.kind === 'expense' && bankMerchantKey(x.row.content) === key) : [p];
+    setCategoryOverrides((m) => {
+      const next = new Map(m);
+      for (const x of same) next.set(x.row.id, v);
+      return next;
+    });
+    if (same.length > 1) toast.show(`‘${p.row.content}’ ${bankCount(same.length)}을 같이 바꿨어요`);
+  }
+
+  /** 짝 없는 분류: 가계부에 새 카테고리를 만들어 짝지어요 */
+  async function createCategory() {
+    if (!newCat || creating) return;
+    const name = newCat.name.trim();
+    if (!name) return;
+    setCreating(true);
+    try {
+      const made = await ledger.addCategory({ name, icon: 'dots', defaultAccountRole: 'fixed' });
+      setMapEdits((e) => ({ ...e, [newCat.major]: made.id }));
+      setNewCat(null);
+      toast.success(`‘${name}’ 카테고리를 만들었어요`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : '카테고리를 만들지 못했어요');
+    } finally {
+      setCreating(false);
+    }
+  }
+
   function claimSelected() {
     const ids = [...selected].filter((id) => plan?.rows.some((p) => p.row.id === id && p.kind === 'expense'));
     setClaims((m) => {
@@ -242,7 +294,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   async function record() {
     if (!plan || !parsed || savingRef.current) return;
     const list = plan.toRecord;
-    if (list.length === 0) return;
+    if (list.length === 0 && plan.fixes.length === 0) return;
     if (list.some((p) => !p.accountId)) {
       setSaveError(
         list.some((p) => p.kind === 'income' && !p.accountId)
@@ -293,6 +345,11 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
         );
       }
       setProgress({ done: total, total });
+      // 금액만 달랐던 고정비 · 할부: 가계부 기록의 금액을 엑셀 금액으로 고쳐요
+      for (const f of plan.fixes) {
+        const old = data.expenses.find((e) => e.id === f.id && !e.deleted);
+        if (old && old.amount !== f.amount) await ledger.updateExpense({ ...old, amount: f.amount });
+      }
       let assetCount = 0;
       if (saveAssets && parsed.assets.length > 0) {
         assetCount = await ledger.saveAssetSnapshot(parsed.assets, parsed.baseDate ?? today);
@@ -305,6 +362,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
           personKey: spenderKey || null,
           today,
         }),
+        nextBankMerchants(merchants, plan, categoryOverrides),
       );
       const expenseIds = written;
       toast.success(`${bankCount(list.length)}을 기록했어요${assetCount > 0 ? ` · 자산 현황 ${assetCount}개 저장` : ''}`, {
@@ -450,22 +508,62 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
               <h3 id={`${uid}-map`} className={styles.sectionTitle}>
                 카테고리 짝
               </h3>
-              <p className={styles.muted}>뱅크샐러드 분류를 가계부 카테고리로 바꿔요. 고른 짝은 가계부에 저장돼 다음에도 써요.</p>
+              <p className={styles.muted}>
+                뱅크샐러드 분류를 가계부 카테고리로 바꿔요. 고른 짝은 가계부에 저장돼 다음에도 써요.
+                {majors.some((m) => !map[m.major]) ? ` 짝 없는 분류 ${majors.filter((m) => !map[m.major]).length}개는 카테고리를 고르거나, 새로 만들거나, 늘 빼 둘 수 있어요.` : ''}
+              </p>
               <ul className={styles.mapList} aria-label="카테고리 짝">
-                {majors.map((m) => (
-                  <li key={m.major} className={styles.mapRow}>
-                    <span className={styles.mapName}>
-                      {m.major} <span className={styles.count}>{bankCount(m.count)}</span>
-                    </span>
-                    <Icon name="arrow-right" size={16} />
-                    <Select
-                      value={map[m.major] ?? ''}
-                      onChange={(v) => setMapEdits((e) => ({ ...e, [m.major]: v }))}
-                      options={categoryOptions}
-                      aria-label={`${m.major} 카테고리`}
-                    />
-                  </li>
-                ))}
+                {[...majors.filter((m) => !map[m.major]), ...majors.filter((m) => map[m.major])].map((m) => {
+                  const unmatched = !map[m.major];
+                  const making = newCat?.major === m.major;
+                  return (
+                    <li key={m.major} className={cx(styles.mapItem, unmatched && styles.mapItemOpen)}>
+                      <div className={styles.mapRow}>
+                        <span className={styles.mapName}>
+                          {m.major} <span className={styles.count}>{bankCount(m.count)}</span>
+                          {unmatched ? <Badge tone="warning">짝 없음</Badge> : null}
+                        </span>
+                        <Icon name="arrow-right" size={16} />
+                        <Select
+                          value={map[m.major] ?? ''}
+                          onChange={(v) => setMapEdits((e) => ({ ...e, [m.major]: v }))}
+                          options={categoryOptions}
+                          aria-label={`${m.major} 카테고리`}
+                        />
+                      </div>
+                      {unmatched && !making ? (
+                        <div className={styles.mapActions}>
+                          <Button variant="outline" icon="plus" onClick={() => setNewCat({ major: m.major, name: m.major.split('/')[0] ?? m.major })}>
+                            새 카테고리 만들기
+                          </Button>
+                          <Button variant="ghost" onClick={() => setRules((list) => (list.some((r) => sameBankRule(r.rule, { kind: 'category', value: m.major })) ? list : [...list, { rule: { kind: 'category', value: m.major }, remember: true }]))}>
+                            늘 빼기
+                          </Button>
+                        </div>
+                      ) : null}
+                      {making ? (
+                        <div className={styles.mapActions}>
+                          <input
+                            className={styles.nameInput}
+                            value={newCat.name}
+                            maxLength={20}
+                            onChange={(e) => setNewCat({ major: m.major, name: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void createCategory();
+                            }}
+                            aria-label={`${m.major} 새 카테고리 이름`}
+                          />
+                          <Button onClick={() => void createCategory()} loading={creating} disabled={!newCat.name.trim()}>
+                            만들기
+                          </Button>
+                          <Button variant="ghost" onClick={() => setNewCat(null)}>
+                            취소
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}
@@ -477,12 +575,45 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
               </p>
             ) : null}
             {plan.similar > 0 ? (
-              <p className={styles.skipLine}>
-                <Badge tone="warning">비슷한 기록 있음</Badge> {bankCount(plan.similar)} · 직접 적은 지출과 날짜 · 금액이 같아요{' '}
-                <Chip selected={includeSimilar} onClick={() => setIncludeSimilar((v) => !v)}>
-                  {includeSimilar ? '같이 기록해요' : '건너뛰어요'}
-                </Chip>
-              </p>
+              <div className={styles.rules} data-testid="bank-overlaps">
+                <p className={styles.skipLine}>
+                  <Badge tone="warning">겹치는 기록</Badge> {bankCount(plan.similar)} · 가계부에 이미 있는 기록과 같아 보여서 건너뛰어요
+                </p>
+                <div className={styles.mapActions}>
+                  <Button variant="ghost" plain icon={showOverlaps ? 'chevron-up' : 'chevron-down'} aria-expanded={showOverlaps} onClick={() => setShowOverlaps((v) => !v)}>
+                    {showOverlaps ? '접기' : '어떤 기록인지 보기'}
+                  </Button>
+                  <Chip selected={includeSimilar} onClick={() => setIncludeSimilar((v) => !v)}>
+                    {includeSimilar ? '모두 따로 기록해요' : '모두 따로 기록'}
+                  </Chip>
+                </div>
+                {showOverlaps ? (
+                  <ul className={styles.ruleList} aria-label="겹치는 기록">
+                    {plan.overlaps.map((o) => (
+                      <OverlapRow
+                        key={o.row.id}
+                        o={o}
+                        label="따로 기록"
+                        disabled={includeSimilar}
+                        onToggle={() => setKeepBoth((s) => toggled(s, o.row.id))}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+            {plan.amountDiffs.length > 0 ? (
+              <div className={styles.rules} data-testid="bank-amount-diffs">
+                <p className={styles.skipLine}>
+                  <Badge tone="warning">금액이 다른 고정비</Badge> {bankCount(plan.amountDiffs.length)} · 자동으로 적힌 고정비 · 할부와 이름이 비슷해요.
+                  같은 결제면 가계부 금액을 엑셀 금액으로 고쳐요
+                </p>
+                <ul className={styles.ruleList} aria-label="금액이 다른 고정비">
+                  {plan.amountDiffs.map((o) => (
+                    <OverlapRow key={o.row.id} o={o} label="같은 결제예요 (금액 고치기)" onToggle={() => setMergeAmount((s) => toggled(s, o.row.id))} />
+                  ))}
+                </ul>
+              </div>
             ) : null}
             <p className={styles.skipLine} data-testid="bank-excluded-count">
               뺀 것 {bankCount(excludedTotal)}
@@ -543,8 +674,25 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
               {bankCount(plan.toRecord.length)} · 지출 {formatWon(plan.total)}
               {plan.incomeTotal > 0 ? ` · 수입 ${formatWon(plan.incomeTotal)}` : ''}
             </p>
+            {reviewRows.length > 0 && reviewRows.length < allRows.length ? (
+              <div className={styles.reviewBar}>
+                <SegmentedControl
+                  ariaLabel="미리보기에 보일 줄"
+                  options={[
+                    { value: 'review', label: `확인할 줄 ${bankCount(reviewRows.length)}` },
+                    { value: 'all', label: `전체 ${bankCount(allRows.length)}` },
+                  ]}
+                  value={onlyReview ? 'review' : 'all'}
+                  onChange={(v) => {
+                    setReviewOnly(v === 'review');
+                    setPage(0);
+                  }}
+                />
+                <span className={styles.note}>카테고리가 없거나 처음 보는 가게만 모았어요. 나머지는 지난번과 같은 분류로 기록해요.</span>
+              </div>
+            ) : null}
             {mainRows.length === 0 ? (
-              <p className={styles.muted}>올릴 줄이 없어요. 기간이나 묶음을 바꿔 보세요.</p>
+              <p className={styles.muted}>{plan.fixes.length > 0 ? '새로 올릴 줄은 없어요. 고른 고정비 금액만 고쳐요.' : '올릴 줄이 없어요. 기간이나 묶음을 바꿔 보세요.'}</p>
             ) : (
               <>
                 <div className={styles.bulk}>
@@ -604,7 +752,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
                               choiceOptions={choiceOptions}
                               tripOptions={tripOptions}
                               canClaim={!!accounts.event}
-                              onCategory={(v) => setCategoryOverrides((mm) => new Map(mm).set(p.row.id, v))}
+                              onCategory={(v) => setRowCategory(p, v)}
                               onChoice={(c) => setChoiceOverrides((mm) => new Map(mm).set(p.row.id, c))}
                               onClaim={(on, tripId) => setClaim(p.row.id, on, tripId)}
                               onExclude={(on) => exclude(p.row.id, on)}
@@ -659,14 +807,41 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
                 {plan.toRecord.filter((p) => p.claim).length > 0 ? `개인 돈 ${bankCount(plan.toRecord.filter((p) => p.claim).length)} · ` : ''}
                 되돌릴 수 있어요
               </span>
-              <Button icon="check" onClick={() => void record()} loading={!!progress} disabled={!!progress || plan.toRecord.length === 0}>
-                {bankCount(plan.toRecord.length)} 기록하기
+              <Button icon="check" onClick={() => void record()} loading={!!progress} disabled={!!progress || (plan.toRecord.length === 0 && plan.fixes.length === 0)}>
+                {plan.toRecord.length === 0 && plan.fixes.length > 0 ? `금액 ${bankCount(plan.fixes.length)} 고치기` : `${bankCount(plan.toRecord.length)} 기록하기`}
               </Button>
             </div>
           </section>
         </>
       ) : null}
     </div>
+  );
+}
+
+const MATCH_TEXT: Record<BankMatch['kind'], string> = {
+  memo: '직접 적은 지출',
+  amount: '직접 적은 지출 · 내용은 달라요',
+  fixed: '자동으로 적힌 고정비',
+  fixedAmount: '자동으로 적힌 고정비',
+};
+
+/** 겹치는 기록 한 줄: 엑셀 줄 ↔ 가계부 기록, 고르는 칩 하나 */
+function OverlapRow({ o, label, disabled, onToggle }: { o: BankOverlap; label: string; disabled?: boolean; onToggle: () => void }) {
+  const day = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  return (
+    <li className={styles.ruleRow} data-testid="bank-overlap-row">
+      <span className={styles.overlapText}>
+        <span>
+          {day(o.row.date)} {o.row.content || '(내용 없음)'} · {formatWon(Math.abs(o.row.amount))}
+        </span>
+        <span className={styles.note}>
+          가계부 {day(o.match.date)} {o.match.memo || '(내용 없음)'} · {formatWon(o.match.amount)} ({MATCH_TEXT[o.match.kind]})
+        </span>
+      </span>
+      <Chip selected={o.on} disabled={disabled} onClick={onToggle}>
+        {label}
+      </Chip>
+    </li>
   );
 }
 
@@ -700,7 +875,9 @@ function PreviewRow({
       <div className={styles.cMain}>
         <span className={styles.content}>
           {name}
-          {p.status === 'similar' ? <Badge tone="warning">비슷한 기록 있음</Badge> : null}
+          {p.status === 'similar' ? <Badge tone="warning">겹치는 기록 있음</Badge> : null}
+          {p.review === 'new' ? <Badge tone="info">처음 보는 가게</Badge> : null}
+          {p.review === 'category' ? <Badge tone="warning">카테고리 없음</Badge> : null}
           {p.kind === 'income' ? <Badge tone="success">수입</Badge> : null}
           {out ? <Badge tone="neutral">뺐어요</Badge> : null}
         </span>

@@ -442,6 +442,8 @@ export interface LedgerSettings {
    * 가계부에 저장해 함께 쓰는 사람도 같은 짝과 규칙을 써요. 빈 값 = 없음
    */
   bankImport?: BankImportPrefs;
+  /** 엑셀 내역 올리기: 가게 이름 키 → 카테고리 id (줄마다 고친 카테고리를 기억, 설정 탭 '엑셀가게분류') */
+  bankMerchants?: Record<string, Id>;
 }
 
 /** 엑셀 내역 올리기의 '늘 빼는 것' 규칙: 내용(가맹점)이 같거나, 대분류(또는 '대분류/소분류')가 같으면 빼요 */

@@ -22,11 +22,12 @@ import { ExpensesScreen } from '../_expenses/ExpensesScreen';
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
+const row = (date: string, time: string, type: string, major: string, content: string, amount: number): BankCell[] => [
+  utc(date), time, type, major, '', content, amount, 'KRW', '테스트카드', null,
+];
+
 /** 가짜 뱅크샐러드 시트 (코드로 만든 값) */
 function fakeBook(): BankSheet[] {
-  const row = (date: string, time: string, type: string, major: string, content: string, amount: number): BankCell[] => [
-    utc(date), time, type, major, '', content, amount, 'KRW', '테스트카드', null,
-  ];
   return [
     {
       name: '가계부 내역',
@@ -147,6 +148,66 @@ describe('엑셀 내역 올리기', () => {
       expect(s.expenses.filter((e) => e.id.startsWith('imp:banksalad:') && !e.deleted)).toHaveLength(3);
       expect(s.settings.bankImport!.skipped).toEqual([]);
     });
+  });
+
+  it('겹치는 기록은 건너뛰고 펼쳐서 따로 기록 · 짝 없는 분류는 새 카테고리 · 고친 카테고리는 가게로 기억해요', async () => {
+    book.sheets = [
+      {
+        name: '가계부 내역',
+        rows: [
+          [...BANKSALAD_HEADERS],
+          row('2026-11-19', '12:10:00', '지출', '식비', '가짜식당', -9_000),
+          row('2026-11-18', '10:00:00', '지출', '없는분류', '가짜회사식당', -6_000),
+          row('2026-11-17', '19:00:00', '지출', '식비', '가짜분식', -4_500),
+          row('2026-11-16', '19:00:00', '지출', '식비', '가짜식당', -8_000),
+        ],
+      },
+    ];
+    const { h, panel } = await openPanel();
+    // 빠른 지출로 적어 둔 같은 날 · 같은 금액 (내용은 달라요)
+    const me = current(h).ledger.spenders.find((s) => s.key === current(h).ledger.mySpenderKey)!;
+    await act(async () => {
+      await current(h).ledger.addExpense({ date: '2026-11-17', amount: 4_500, accountId: me.livingAccountId!, categoryId: null, memo: '점심' });
+    });
+    const summary = await pick(panel);
+    expect(summary.textContent).toContain('3건');
+    const overlaps = within(panel).getByTestId('bank-overlaps');
+    expect(overlaps.textContent).toContain('겹치는 기록 1건');
+    fireEvent.click(within(overlaps).getByRole('button', { name: '어떤 기록인지 보기' }));
+    const pair = within(overlaps).getByTestId('bank-overlap-row');
+    expect(pair.textContent).toContain('가짜분식');
+    expect(pair.textContent).toContain('점심');
+    fireEvent.click(within(pair).getByRole('button', { name: '따로 기록' }));
+    expect(summary.textContent).toContain('4건');
+    fireEvent.click(within(pair).getByRole('button', { name: '따로 기록' }));
+    expect(summary.textContent).toContain('3건');
+
+    // 짝 없는 분류 → 새 카테고리 만들기
+    const maps = within(panel).getByRole('list', { name: '카테고리 짝' });
+    expect(maps.textContent).toContain('짝 없음');
+    const rowCat = () => (within(rowOf(panel, '가짜회사식당')).getByRole('combobox', { name: '가짜회사식당 카테고리' }) as HTMLSelectElement).value;
+    expect(rowCat()).toBe('');
+    fireEvent.click(within(maps).getByRole('button', { name: '새 카테고리 만들기' }));
+    fireEvent.change(within(maps).getByRole('textbox', { name: '없는분류 새 카테고리 이름' }), { target: { value: '회사밥' } });
+    await act(async () => {
+      fireEvent.click(within(maps).getByRole('button', { name: '만들기' }));
+    });
+    await waitFor(() => expect((within(panel).getByRole('combobox', { name: '없는분류 카테고리' }) as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('회사밥'));
+    expect(rowCat()).not.toBe('');
+
+    // 한 줄의 카테고리를 고치면 같은 가게 줄도 같이 바뀌어요
+    const cafe = current(h).ledger.pickableCategories.find((c) => c.name !== '식비' && c.name !== '회사밥')!;
+    fireEvent.change(within(rowOf(panel, '가짜식당')).getByRole('combobox', { name: '가짜식당 카테고리' }), { target: { value: cafe.id } });
+    const both = within(panel).getAllByRole('combobox', { name: '가짜식당 카테고리' }) as HTMLSelectElement[];
+    expect(both.map((x) => x.value)).toEqual([cafe.id, cafe.id]);
+
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '3건 기록하기' }));
+    });
+    expect(await screen.findByText('3건을 기록했어요')).toBeTruthy();
+    const stored = await h.local.open(current(h).ledger.ref!).load();
+    expect(stored.settings.bankMerchants).toEqual({ 가짜식당: cafe.id });
+    expect(stored.expenses.filter((e) => e.id.startsWith('imp:banksalad:') && !e.deleted && e.categoryId === cafe.id)).toHaveLength(2);
   });
 
   it('모르는 파일이면 알기 쉬운 오류를 보여요', async () => {

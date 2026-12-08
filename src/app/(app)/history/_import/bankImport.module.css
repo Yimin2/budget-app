@@ -364,3 +364,46 @@
   gap: var(--space-3);
   padding-top: var(--space-3);
 }
+
+/* 카테고리 짝: 짝 없는 분류는 아래에 [새 카테고리 만들기 · 늘 빼기] */
+.mapItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.mapItemOpen {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.mapActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.nameInput {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.overlapText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+.reviewBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
