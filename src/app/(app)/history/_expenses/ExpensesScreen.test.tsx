@@ -361,4 +361,27 @@ describe('지출 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
     expect(await screen.findByRole('region', { name: '2026년 11월 지출 목록' })).toBeTruthy();
   });
+  it('긴 달은 나눠 보여요: 150건쯤 먼저, [더 보기] 로 나머지', async () => {
+    const h = await open();
+    const fixed = current(h).ledger.accountByRole('fixed')!.id;
+    const before = within(list()).getAllByRole('listitem').length;
+    // 하루 20건씩 10일 = 200건
+    const inputs = Array.from({ length: 200 }, (_, i) => ({
+      id: `long-${i}`,
+      date: `2026-11-${String(1 + Math.floor(i / 20)).padStart(2, '0')}`,
+      amount: 1_000 + i,
+      accountId: fixed,
+      categoryId: null,
+      memo: `긴달 ${i}`,
+    }));
+    await act(async () => {
+      await current(h).ledger.addExpenses(inputs);
+    });
+    const more = await screen.findByRole('button', { name: /더 보기 \(남은 \d+건\)/ });
+    const shown = within(list()).getAllByRole('listitem').length;
+    expect(shown).toBeLessThan(before + 200);
+    fireEvent.click(more);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /더 보기 \(남은/ })).toBeNull());
+    expect(within(list()).getAllByRole('listitem').length).toBe(before + 200);
+  });
 });
