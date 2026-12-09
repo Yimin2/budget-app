@@ -1,5 +1,5 @@
 /* 새 가계부 만들기 마법사의 순수 도우미 (화면과 분리해서 테스트해요) */
-import { ALLOWANCE_RULE_PREFIX, DEFAULT_CATEGORIES, defaultSpreadFor } from '@/domain';
+import { ALLOWANCE_RULE_PREFIX, DEFAULT_CATEGORIES, defaultSpreadFor, LIVING_DEFAULT_KEYS } from '@/domain';
 import type { Account, AccountRole, AllocationRule, Category, FixedExpense, IncomePlan, LivingSpread, Won, YearMonth } from '@/domain/types';
 
 /** 배분 받는 쪽: fixed = 그 사람의 생활비 통장, event · reservoir = 함께 쓰는 통장 (2026-12, 저축투자통장 없음) */
@@ -135,9 +135,9 @@ export function earnerAccountFields(e: EarnerDraft): Pick<Account, 'name' | 'own
 
 /* ---------- 생활비 항목 ---------- */
 
-/** 마법사 생활비 단계에 미리 넣어 둘 항목: 생활비 기본 카테고리(식비·카페·교통·생활·쇼핑·의료·문화), 금액은 비워요 */
+/** 마법사 생활비 단계에 미리 넣어 둘 항목: 자주 쓰는 생활비 카테고리 일곱 개(식비 · 카페/간식 · 교통 · 생활 · 패션/쇼핑 · 의료/건강 · 문화/여가), 금액은 비워요 */
 export function defaultLivingDrafts(categories: Category[]): LivingDraft[] {
-  const names = DEFAULT_CATEGORIES.filter((c) => c.role === 'fixed' && c.key !== 'etc').map((c) => c.name);
+  const names = LIVING_DEFAULT_KEYS.map((k) => DEFAULT_CATEGORIES.find((c) => c.key === k)!.name);
   return names
     .map((n) => categories.find((c) => !c.deleted && c.name === n))
     .filter((c): c is Category => !!c)

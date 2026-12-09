@@ -38,7 +38,7 @@ function sample(): Record<string, unknown> {
       { key: 'res', name: '비상금통장', role: 'reservoir', openingDate: '2026-11-09' },
     ],
     categories: [
-      { key: 'occ', name: '경조사', icon: 'envelope', note: '한 달 예산 10만' },
+      { key: 'occ', name: '경조/선물', icon: 'envelope', note: '한 달 예산 10만' },
       { key: 'hobby', name: '취미', icon: 'sparkles', defaultAccountRole: 'event' },
     ],
     rules: [
@@ -130,7 +130,7 @@ describe('planImport', () => {
     // 고정지출 통장(띄어쓰기 달라도) · 이벤트통장은 합치고, 수입 2 · 비상금은 새로
     expect(line('accounts')).toMatchObject({ added: 3, merged: 2, existing: 0, amount: 0 });
     expect(line('categories')).toMatchObject({ added: 1, merged: 1 });
-    expect(plan.merges.map((m) => m.name)).toEqual(['고정지출통장', '이벤트통장', '경조사']);
+    expect(plan.merges.map((m) => m.name)).toEqual(['고정지출통장', '이벤트통장', '경조/선물']);
     expect(line('rules')).toMatchObject({ added: 2, amount: 650_000 });
     expect(line('bills')).toMatchObject({ added: 2, amount: 330_000 });
     expect(line('living')).toMatchObject({ added: 1, amount: 150_000 });
@@ -143,7 +143,7 @@ describe('planImport', () => {
       { name: '이벤트통장', count: 4, amount: 134_000 },
       { name: '비상금통장', count: 1, amount: 120_000 },
     ]);
-    expect(plan.notes).toEqual([{ name: '경조사', note: '한 달 예산 10만' }]);
+    expect(plan.notes).toEqual([{ name: '경조/선물', note: '한 달 예산 10만' }]);
     expect(plan.warnings).toEqual(
       expect.arrayContaining([
         "할부 '끝난 할부' 는 이미 다 낸 할부라 건너뛰어요",
@@ -156,7 +156,7 @@ describe('planImport', () => {
     const data = base();
     const plan = planImport(data, parsed(), CTX);
     const event = data.accounts.find((a) => a.role === 'event')!;
-    const occ = data.categories.find((c) => c.name === '경조사')!;
+    const occ = data.categories.find((c) => c.name === '경조/선물')!;
     const e1 = plan.rows.expenses.find((e) => e.id === importRowId('sample-1', 'exp', 'e1'))!;
     expect(e1).toMatchObject({ accountId: event.id, categoryId: occ.id, memo: '선물', author: CTX.author, deleted: false });
     expect(plan.rows.accounts.map((a) => a.id)).toEqual([

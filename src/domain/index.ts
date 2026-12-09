@@ -13,6 +13,7 @@ export * from './claims';
 export * from './people';
 export * from './members';
 export * from './categories';
+export * from './bankCategories';
 export * from './categoryMerge';
 export * from './income';
 export * from './household';

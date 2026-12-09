@@ -114,7 +114,7 @@ export function AnnualCard({ id, data, today, onEdit }: { id?: string; data: Led
       if (name && customs.some((c) => customAnnualId(name) === c.id.split('@')[0])) {
         found[key] = { ...found[key], name: '이미 등록한 이름이에요' };
       }
-      selections.push({ id: customAnnualId(name), name, categoryName: '경조사', month, day, calendar, amount: r.amount ?? 0 });
+      selections.push({ id: customAnnualId(name), name, categoryName: '경조/선물', month, day, calendar, amount: r.amount ?? 0 });
     });
     return { selections, found };
   }

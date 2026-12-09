@@ -108,15 +108,15 @@ describe('생활비 항목', () => {
   const cat = (id: string, name: string, role: Category['defaultAccountRole'] = 'fixed'): Category => ({
     id, name, icon: 'dots', defaultAccountRole: role, order: 0, deleted: false,
   });
-  const cats = ['식비', '카페', '교통', '생활', '쇼핑', '의료', '문화', '경조사', '기타'].map((n, i) =>
-    cat(`c${i}`, n, n === '경조사' ? 'event' : 'fixed'),
+  const cats = ['식비', '카페/간식', '교통', '생활', '패션/쇼핑', '의료/건강', '문화/여가', '경조/선물', '기타'].map((n, i) =>
+    cat(`c${i}`, n, n === '경조/선물' ? 'event' : 'fixed'),
   );
 
   it('기본 항목: 생활비 카테고리 7개, 금액은 비우고 식비·카페·교통만 하루에 나눠 쓰기', () => {
     const rows = defaultLivingDrafts(cats);
-    expect(rows.map((r) => r.name)).toEqual(['식비', '카페', '교통', '생활', '쇼핑', '의료', '문화']);
+    expect(rows.map((r) => r.name)).toEqual(['식비', '카페/간식', '교통', '생활', '패션/쇼핑', '의료/건강', '문화/여가']);
     expect(rows.every((r) => r.amount === null)).toBe(true);
-    expect(rows.filter((r) => r.spread === 'daily').map((r) => r.name)).toEqual(['식비', '카페', '교통']);
+    expect(rows.filter((r) => r.spread === 'daily').map((r) => r.name)).toEqual(['식비', '카페/간식', '교통']);
   });
 
   it('금액이 있는 항목만 생활비 예산 행으로 (카테고리 · 쓰는 방식 포함), 합계', () => {
@@ -125,7 +125,7 @@ describe('생활비 항목', () => {
     const wanted = wantedLiving({ accountId: 'f', month: '2026-11' }, rows);
     expect(wanted.map((w) => [w.key, w.input.name, w.input.amount, w.input.spread, w.input.kind, w.input.categoryId])).toEqual([
       ['living:c0', '식비', 300_000, 'daily', 'living', 'c0'],
-      ['living:c4', '쇼핑', 50_000, 'monthly', 'living', 'c4'],
+      ['living:c4', '패션/쇼핑', 50_000, 'monthly', 'living', 'c4'],
     ]);
   });
 });

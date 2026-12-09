@@ -149,7 +149,7 @@ describe('지출 기록 창 — 누가 썼나요', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '더 보기' }));
     const spender = within(dialog).getByRole('group', { name: '누가 썼나요?' });
     expect(within(spender).getByRole('button', { name: '민지 (나)' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(within(dialog).getByRole('button', { name: '카페' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '카페/간식' }));
     expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.click(within(spender).getByRole('button', { name: '준호' }));
     expect(recordChoiceOf(dialog)).toBe('생활비');

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { formatWon, hasLivingBudget, livingDayNote, livingItemKey } from '@/domain';
+import { findCategoryByName, formatWon, hasLivingBudget, TRAVEL_CATEGORY_NAMES, livingDayNote, livingItemKey } from '@/domain';
 import type { Category, Expense, LivingItem } from '@/domain';
 import { useLedger } from '@/state';
 import {
@@ -154,7 +154,7 @@ function CheckBody({ initialAmount, initialSource }: { initialAmount: number | n
     setTripId(id);
     setSource('event');
     if (categoryId === null) {
-      const travel = eventCategories.find((c) => c.name === '여행');
+      const travel = findCategoryByName(eventCategories, ...TRAVEL_CATEGORY_NAMES);
       if (travel) setCategoryId(travel.id);
     }
   }

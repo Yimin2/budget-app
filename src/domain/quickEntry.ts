@@ -39,7 +39,9 @@ function amountOf(word: string): Won | null {
 function categoryByWord(word: string, categories: Category[]): Category | null {
   const w = normalizeMemo(word);
   if (!w) return null;
-  return pickableCategories(categories).find((c) => normalizeMemo(c.name) === w) ?? null;
+  const list = pickableCategories(categories);
+  // '카페' 라고 써도 '카페/간식' 을 찾아요 (뱅크샐러드 분류 이름)
+  return list.find((c) => normalizeMemo(c.name) === w) ?? list.find((c) => c.name.split('/').some((part) => normalizeMemo(part) === w)) ?? null;
 }
 
 /** 한 줄을 내용 · 금액 · 카테고리로 */

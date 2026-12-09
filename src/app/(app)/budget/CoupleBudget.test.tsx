@@ -217,7 +217,7 @@ describe('예산 — 부부 예시', () => {
     const dialog = screen.getByRole('dialog', { name: '생활비 항목 추가' });
     const who = within(dialog).getByLabelText(/누구 생활비인가요/) as HTMLSelectElement;
     expect(who.value).toBe('demo-acc-living-minji');
-    const etc = current(h).ledger.data!.categories.find((c) => c.name === '기타')!.id;
+    const etc = current(h).ledger.data!.categories.find((c) => c.name === '미분류')!.id;
     fireEvent.change(within(dialog).getByLabelText(/항목/), { target: { value: etc } });
     // 누구 생활비: 생활비 통장만
     expect(listedAccounts(who)).toEqual(['demo-acc-living-minji', 'demo-acc-living-junho']);

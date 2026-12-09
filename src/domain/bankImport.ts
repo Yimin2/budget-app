@@ -861,6 +861,13 @@ export const BANK_CATEGORY_HINTS: Readonly<Record<string, { names: readonly stri
 
 type PickCategory = Pick<Category, 'id' | 'name' | 'defaultAccountRole' | 'deleted'>;
 
+/** 대분류와 이름이 똑같은 카테고리 (지운 것 빼고). 없으면 null */
+export function exactBankCategory(major: string, categories: readonly PickCategory[]): Id | null {
+  const k = squash(major);
+  if (!k) return null;
+  return categories.find((c) => !c.deleted && squash(c.name) === k)?.id ?? null;
+}
+
 /** 대분류(· 소분류)로 짐작한 카테고리. 못 찾으면 null */
 export function suggestBankCategory(major: string, minor: string, categories: readonly PickCategory[]): Id | null {
   const live = categories.filter((c) => !c.deleted);
@@ -870,7 +877,7 @@ export function suggestBankCategory(major: string, minor: string, categories: re
     return ((preferEvent ? same.find((c) => c.defaultAccountRole === 'event') : undefined) ?? same[0])!.id;
   };
   const hint = BANK_CATEGORY_HINTS[major.trim()];
-  const names = [...(hint?.names ?? []), major, ...major.split('/'), ...(minor ? [minor] : [])];
+  const names = [major, ...(hint?.names ?? []), ...major.split('/'), ...(minor ? [minor] : [])];
   for (const n of names) {
     if (!n.trim()) continue;
     const id = byName(n, !!hint?.event);
@@ -885,6 +892,9 @@ export function resolveBankCategory(
   map: Readonly<Record<string, Id | ''>>,
   categories: readonly PickCategory[],
 ): Id | null {
+  // 뱅크샐러드가 원본 (PLAN 0장): 대분류와 이름이 같은 카테고리가 있으면 저장한 짝보다 먼저
+  const same = exactBankCategory(row.major, categories);
+  if (same) return same;
   const v = map[bankCategoryKey(row, true)] ?? map[row.major];
   if (!v) return null;
   return categories.some((c) => c.id === v && !c.deleted) ? v : null;
@@ -898,6 +908,11 @@ export function bankCategoryMap(
 ): Record<string, Id | ''> {
   const out: Record<string, Id | ''> = { ...saved };
   for (const m of majors) {
+    const same = exactBankCategory(m.major, categories);
+    if (same) {
+      out[m.major] = same;
+      continue;
+    }
     if (m.major in out) continue;
     out[m.major] = suggestBankCategory(m.major, '', categories) ?? '';
   }

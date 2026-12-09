@@ -41,13 +41,13 @@ function verdictTitle() {
 describe('CheckView — 사도 돼?', () => {
   it('큰 금액이면 12개월 할부 매달 금액과 맞는지 함께 알려 줘요', async () => {
     await renderCheck({ initialAmount: 100_000 });
-    fireEvent.click(screen.getByRole('button', { name: '쇼핑' }));
+    fireEvent.click(screen.getByRole('button', { name: '패션/쇼핑' }));
     await screen.findByRole('heading', { level: 2, name: /괜찮아요|가능하지만|비추천/ });
     expect(screen.queryByText(/개월 할부면/)).toBeNull();
     fireEvent.change(amountInput(), { target: { value: '600000' } });
-    expect(await screen.findByText('12개월 할부면 매달 50,000원이에요. 한 달 쇼핑 예산 60,000원 안이에요')).toBeTruthy();
+    expect(await screen.findByText('12개월 할부면 매달 50,000원이에요. 한 달 패션/쇼핑 예산 60,000원 안이에요')).toBeTruthy();
     fireEvent.change(amountInput(), { target: { value: '1200000' } });
-    expect(await screen.findByText('12개월 할부면 매달 100,000원이에요. 한 달 쇼핑 예산보다 40,000원 많아요')).toBeTruthy();
+    expect(await screen.findByText('12개월 할부면 매달 100,000원이에요. 한 달 패션/쇼핑 예산보다 40,000원 많아요')).toBeTruthy();
   });
 
   it('금액이 없으면 안내만 보이고 [샀어요]를 누를 수 없어요', async () => {
@@ -89,15 +89,15 @@ describe('CheckView — 사도 돼?', () => {
 
   it('한 달 한도만 보는 항목(쇼핑)은 남은 돈과 남은 날 몫으로 판단해요', async () => {
     await renderCheck({ initialAmount: 10_000 });
-    fireEvent.click(screen.getByRole('button', { name: '쇼핑' }));
+    fireEvent.click(screen.getByRole('button', { name: '패션/쇼핑' }));
     await waitFor(() => expect(verdictTitle()).toBe('괜찮아요'));
-    expect(screen.getByText('이번 달 쇼핑 한도 안이에요')).toBeTruthy();
+    expect(screen.getByText('이번 달 패션/쇼핑 한도 안이에요')).toBeTruthy();
     fireEvent.change(amountInput(), { target: { value: '15000' } });
     await waitFor(() => expect(verdictTitle()).toBe('가능하지만'));
-    expect(screen.getByText('사면 이번 달 쇼핑 한도가 5,200원 남아요')).toBeTruthy();
+    expect(screen.getByText('사면 이번 달 패션/쇼핑 한도가 5,200원 남아요')).toBeTruthy();
     fireEvent.change(amountInput(), { target: { value: '30000' } });
     await waitFor(() => expect(verdictTitle()).toBe('비추천'));
-    expect(screen.getByText('12월 1일에 사면 쇼핑 한도 안이에요')).toBeTruthy();
+    expect(screen.getByText('12월 1일에 사면 패션/쇼핑 한도 안이에요')).toBeTruthy();
   });
 
   it('빠른 금액 칩 · 만원 더하기', async () => {
@@ -118,7 +118,7 @@ describe('CheckView — 사도 돼?', () => {
     const group = screen.getByRole('radiogroup', { name: '어느 돈으로 살까요' });
     expect(within(group).getByRole('radio', { name: '생활비로' }).getAttribute('aria-checked')).toBe('true');
 
-    fireEvent.click(screen.getByRole('button', { name: '경조사' }));
+    fireEvent.click(screen.getByRole('button', { name: '경조/선물' }));
     expect(within(group).getByRole('radio', { name: '이벤트통장으로' }).getAttribute('aria-checked')).toBe('true');
     const chart = await screen.findByRole('figure', { name: '사면 이벤트통장 예상 잔액' });
     expect(within(chart).getAllByRole('row')).toHaveLength(13); // 머리 + 12개월
@@ -127,7 +127,7 @@ describe('CheckView — 사도 돼?', () => {
     expect(within(chart).getByText(/2027년 4월에 .*원 모자라요/)).toBeTruthy();
 
     // 생활비 항목을 고르면 다시 생활비
-    fireEvent.click(screen.getByRole('button', { name: '카페' }));
+    fireEvent.click(screen.getByRole('button', { name: '카페/간식' }));
     await waitFor(() => expect(verdictTitle()).toBe('비추천'));
     expect(within(group).getByRole('radio', { name: '생활비로' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('figure')).toBeNull();
@@ -135,13 +135,13 @@ describe('CheckView — 사도 돼?', () => {
 
   it('[샀어요 · 기록하기] → 확인 시트 → 기록 → 알림 → 홈', async () => {
     const h = await renderCheck({ initialAmount: 20_000 });
-    fireEvent.click(screen.getByRole('button', { name: '쇼핑' }));
+    fireEvent.click(screen.getByRole('button', { name: '패션/쇼핑' }));
     await waitFor(() => expect(verdictTitle()).toBe('가능하지만'));
     fireEvent.click(screen.getByRole('button', { name: /샀어요/ }));
 
     const dialog = await screen.findByRole('dialog', { name: '지출로 기록할게요' });
     expect((within(dialog).getByLabelText(/날짜/) as HTMLInputElement).value).toBe('2026-11-20');
-    expect(within(within(dialog).getByRole('group', { name: '카테고리' })).getByRole('button', { name: '쇼핑' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(within(dialog).getByRole('group', { name: '카테고리' })).getByRole('button', { name: '패션/쇼핑' }).getAttribute('aria-pressed')).toBe('true');
     expect(recordChoiceOf(dialog)).toBe('생활비');
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '양말' } });
 

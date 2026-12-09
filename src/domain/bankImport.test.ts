@@ -389,12 +389,13 @@ describe('카테고리 짝', () => {
     expect(suggestBankCategory('경조/선물', '', [dup[5]!, ...dup])).toBe('c-occ');
   });
 
-  it('저장한 짝이 짐작보다 먼저, 소분류 짝이 대분류보다 먼저, 지운 카테고리는 없음', () => {
-    const map = bankCategoryMap([{ major: '식비' }, { major: '종교' }], { 식비: 'c-cafe' }, cats);
-    expect(map).toEqual({ 식비: 'c-cafe', 종교: '' });
-    expect(resolveBankCategory({ major: '식비', minor: '한식' }, { 식비: 'c-cafe', '식비/한식': 'c-food' }, cats)).toBe('c-food');
+  it('대분류와 이름이 같은 카테고리가 저장한 짝보다 먼저 (뱅크샐러드가 원본), 그다음 소분류 짝 → 대분류 짝, 지운 카테고리는 없음', () => {
+    const map = bankCategoryMap([{ major: '식비' }, { major: '카페/간식' }, { major: '종교' }], { 식비: 'c-cafe', '카페/간식': 'c-food' }, cats);
+    expect(map).toEqual({ 식비: 'c-food', '카페/간식': 'c-food', 종교: '' });
+    expect(resolveBankCategory({ major: '식비', minor: '' }, { 식비: 'c-cafe' }, cats)).toBe('c-food');
+    expect(resolveBankCategory({ major: '카페/간식', minor: '디저트' }, { '카페/간식': 'c-cafe', '카페/간식/디저트': 'c-food' }, cats)).toBe('c-food');
     expect(resolveBankCategory({ major: '종교', minor: '' }, map, cats)).toBeNull();
-    expect(resolveBankCategory({ major: '식비', minor: '' }, { 식비: 'c-food' }, cats.map((c) => ({ ...c, deleted: c.id === 'c-food' })))).toBeNull();
+    expect(resolveBankCategory({ major: '카페/간식', minor: '' }, { '카페/간식': 'c-cafe' }, cats.map((c) => ({ ...c, deleted: c.id === 'c-cafe' })))).toBeNull();
   });
 });
 

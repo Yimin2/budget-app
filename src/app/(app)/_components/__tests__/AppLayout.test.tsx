@@ -320,7 +320,7 @@ describe('앱 틀 (app)/layout', () => {
     const dialog = await openCard();
     const pending = current(h).ledger.pendingMonthEnd!;
     const over = (name: string) => pending.items.find((i) => i.name === name)!;
-    const [food, cafe, bus] = [over('식비'), over('카페'), over('교통')];
+    const [food, cafe, bus] = [over('식비'), over('카페/간식'), over('교통')];
     expect([food.leftover, cafe.leftover, bus.leftover]).toEqual([-50_000, -30_000, -10_000]);
     const man = (n: number) => formatMan(n);
     const overList = within(dialog).getByRole('list', { name: '넘친 항목' });

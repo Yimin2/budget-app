@@ -30,17 +30,17 @@ describe('지출 기록의 통장 고르기 [생활비 · 용돈 · 이벤트]',
     const d = couple();
     const mine = recordAccountsFor(d, minji);
     expect(defaultRecordChoice(d, mine, cat(d, '식비'), TODAY)).toBe('living');
-    expect(defaultRecordChoice(d, mine, cat(d, '여행'), TODAY)).toBe('event');
-    expect(defaultRecordChoice(d, mine, cat(d, '경조사'), TODAY)).toBe('event');
+    expect(defaultRecordChoice(d, mine, cat(d, '여행/숙박'), TODAY)).toBe('event');
+    expect(defaultRecordChoice(d, mine, cat(d, '경조/선물'), TODAY)).toBe('event');
     // '기타'는 생활비 항목이 아니라 용돈, 카테고리 없는 지출도 용돈
     expect(defaultRecordChoice(d, mine, cat(d, '기타'), TODAY)).toBe('allowance');
     expect(defaultRecordChoice(d, mine, null, TODAY)).toBe('allowance');
     // 준호에게만 있는 생활비 항목이면 준호가 쓸 때만 생활비
     d.fixedExpenses = d.fixedExpenses.map((f) =>
-      f.accountId === 'demo-acc-living-minji' && f.categoryId === cat(d, '카페').id ? { ...f, deleted: true } : f,
+      f.accountId === 'demo-acc-living-minji' && f.categoryId === cat(d, '카페/간식').id ? { ...f, deleted: true } : f,
     );
-    expect(defaultRecordChoice(d, mine, cat(d, '카페'), TODAY)).toBe('allowance');
-    expect(defaultRecordChoice(d, recordAccountsFor(d, junho), cat(d, '카페'), TODAY)).toBe('living');
+    expect(defaultRecordChoice(d, mine, cat(d, '카페/간식'), TODAY)).toBe('allowance');
+    expect(defaultRecordChoice(d, recordAccountsFor(d, junho), cat(d, '카페/간식'), TODAY)).toBe('living');
     expect(recordChoiceOf(mine, 'demo-acc-allowance-minji')).toBe('allowance');
     expect(recordChoiceOf(mine, 'demo-acc-living-junho')).toBeNull();
   });

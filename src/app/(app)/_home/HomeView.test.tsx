@@ -48,9 +48,9 @@ describe('HomeView — 체험 가계부', () => {
     expect(screen.queryByRole('link', { name: /사도 돼\? 확인하기/ })).toBeNull();
     // 큰 숫자 = 하루에 나눠 쓰는 항목(식비·카페·교통)의 오늘 써도 되는 돈 합
     const daily = living.items.filter((i) => i.spread === 'daily');
-    expect(daily.map((i) => i.name)).toEqual(['식비', '카페', '교통']);
+    expect(daily.map((i) => i.name)).toEqual(['식비', '카페/간식', '교통']);
     expect(living.todayAvailable).toBe(daily.reduce((s, i) => s + (i.todayAvailable ?? 0), 0));
-    expect(within(hero).getByText('식비 · 카페 · 교통 합계')).toBeTruthy();
+    expect(within(hero).getByText('식비 · 카페/간식 · 교통 합계')).toBeTruthy();
   });
 
   it('항목별 생활비: 항목마다 막대 · 남은 돈 · 하루 항목은 오늘 써도 되는 돈', async () => {
@@ -68,7 +68,7 @@ describe('HomeView — 체험 가계부', () => {
     const food = living.items.find((i) => i.name === '식비')!;
     const foodRow = itemRow(card, '식비');
     expect(within(foodRow).getByText(formatWon(food.todayAvailable!))).toBeTruthy();
-    const shopRow = itemRow(card, '쇼핑');
+    const shopRow = itemRow(card, '패션/쇼핑');
     expect(within(shopRow).getByText('한 달 한도')).toBeTruthy();
     // 머리 링크는 예산이 아니라 이번 달 생활비 통장 내역 (예산 바꾸기는 예산 탭에서)
     expect(within(card).queryByRole('link', { name: /예산 바꾸기/ })).toBeNull();
@@ -106,7 +106,7 @@ describe('HomeView — 체험 가계부', () => {
     const after = ledger().living!.items.find((i) => i.name === '식비')!;
     expect(foodRow().textContent).toContain(`오늘 쓴 돈 ${formatWon(3_000)}·써도 되는 돈 ${formatWon(after.todayAvailable!)}`);
     // 다른 하루 항목(카페)은 안 썼으니 '오늘 써도 되는 돈'만
-    const cafeRow = itemRow(card, '카페');
+    const cafeRow = itemRow(card, '카페/간식');
     expect(within(cafeRow).queryByText(/오늘 쓴 돈/)).toBeNull();
 
     // 넘으면 '오늘 ○원 넘었어요' (경고 색)
@@ -140,7 +140,7 @@ describe('HomeView — 체험 가계부', () => {
     const input = within(dialog).getByLabelText('금액') as HTMLInputElement;
     expect(input.value).toBe('4,500');
     expect(document.activeElement).toBe(input);
-    expect(within(dialog).getByText(/카페 · .* · 오늘/)).toBeTruthy();
+    expect(within(dialog).getByText(/카페\/간식 · .* · 오늘/)).toBeTruthy();
     // 금액을 지우면 확인
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
@@ -230,7 +230,7 @@ describe('HomeView — 항목별 생활비 펼쳐 보기 (부부 예시)', () =>
     const { h, card } = await renderCouple();
     const view = h.probe.ledger!.livingViews.find((v) => v.accountId === MINJI)!;
     const food = view.status.items.find((i) => i.name === '식비')!;
-    const cafe = view.status.items.find((i) => i.name === '카페')!;
+    const cafe = view.status.items.find((i) => i.name === '카페/간식')!;
     const foodBtn = itemToggle(card, '식비');
     expect(foodBtn.tagName).toBe('BUTTON');
     expect(foodBtn.getAttribute('aria-expanded')).toBe('false');
@@ -259,7 +259,7 @@ describe('HomeView — 항목별 생활비 펼쳐 보기 (부부 예시)', () =>
     );
 
     // 카페도 함께 펼쳐요
-    const cafeBtn = itemToggle(card, '카페');
+    const cafeBtn = itemToggle(card, '카페/간식');
     fireEvent.click(cafeBtn);
     expect(foodBtn.getAttribute('aria-expanded')).toBe('true');
     expect(cafeBtn.getAttribute('aria-expanded')).toBe('true');

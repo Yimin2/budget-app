@@ -71,7 +71,7 @@ describe('부부 체험 예시 (월급통장 하나 · 수입 계획 · 나머�
     const d = couple('2026-11-10');
     const minji = computeLiving(d, '2026-11-10', 'demo-acc-living-minji');
     const junho = computeLiving(d, '2026-11-10', 'demo-acc-living-junho');
-    expect(minji.items.filter((i) => !i.unbudgeted).map((i) => i.name)).toEqual(['식비', '카페', '교통', '생활', '쇼핑', '의료', '문화']);
+    expect(minji.items.filter((i) => !i.unbudgeted).map((i) => i.name)).toEqual(['식비', '카페/간식', '생활', '패션/쇼핑', '교통', '의료/건강', '문화/여가']);
     expect(minji.monthBudget).toBe(670_000);
     expect(junho.monthBudget).toBe(410_000);
     const spentBy = (acc: string) =>

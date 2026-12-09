@@ -25,10 +25,11 @@ describe('createDefaultLedger', () => {
     expect(d.accounts.some((a) => a.role === 'savings')).toBe(false);
     expect(d.accounts.every((a) => a.openingBalance === 0 && a.openingDate === '2026-11-09')).toBe(true);
     expect(d.categories.map((c) => c.name)).toEqual([
-      '식비', '카페', '교통', '생활', '쇼핑', '의료', '문화', '경조사', '여행', '명절', '선물', '큰 구매', '기타',
+      '식비', '카페/간식', '술/유흥', '생활', '온라인쇼핑', '패션/쇼핑', '뷰티/미용', '교통', '자동차', '주거/통신', '의료/건강',
+      '금융', '문화/여가', '여행/숙박', '교육/학습', '자녀/육아', '반려동물', '경조/선물', '종교', '직장', '미분류',
     ]);
-    expect(d.categories.find((c) => c.name === '여행')!.defaultAccountRole).toBe('event');
-    expect(d.categories.find((c) => c.name === '기타')!.defaultAccountRole).toBe('fixed');
+    expect(d.categories.find((c) => c.name === '여행/숙박')!.defaultAccountRole).toBe('event');
+    expect(d.categories.find((c) => c.name === '미분류')!.defaultAccountRole).toBe('fixed');
     expect(d.members).toEqual([{ email: 'a@x', displayName: '민지' }]);
     expect(d.rules).toEqual([]);
     expect(new Set(d.accounts.map((a) => a.id)).size).toBe(5);
@@ -153,7 +154,7 @@ describe('createDemoLedger', () => {
     const living = d.fixedExpenses.filter((f) => f.kind === 'living');
     expect(living.reduce((a, f) => a + f.amount, 0)).toBe(600_000);
     expect(living.every((f) => f.categoryId !== null)).toBe(true);
-    expect(living.filter((f) => f.spread === 'daily').map((f) => f.name)).toEqual(['식비', '카페', '교통']);
+    expect(living.filter((f) => f.spread === 'daily').map((f) => f.name)).toEqual(['식비', '카페/간식', '교통']);
     expect(computeLiving(d, '2026-11-09').items.some((i) => i.unbudgeted)).toBe(false);
     // 오늘 이후 날짜의 지출은 없다
     expect(d.expenses.every((e) => e.date <= '2026-11-09')).toBe(true);

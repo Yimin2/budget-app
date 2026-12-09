@@ -207,3 +207,35 @@ export function unusedCategories(
   for (const ev of data.events) if (!ev.deleted && ev.categoryId && ev.status === 'planned' && ev.date >= today) used.add(ev.categoryId);
   return pickableCategories(data.categories).filter((c) => !used.has(c.id));
 }
+
+/* ───────── 이름으로 찾기 ───────── */
+
+const nameKey = (s: string) => s.normalize('NFC').replace(/\s+/g, '');
+
+/** 카테고리 이름이 낱말과 맞나요: 이름 그대로, 또는 '카페/간식' 처럼 '/' 로 나눈 한쪽 */
+export function categoryNameMatches(name: string, word: string): boolean {
+  const w = nameKey(word);
+  if (!w) return false;
+  return nameKey(name) === w || name.split('/').some((part) => nameKey(part) === w);
+}
+
+/**
+ * 이름으로 카테고리 찾기 (지운 것 빼고). 앞의 이름 먼저 — 이름마다 그대로 맞는 것 → '/' 한쪽이 맞는 것, 숨긴 것보다 보이는 것 먼저.
+ * 예) findCategoryByName(list, '여행/숙박', '여행')
+ */
+export function findCategoryByName<C extends Pick<Category, 'name' | 'deleted' | 'hidden'>>(categories: readonly C[], ...names: string[]): C | null {
+  const live = categories.filter((c) => !c.deleted);
+  const ranked = [...live.filter((c) => c.hidden !== true), ...live.filter((c) => c.hidden === true)];
+  for (const n of names) {
+    const exact = ranked.find((c) => nameKey(c.name) === nameKey(n));
+    if (exact) return exact;
+    const part = ranked.find((c) => categoryNameMatches(c.name, n));
+    if (part) return part;
+  }
+  return null;
+}
+
+/** 여행 카테고리 (뱅크샐러드 '여행/숙박', 예전 '여행') */
+export const TRAVEL_CATEGORY_NAMES = ['여행/숙박', '여행'] as const;
+/** 경조사 · 명절 · 선물 카테고리 (뱅크샐러드 '경조/선물', 예전 이름들) */
+export const OCCASION_CATEGORY_NAMES = ['경조/선물', '경조사', '명절', '선물'] as const;

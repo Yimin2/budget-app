@@ -195,7 +195,7 @@ describe('accountHistory', () => {
     const rent = h.find((e) => e.expense?.fixedExpenseId === 'demo-fixed-rent')!;
     expect(rent).toMatchObject({ title: '월세', detail: '생활', amount: -800_000, auto: true });
     const coffee = h.find((e) => e.expense?.memo === '커피')!;
-    expect(coffee).toMatchObject({ detail: '카페', auto: false });
+    expect(coffee).toMatchObject({ detail: '카페/간식', auto: false });
   });
 
   it('없는 통장이면 빈 목록', () => {

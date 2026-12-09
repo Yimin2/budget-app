@@ -5,6 +5,7 @@ import {
   monthOf, pendingAllowanceIncome, pendingAutoRecords,
   projectEventAccount, pendingSnapshot, toISODate,
   accountsToPayee, incomeAccountsToMerge, duplicateAutoIncome, migrateAccountModel, applyAccountModelMigration,
+  migrateBankCategories, BANK_CATEGORY_NOTICE,
 } from '@/domain';
 import type { ISODate, LedgerData } from '@/domain/types';
 import { isConflict } from '@/storage/sheets';
@@ -310,6 +311,31 @@ export function useLedgerCore() {
   );
 
   /**
+   * 카테고리를 뱅크샐러드 대분류에 맞춰요 (PLAN 0장, 2026-12-09): 예전 기본 이름은 바꾸고(id 그대로), 짝 없는 예전 기본은 숨기고,
+   * 없는 대분류는 더해요. 다시 해도 같고, 행은 지우지 않아요. 쓰기에 성공했을 때만 한 번 알려요
+   */
+  const migrateCategories = useCallback(
+    async (repo: LedgerRepository, loaded: LedgerData): Promise<LedgerData> => {
+      const rows = migrateBankCategories(loaded);
+      if (rows.length === 0) return loaded;
+      try {
+        await repo.upsertMany('categories', rows);
+      } catch {
+        // 보기 권한 등: 그대로 두고 다음에 열 때 다시 해 봐요
+        return loaded;
+      }
+      if (repo.ref.id !== DEMO_LEDGER_ID) setNotice(BANK_CATEGORY_NOTICE);
+      const byId = new Map(rows.map((c) => [c.id, c]));
+      const known = new Set(loaded.categories.map((c) => c.id));
+      return {
+        ...loaded,
+        categories: [...loaded.categories.map((c) => byId.get(c.id) ?? c), ...rows.filter((c) => !known.has(c.id))],
+      };
+    },
+    [setNotice],
+  );
+
+  /**
    * 통장은 월급 · 이벤트 · 저수지만 관리해요 (2026-11): 각자 생활비 · 용돈 통장은 '보낼 곳'으로 표시해요 (다시 해도 같음).
    * 지우는 기록은 없어요 — 그 사람 생활비 기록을 묶는 이름표로 계속 쓰고, 잔액만 안 보여요
    */
@@ -440,7 +466,8 @@ export function useLedgerCore() {
       const kinds = await migrateRuleKinds(repo, repaired, todayRef.current);
       const model = await migrateAccounts(repo, kinds);
       const payees = await migratePayees(repo, model);
-      const deduped = await removeDuplicateIncome(repo, payees);
+      const cats = await migrateCategories(repo, payees);
+      const deduped = await removeDuplicateIncome(repo, cats);
       const synced = await syncAutoRecords(repo, deduped, todayRef.current);
       if (token !== loadToken.current || repo !== repoRef.current) return;
       const merged = withPendingWrites(synced, loadStart);
@@ -469,7 +496,7 @@ export function useLedgerCore() {
     } finally {
       setLoadingCount((n) => n - 1);
     }
-  }, [deps, nowIso, saveCache, setDataBoth, syncMembers, migrateAllowances, repairAllowanceRules, migrateRuleKinds, migrateAccounts, migratePayees, removeDuplicateIncome, syncAutoRecords, withPendingWrites, saveForecastSnapshot]);
+  }, [deps, nowIso, saveCache, setDataBoth, syncMembers, migrateAllowances, repairAllowanceRules, migrateRuleKinds, migrateAccounts, migratePayees, migrateCategories, removeDuplicateIncome, syncAutoRecords, withPendingWrites, saveForecastSnapshot]);
   const loadAllRef = useRef(loadAll);
   useEffect(() => {
     loadAllRef.current = loadAll;
