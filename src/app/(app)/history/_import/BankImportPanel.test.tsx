@@ -135,7 +135,7 @@ describe('엑셀 내역 올리기', () => {
     await pick(again);
     fireEvent.change(within(again).getByRole('combobox', { name: '처음 달' }), { target: { value: '' } });
     expect(within(again).getByTestId('bank-summary').textContent).toContain('0건');
-    expect(within(again).getByText(/지난번에 올린 줄이라 건너뛰어요/).textContent).toContain('2건');
+    expect(within(again).getByText(/지난번에 올린 그대로라 건너뛰어요/).textContent).toContain('2건');
     const rememberedBtn = within(again).getByRole('button', { name: '지난번에 뺀 것 1건' });
     fireEvent.click(rememberedBtn);
     fireEvent.click(within(again).getByRole('button', { name: '가짜카페 다시 넣기' }));
@@ -208,6 +208,55 @@ describe('엑셀 내역 올리기', () => {
     const stored = await h.local.open(current(h).ledger.ref!).load();
     expect(stored.settings.bankMerchants).toEqual({ 가짜식당: cafe.id });
     expect(stored.expenses.filter((e) => e.id.startsWith('imp:banksalad:') && !e.deleted && e.categoryId === cafe.id)).toHaveLength(2);
+  });
+
+  it('다시 올리면 바뀐 줄은 엑셀대로 고치고, 없어진 줄은 지워요', async () => {
+    book.sheets = [
+      {
+        name: '가계부 내역',
+        rows: [
+          [...BANKSALAD_HEADERS],
+          row('2026-11-19', '12:10:00', '지출', '식비', '가짜식당', -9_000),
+          row('2026-11-18', '19:00:00', '지출', '식비', '가짜분식', -4_500),
+          row('2026-11-17', '19:00:00', '지출', '식비', '가짜빵집', -3_000),
+        ],
+      },
+    ];
+    const { h, panel } = await openPanel();
+    await pick(panel);
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '3건 기록하기' }));
+    });
+    expect(await screen.findByText('3건을 기록했어요')).toBeTruthy();
+
+    // 뱅크샐러드에서 가짜식당 분류를 카페/간식으로 바꾸고, 가짜분식 줄은 지웠어요
+    book.sheets = [
+      {
+        name: '가계부 내역',
+        rows: [
+          [...BANKSALAD_HEADERS],
+          row('2026-11-19', '12:10:00', '지출', '카페/간식', '가짜식당', -9_000),
+          row('2026-11-17', '19:00:00', '지출', '식비', '가짜빵집', -3_000),
+        ],
+      },
+    ];
+    fireEvent.click(screen.getByRole('button', { name: '엑셀 올리기' }));
+    const again = screen.getByRole('group', { name: '엑셀 내역 올리기' });
+    await pick(again);
+    expect(within(again).getByText('바뀐 줄').parentElement!.textContent).toContain('1건');
+    expect(within(again).getByText('없어진 기록').parentElement!.textContent).toContain('1건');
+    await act(async () => {
+      fireEvent.click(within(again).getByRole('button', { name: '2건 맞추기' }));
+    });
+    await waitFor(async () => {
+      const s = await h.local.open(current(h).ledger.ref!).load();
+      const live = s.expenses.filter((e) => e.id.startsWith('imp:banksalad:') && !e.deleted);
+      expect(live).toHaveLength(2);
+      const cafe = s.categories.find((c) => c.name === '카페/간식')!;
+      expect(live.find((e) => e.date === '2026-11-19')!.categoryId).toBe(cafe.id);
+      // 지운 줄은 시트에 남아요 (soft delete)
+      expect(s.expenses.some((e) => e.date === '2026-11-18' && e.deleted)).toBe(true);
+    });
   });
 
   it('모르는 파일이면 알기 쉬운 오류를 보여요', async () => {

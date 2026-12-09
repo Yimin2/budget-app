@@ -11,7 +11,7 @@ import { formatNumber } from './money';
 import { addMonths, compareMonth, monthOf } from './dates';
 import { defaultRecordChoice, type RecordAccounts, type RecordChoice } from './accountModel';
 import type {
-  AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Id, ISODate, LedgerData, Won, YearMonth,
+  AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, Won, YearMonth,
 } from './types';
 
 /* ---------- 시트 ---------- */
@@ -527,13 +527,14 @@ export function ledgerStartDate(data: Pick<LedgerData, 'accounts' | 'expenses'>)
   return live.map((e) => e.date).sort()[0]!;
 }
 
-/** 처음 고를 기간: 지난번 올린 뒤부터 → 가계부 시작일부터 → (기록이 없으면) 전부 */
+/**
+ * 처음 고를 기간: 가계부 시작일부터 → (기록이 없으면) 전부.
+ * 뱅크샐러드가 원본이라 (PLAN 0장) 지난번 올린 줄도 다시 견줘서, 바뀐 줄은 고치고 없어진 줄은 지워요
+ */
 export function defaultBankPeriod(
   data: Pick<LedgerData, 'accounts' | 'expenses'>,
-  prefs: Pick<BankImportPrefs, 'last'> | null | undefined,
+  _prefs?: Pick<BankImportPrefs, 'last'> | null,
 ): { period: BankPeriod; reason: BankPeriodReason } {
-  const last = prefs?.last && /^\d{4}-\d{2}-\d{2}$/.test(prefs.last) ? prefs.last : null;
-  if (last) return { period: { from: monthOf(last), to: null, since: last }, reason: 'last' };
   const start = ledgerStartDate(data);
   if (start) return { period: { from: monthOf(start), to: null, since: start }, reason: 'start' };
   return { period: { from: null, to: null, since: null }, reason: 'all' };
@@ -1015,8 +1016,19 @@ export interface BankOverlap {
   on: boolean;
 }
 
+/** 전에 올린 줄을 엑셀 값으로 고치기 */
+export interface BankUpdate {
+  id: Id;
+  date: ISODate;
+  amount: Won;
+  categoryId: Id | null;
+  memo: string;
+}
+
 export interface BankPlanInput {
   rows: readonly BankRow[];
+  /** 올리는 사람 (가계부 기록의 author). 주면 이 사람이 전에 올린 줄 중 파일에서 없어진 것을 찾아요 */
+  author?: string | null;
   data: LedgerData;
   filter: BankFilter;
   period: BankPeriod;
@@ -1067,6 +1079,10 @@ export interface BankPlan {
   amountDiffs: BankOverlap[];
   /** 기록할 때 같이 고칠 가계부 지출의 금액 (mergeAmount 로 고른 줄) */
   fixes: { id: Id; amount: Won }[];
+  /** 전에 올린 줄 중 엑셀에서 바뀐 것: 금액 · 카테고리 · 내용을 엑셀 값으로 고쳐요 (뱅크샐러드가 원본) */
+  updates: BankUpdate[];
+  /** 올린 사람이 전에 올린 지출 중 이번 파일 기간 안에 있는데 파일에서 없어진 것 (지운 표시를 해요) */
+  gone: Expense[];
   /** 확인이 필요한 줄 수 (기록할 줄 중) */
   reviewCount: number;
   /** 미리보기 줄 (뺀 줄 포함, 최신 날짜 먼저) */
@@ -1082,12 +1098,37 @@ export interface BankPlan {
   lastDate: ISODate | null;
 }
 
-/** 시트에 남길 내용: 내용, 메모가 있으면 ' · 메모' */
+/** 뱅크샐러드 메모에 남기면 이벤트 청구로 넣는 표시 (PLAN 0장) */
+export const BANK_CLAIM_TAG = '#청구';
+
+/** 메모(또는 내용)에 #청구 가 있나요 */
+export function hasBankClaimTag(row: Pick<BankRow, 'content' | 'memo'>): boolean {
+  return row.memo.includes(BANK_CLAIM_TAG) || row.content.includes(BANK_CLAIM_TAG);
+}
+
+/** 시트에 남길 내용: 내용, 메모가 있으면 ' · 메모' (#청구 표시는 빼요) */
 export function bankMemo(row: Pick<BankRow, 'content' | 'memo'>): string {
+  const strip = (t: string) => t.split(BANK_CLAIM_TAG).join(' ').replace(/\s+/g, ' ').trim();
+  row = { content: strip(row.content), memo: strip(row.memo) };
   const memo = row.memo.trim();
   const content = row.content.trim();
   if (!memo || memo === content) return content;
   return content ? `${content} · ${memo}` : memo;
+}
+
+/**
+ * 올린 사람이 전에 올린 지출(imp:banksalad:) 중 이번 파일의 기간(첫날~마지막 날) 안에 있는데 파일에 없는 것.
+ * 뱅크샐러드에서 지운 줄이에요 — 기록할 때 지운 표시를 해요. 올린 사람을 모르면 찾지 않아요
+ */
+export function goneExpenses(input: Pick<BankPlanInput, 'rows' | 'data' | 'author'>): Expense[] {
+  if (!input.author || input.rows.length === 0) return [];
+  const ids = new Set(input.rows.map((r) => r.id));
+  const dates = input.rows.map((r) => r.date).sort();
+  const first = dates[0]!;
+  const last = dates[dates.length - 1]!;
+  return input.data.expenses.filter(
+    (e) => !e.deleted && e.id.startsWith(BANK_ID_PREFIX) && e.author === input.author && e.date >= first && e.date <= last && !ids.has(e.id),
+  );
 }
 
 /** 미리보기 계획 (쓰지 않아요). 기간 · 종류 → 이미 있음 · 비슷한 기록 → 뺀 줄(이번 · 규칙 · 지난번) 순서로 걸러요 */
@@ -1104,6 +1145,8 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
   const overlaps: BankOverlap[] = [];
   const amountDiffs: BankOverlap[] = [];
   const fixes: { id: Id; amount: Won }[] = [];
+  const updates: BankUpdate[] = [];
+  const expenseById = new Map(data.expenses.filter((e) => !e.deleted).map((e) => [e.id, e] as const));
   const alive = (id: Id | '' | undefined | null): id is Id => !!id && categories.some((c) => c.id === id && !c.deleted);
   const known = input.knownMerchants && input.knownMerchants.size > 0 ? input.knownMerchants : null;
   for (const r of candidates) {
@@ -1112,6 +1155,15 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
     const st = state.status;
     if (st === 'existing') {
       existing++;
+      const old = expenseById.get(r.id);
+      if (old && bankKind(r) !== 'income') {
+        const override = input.categoryOverrides?.get(r.id);
+        const categoryId = override !== undefined ? (alive(override) ? override : null) : resolveBankCategory(r, input.map, categories);
+        const next: BankUpdate = { id: r.id, date: r.date, amount: Math.abs(r.amount), categoryId, memo: bankMemo(r) };
+        if (old.amount !== next.amount || (old.categoryId ?? null) !== next.categoryId || old.memo !== next.memo || old.date !== next.date) {
+          updates.push(next);
+        }
+      }
       continue;
     }
     if (st === 'similar') {
@@ -1147,7 +1199,7 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       kind !== 'expense' ? null : categoryId === null ? 'category' : known && merchantKey && !known.has(merchantKey) ? 'new' : null;
     let choice: RecordChoice | null = null;
     let accountId: Id | null = input.incomeAccountId;
-    const claim = kind === 'expense' && !!input.accounts.event && (input.claims?.has(r.id) ?? false);
+    const claim = kind === 'expense' && !!input.accounts.event && ((input.claims?.has(r.id) ?? false) || hasBankClaimTag(r));
     if (kind === 'expense') {
       const cat = categoryId ? categories.find((c) => c.id === categoryId) : null;
       const picked = input.choiceOverrides?.get(r.id);
@@ -1210,6 +1262,8 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
   const count = (by: BankExcludedBy) => rows.filter((p) => p.excludedBy === by).length;
   return {
     considered: candidates.length,
+    updates,
+    gone: goneExpenses(input),
     existing,
     similar,
     overlaps,

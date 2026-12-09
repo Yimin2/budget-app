@@ -4,11 +4,11 @@ import {
   BANKSALAD_HEADERS, BANK_UNKNOWN_FORMAT, DEFAULT_BANK_FILTER, assetSnapshotRows, bankGroup, bankGroupCounts, bankImportId, bankKind,
   bankMemo, bankRowIncluded, bankRowStatuses, bankRuleMatches, bankUploadLine, buildBankPlan, decodeBankPrefs, defaultBankPeriod,
   bankKnownMerchants, bankMerchantKey, decodeBankMerchants, detectBankFormat, encodeBankMerchants, encodeBankPrefs, nextBankMerchants, inBankPeriod, lastBankUpload, latestAssetSnapshot, nextBankPrefs, parseBanksalad,
-  parseBanksaladSummary, resolveBankCategory, shortHash, suggestBankCategory, trimSkippedIds, bankCategoryMap,
+  parseBanksaladSummary, resolveBankCategory, shortHash, suggestBankCategory, trimSkippedIds, bankCategoryMap, hasBankClaimTag,
   type BankCell, type BankPlanInput, type BankRow, type BankSheet,
 } from './bankImport';
 import { recordAccountsFor } from './accountModel';
-import type { Category, LedgerData } from './types';
+import type { Category, Expense, LedgerData } from './types';
 
 /* ---------- 가짜 파일 만들기 ---------- */
 
@@ -213,9 +213,9 @@ describe('어떤 줄을 기록할까', () => {
 });
 
 describe('기간', () => {
-  it('지난번 올린 뒤부터 → 가계부 시작일부터 → 기록이 없으면 전부', () => {
+  it('가계부 시작일부터 → 기록이 없으면 전부 (뱅크샐러드가 원본이라 지난번 올린 줄도 다시 견줘요)', () => {
     const data = ledger({ expenses: [expense({ date: '2026-10-10', amount: 1000, accountId: 'acc-event' })] });
-    expect(defaultBankPeriod(data, { last: '2026-11-14' })).toEqual({ period: { from: '2026-11', to: null, since: '2026-11-14' }, reason: 'last' });
+    expect(defaultBankPeriod(data, { last: '2026-11-14' })).toEqual({ period: { from: '2026-01', to: null, since: '2026-01-01' }, reason: 'start' });
     // 가장 이른 통장 시작일
     expect(defaultBankPeriod(data, null)).toEqual({ period: { from: '2026-01', to: null, since: '2026-01-01' }, reason: 'start' });
     expect(defaultBankPeriod(ledger(), null)).toEqual({ period: { from: null, to: null, since: null }, reason: 'all' });
@@ -589,5 +589,54 @@ describe('많은 줄', () => {
     expect(plan.toRecord).toHaveLength(2500);
     expect(plan.byMonth).toHaveLength(12);
     expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
+describe('뱅크샐러드가 원본 (PLAN 0장): 다시 올리면 고치고, 없어진 줄은 지우고, #청구 는 청구로', () => {
+  const imported = (r: BankRow, p: Partial<Expense> = {}): Expense => ({
+    ...expense({ date: r.date, amount: Math.abs(r.amount), accountId: 'acc-living-a', categoryId: 'c-food' }),
+    id: r.id, memo: bankMemo(r), author: 'a@x', ...p,
+  });
+
+  it('전에 올린 줄의 금액 · 카테고리 · 내용이 바뀌었으면 엑셀 값으로 고쳐요 (그대로면 건너뛰기만)', () => {
+    const rows = parse([
+      { date: '2026-11-01', amount: -9000, major: '식비', content: '가짜식당' },
+      { date: '2026-11-02', amount: -4500, major: '식비', content: '가짜카페', memo: '친구랑' },
+    ]);
+    // 두 번째 줄은 그때 '식비' 였는데 뱅크샐러드에서 '카페/간식' 으로 고쳤다고 쳐요
+    const moved = parse([{ date: '2026-11-02', amount: -4500, major: '카페/간식', content: '가짜카페', memo: '친구랑' }])[0]!;
+    const data = ledger({ expenses: [imported(rows[0]!), imported(rows[1]!, { memo: '가짜카페' })] });
+    const plan = buildBankPlan(planInput([rows[0]!, moved], data));
+    expect(plan.existing).toBe(2);
+    expect(plan.toRecord).toEqual([]);
+    expect(plan.updates).toEqual([{ id: moved.id, date: '2026-11-02', amount: 4500, categoryId: 'c-cafe', memo: '가짜카페 · 친구랑' }]);
+  });
+
+  it('올린 사람이 전에 올린 줄 중 이번 파일 기간 안에 없는 것은 지울 목록, 다른 사람 · 기간 밖 · 직접 적은 기록은 그대로', () => {
+    const rows = parse([
+      { date: '2026-11-01', amount: -9000, content: '가짜식당' },
+      { date: '2026-11-20', amount: -3000, content: '가짜분식' },
+    ]);
+    const old = parse([{ date: '2026-11-10', amount: -7000, content: '지운가게' }])[0]!;
+    const outside = parse([{ date: '2026-10-30', amount: -1000, content: '지난달' }])[0]!;
+    const other = parse([{ date: '2026-11-11', amount: -2000, content: '남의가게' }])[0]!;
+    const data = ledger({
+      expenses: [
+        imported(old),
+        imported(outside),
+        imported(other, { author: 'b@x' }),
+        { ...expense({ date: '2026-11-12', amount: 5000, accountId: 'acc-living-a' }), id: 'manual-1', author: 'a@x' },
+      ],
+    });
+    const plan = buildBankPlan(planInput(rows, data, { author: 'a@x' }));
+    expect(plan.gone.map((e) => e.id)).toEqual([old.id]);
+    expect(buildBankPlan(planInput(rows, data)).gone).toEqual([]);
+  });
+
+  it('메모에 #청구 가 있으면 이벤트 청구로 넣고, 남길 내용에서는 #청구 를 빼요', () => {
+    const rows = parse([{ date: '2026-11-03', amount: -50_000, major: '경조/선물', content: '가짜꽃집', memo: '#청구 엄마 생신' }]);
+    expect(hasBankClaimTag(rows[0]!)).toBe(true);
+    const plan = buildBankPlan(planInput(rows, ledger()));
+    expect(plan.toRecord[0]).toMatchObject({ claim: true, choice: 'event', accountId: 'acc-event', memo: '가짜꽃집 · 엄마 생신' });
   });
 });
