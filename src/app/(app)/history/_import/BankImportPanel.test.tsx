@@ -101,10 +101,10 @@ describe('엑셀 내역 올리기', () => {
     // 여행 숙박은 고르기 → 선택한 줄을 이벤트 청구로
     fireEvent.click(within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 고르기' }));
     fireEvent.click(within(panel).getByRole('button', { name: '선택한 줄을 이벤트 청구로' }));
-    expect((within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 개인 돈으로 냈어요' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 이벤트 청구' }) as HTMLInputElement).checked).toBe(true);
     // 식비는 줄에서 바로 개인 돈
-    fireEvent.click(within(rowOf(panel, '가짜식당')).getByRole('checkbox', { name: '가짜식당 개인 돈으로 냈어요' }));
-    expect(rowOf(panel, '가짜식당').textContent).toContain('이벤트 · 돌려받아요');
+    fireEvent.click(within(rowOf(panel, '가짜식당')).getByRole('checkbox', { name: '가짜식당 이벤트 청구' }));
+    expect(rowOf(panel, '가짜식당').textContent).toContain('내 돈으로 냈어요 · 돌려받아요');
 
     const record = within(panel).getByRole('button', { name: '2건 기록하기' });
     await act(async () => {

@@ -2,12 +2,12 @@
 
 import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, RECORD_CHOICE_LABEL, bankCount, bankGroup, bankGroupCounts, bankKind, bankKnownMerchants,
+  BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, bankCount, bankGroup, bankGroupCounts, bankKind, bankKnownMerchants,
   bankMerchantKey, bankMonthCounts, bankRowIncluded, bankRuleLabel, bankUploadLine, buildBankPlan, defaultBankPeriod, formatDateKo, formatWon,
   inBankPeriod, lastBankUpload, linkableTrips, monthOf, nextBankPrefs, parseBanksalad, recordAccountsFor, sameBankRule,
   tripItemForCategory,
   type BankFilter, type BankMatch, type BankOverlap, type BankParseResult, type BankPeriod, type BankPeriodReason, type BankPlanRow, type BankRule, type Id,
-  type PersonRef, type RecordChoice, type YearMonth,
+  type PersonRef, type YearMonth,
   objectParticle,
 } from '@/domain';
 import { useSession } from '@/state';
@@ -83,7 +83,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   const [reviewOnly, setReviewOnly] = useState<boolean | null>(null);
   const [period, setPeriod] = useState<BankPeriod>({ from: null, to: null, since: null });
   const [periodReason, setPeriodReason] = useState<BankPeriodReason>('all');
-  const [choiceOverrides, setChoiceOverrides] = useState<Map<Id, RecordChoice>>(new Map());
+  const [unclaimed, setUnclaimed] = useState<Set<Id>>(new Set());
   const [claims, setClaims] = useState<Map<Id, Id | null>>(new Map());
   const [excluded, setExcluded] = useState<Set<Id>>(new Set());
   const [reincluded, setReincluded] = useState<Set<Id>>(new Set());
@@ -127,7 +127,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             mergeAmount,
             knownMerchants,
             accounts,
-            choiceOverrides,
+            unclaimed,
             claims,
             incomeAccountId,
             excluded,
@@ -137,7 +137,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             skipped: prefs?.skipped ?? [],
           })
         : null,
-    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, choiceOverrides, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
+    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, unclaimed, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
   );
 
   const allRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
@@ -164,7 +164,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
     setMergeAmount(new Set());
     setShowOverlaps(false);
     setReviewOnly(null);
-    setChoiceOverrides(new Map());
+    setUnclaimed(new Set());
     setClaims(new Map());
     setExcluded(new Set());
     setReincluded(new Set());
@@ -216,13 +216,15 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
     setExcluded((s) => toggled(s, id, false));
     setReincluded((s) => toggled(s, id, true));
   };
-  const setClaim = (id: Id, on: boolean, tripId: Id | null = null) =>
+  const setClaim = (id: Id, on: boolean, tripId: Id | null = null) => {
     setClaims((m) => {
       const next = new Map(m);
       if (on) next.set(id, tripId);
       else next.delete(id);
       return next;
     });
+    setUnclaimed((s) => toggled(s, id, !on));
+  };
   const addRule = (rule: BankRule) => {
     if (rules.some((r) => sameBankRule(r.rule, rule))) return;
     setRules((list) => [...list, { rule, remember: false }]);
@@ -262,7 +264,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
       return;
     }
     if (list.some((p) => p.claim) && !payer) {
-      setSaveError('개인 돈으로 낸 사람을 골라 주세요');
+      setSaveError('이벤트 청구를 낸 사람(쓴 사람)을 골라 주세요');
       return;
     }
     savingRef.current = true;
@@ -365,9 +367,6 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
 
   /* ---------- 화면 ---------- */
 
-  const choiceOptions = (['living', 'allowance', 'event'] as const)
-    .filter((c) => accounts[c])
-    .map((c) => ({ value: c, label: RECORD_CHOICE_LABEL[c] }));
   const periodHint =
     periodReason === 'last' && period.since
       ? `지난번 올린 뒤부터 (${formatDateKo(period.since)}부터)`
@@ -471,7 +470,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
                   options={[{ value: '', label: '끝까지' }, ...months.map((m) => ({ value: m.month, label: `${monthText(m.month)} (${bankCount(m.count)})` }))]}
                 />
               </Field>
-              <Field label="쓴 사람" hint="생활비 · 용돈 통장과 개인 돈으로 낸 사람을 이 사람으로 정해요">
+              <Field label="쓴 사람" hint="이 사람의 생활비 · 용돈으로 기록하고, 이벤트 청구는 이 사람이 낸 돈으로 돌려받아요">
                 <Select value={spenderKey} onChange={setSpenderKey} options={ledger.spenders.map((s) => ({ value: s.key, label: s.name }))} />
               </Field>
             </div>
@@ -677,10 +676,8 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
                               p={p}
                               selected={selected.has(p.row.id)}
                               onSelect={(on) => setSelected((s) => toggled(s, p.row.id, on))}
-                              choiceOptions={choiceOptions}
                               tripOptions={tripOptions}
                               canClaim={!!accounts.event}
-                              onChoice={(c) => setChoiceOverrides((mm) => new Map(mm).set(p.row.id, c))}
                               onClaim={(on, tripId) => setClaim(p.row.id, on, tripId)}
                               onExclude={(on) => exclude(p.row.id, on)}
                               onRemove={() => setRemoved((s) => toggled(s, p.row.id, true))}
@@ -731,7 +728,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             <div className={styles.saveBar}>
               <span className={styles.note}>
                 {spender ? `${spender.name} · ` : ''}
-                {plan.toRecord.filter((p) => p.claim).length > 0 ? `개인 돈 ${bankCount(plan.toRecord.filter((p) => p.claim).length)} · ` : ''}
+                {plan.toRecord.filter((p) => p.claim).length > 0 ? `이벤트 청구 ${bankCount(plan.toRecord.filter((p) => p.claim).length)} · ` : ''}
                 되돌릴 수 있어요
               </span>
               <Button icon="check" onClick={() => void record()} loading={!!progress} disabled={!!progress || (plan.toRecord.length === 0 && plan.fixes.length === 0 && plan.updates.length === 0 && (!dropGone || plan.gone.length === 0))}>
@@ -780,19 +777,17 @@ interface PreviewRowProps {
   p: BankPlanRow;
   selected: boolean;
   onSelect: (on: boolean) => void;
-  choiceOptions: { value: RecordChoice; label: string }[];
   tripOptions: { value: string; label: string }[];
   canClaim: boolean;
-  onChoice: (c: RecordChoice) => void;
   onClaim: (on: boolean, tripId: Id | null) => void;
   onExclude: (on: boolean) => void;
   onRemove: () => void;
   onRule: (rule: BankRule) => void;
 }
 
-/** 미리보기 한 줄: 고르기 · 날짜 · 내용 · 금액 · 카테고리 · [생활비 · 용돈 · 이벤트] · 개인 돈 · 빼기 · 지우기 */
+/** 미리보기 한 줄: 고르기 · 날짜 · 내용 · 금액 · 분류 · 이벤트 청구 · 빼기 · 지우기 */
 function PreviewRow({
-  p, selected, onSelect, choiceOptions, tripOptions, canClaim, onChoice, onClaim, onExclude, onRemove, onRule,
+  p, selected, onSelect, tripOptions, canClaim, onClaim, onExclude, onRemove, onRule,
 }: PreviewRowProps) {
   const r = p.row;
   const name = r.content || '(내용 없음)';
@@ -826,18 +821,15 @@ function PreviewRow({
         <div className={styles.cEdit}>
           {p.kind === 'expense' ? (
             <>
-              {choiceOptions.length > 0 && !p.claim ? (
-                <SegmentedControl ariaLabel={`${name} 어느 돈`} options={choiceOptions} value={p.choice ?? 'living'} onChange={onChoice} />
-              ) : null}
               {canClaim ? (
                 <label className={styles.check}>
-                  <input type="checkbox" checked={p.claim} onChange={(e) => onClaim(e.target.checked, null)} aria-label={`${name} 개인 돈으로 냈어요`} />
-                  개인 돈
+                  <input type="checkbox" checked={p.claim} onChange={(e) => onClaim(e.target.checked, null)} aria-label={`${name} 이벤트 청구`} />
+                  이벤트 청구
                 </label>
               ) : null}
               {p.claim ? (
                 <>
-                  <span className={styles.claimNote}>이벤트 · 돌려받아요</span>
+                  <span className={styles.claimNote}>내 돈으로 냈어요 · 돌려받아요</span>
                   {tripOptions.length > 1 ? (
                     <Select value={p.tripId ?? ''} onChange={(v) => onClaim(true, v || null)} options={tripOptions} aria-label={`${name} 여행`} className={styles.cCat} />
                   ) : null}
