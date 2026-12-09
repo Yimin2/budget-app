@@ -1043,10 +1043,10 @@ export interface BankPlanInput {
   knownMerchants?: ReadonlySet<string>;
   /** 쓴 사람의 통장 */
   accounts: RecordAccounts;
-  /** 줄마다 고른 [생활비 · 용돈 · 이벤트] */
-  choiceOverrides?: ReadonlyMap<Id, RecordChoice>;
   /** 이벤트 청구(개인 돈으로 냈어요)로 고른 줄 → 묶을 여행 (없으면 null). 이벤트통장이 없으면 청구할 수 없어요 */
   claims?: ReadonlyMap<Id, Id | null>;
+  /** 메모에 #청구 가 있어도 청구로 넣지 않을 줄 (체크를 푼 줄) */
+  unclaimed?: ReadonlySet<Id>;
   /** 수입을 넣을 통장 (월급통장) */
   incomeAccountId: Id | null;
   /** 이번에 뺀 줄 */
@@ -1187,11 +1187,14 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       kind !== 'expense' ? null : categoryId === null ? 'category' : known && merchantKey && !known.has(merchantKey) ? 'new' : null;
     let choice: RecordChoice | null = null;
     let accountId: Id | null = input.incomeAccountId;
-    const claim = kind === 'expense' && !!input.accounts.event && ((input.claims?.has(r.id) ?? false) || hasBankClaimTag(r));
+    const claim =
+      kind === 'expense' && !!input.accounts.event && !input.unclaimed?.has(r.id) && ((input.claims?.has(r.id) ?? false) || hasBankClaimTag(r));
     if (kind === 'expense') {
       const cat = categoryId ? categories.find((c) => c.id === categoryId) : null;
-      const picked = input.choiceOverrides?.get(r.id);
-      choice = claim ? 'event' : picked && input.accounts[picked] ? picked : defaultRecordChoice(data, input.accounts, cat, r.date);
+      // 이벤트는 청구(개인 돈으로 낸 이벤트 비용)일 때만. 그 밖은 쓴 사람의 생활비 항목이면 생활비, 아니면 용돈
+      choice = claim
+        ? 'event'
+        : defaultRecordChoice(data, { ...input.accounts, event: null }, cat && cat.defaultAccountRole === 'event' ? { ...cat, defaultAccountRole: 'fixed' } : cat, r.date);
       accountId = input.accounts[choice];
     }
     const reinc = input.reincluded?.has(r.id) ?? false;

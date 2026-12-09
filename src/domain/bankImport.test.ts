@@ -389,7 +389,7 @@ describe('카테고리는 뱅크샐러드 대분류 그대로', () => {
 });
 
 describe('통장 (생활비 · 용돈 · 이벤트)', () => {
-  it('쓴 사람의 생활비 항목 → 생활비, 이벤트 카테고리 → 이벤트, 그 밖 → 용돈. 줄마다 바꿀 수 있어요', () => {
+  it('쓴 사람의 생활비 항목 → 생활비, 그 밖 → 용돈. 이벤트 카테고리라도 청구가 아니면 이벤트통장으로 가지 않아요', () => {
     const rows = parse([
       { date: '2026-11-01', amount: -9000, major: '식비' },
       { date: '2026-11-02', amount: -50_000, major: '경조/선물' },
@@ -397,12 +397,12 @@ describe('통장 (생활비 · 용돈 · 이벤트)', () => {
       { date: '2026-11-04', amount: -1000, major: '종교' },
     ]);
     const data = ledger();
-    const plan = buildBankPlan(planInput(rows, data, { choiceOverrides: new Map([[rows[3]!.id, 'living' as const]]) }));
+    const plan = buildBankPlan(planInput(rows, data));
     const by = (major: string) => plan.toRecord.find((p) => p.row.major === major)!;
     expect(by('식비')).toMatchObject({ choice: 'living', accountId: 'acc-living-a', categoryId: 'c-food' });
-    expect(by('경조/선물')).toMatchObject({ choice: 'event', accountId: 'acc-event', categoryId: 'c-occ' });
+    expect(by('경조/선물')).toMatchObject({ choice: 'allowance', accountId: 'acc-allow-a', categoryId: 'c-occ', claim: false });
     expect(by('카페/간식')).toMatchObject({ choice: 'allowance', accountId: 'acc-allow-a' });
-    expect(by('종교')).toMatchObject({ choice: 'living', accountId: 'acc-living-a', categoryId: 'bs:종교' });
+    expect(by('종교')).toMatchObject({ choice: 'allowance', accountId: 'acc-allow-a', categoryId: 'bs:종교' });
   });
 
   it('수입은 월급통장, 내용 · 메모를 함께 남겨요', () => {
@@ -425,13 +425,28 @@ describe('이벤트 청구 (개인 돈으로 냈어요)', () => {
       [rows[0]!.id, null],
       [rows[1]!.id, 'trip-1'],
     ]);
-    const plan = buildBankPlan(planInput(rows, data, { claims, choiceOverrides: new Map([[rows[0]!.id, 'allowance' as const]]) }));
+    const plan = buildBankPlan(planInput(rows, data, { claims }));
     const food = plan.toRecord.find((p) => p.row.major === '식비')!;
     expect(food).toMatchObject({ claim: true, choice: 'event', accountId: 'acc-event', tripId: null });
     expect(plan.toRecord.find((p) => p.row.major === '여행/숙박')).toMatchObject({ claim: true, tripId: 'trip-1' });
     const noEvent = ledger({ accounts: data.accounts.filter((a) => a.role !== 'event') });
     const plan2 = buildBankPlan(planInput(rows, noEvent, { claims, accounts: recordAccountsFor(noEvent, person) }));
     expect(plan2.toRecord.every((p) => !p.claim)).toBe(true);
+  });
+
+  it('메모에 #청구 가 있는 줄만 처음부터 청구, 체크를 풀면 청구가 아니에요', () => {
+    const rows = parse([
+      { date: '2026-11-01', amount: -9000, major: '식비', memo: '#청구' },
+      { date: '2026-11-02', amount: -30_000, major: '여행/숙박' },
+    ]);
+    const data = ledger();
+    const plan = buildBankPlan(planInput(rows, data));
+    expect(plan.toRecord.map((p) => [p.row.major, p.claim, p.accountId])).toEqual([
+      ['여행/숙박', false, 'acc-allow-a'],
+      ['식비', true, 'acc-event'],
+    ]);
+    const off = buildBankPlan(planInput(rows, data, { unclaimed: new Set([rows[0]!.id]) }));
+    expect(off.toRecord.find((p) => p.row.major === '식비')).toMatchObject({ claim: false, accountId: 'acc-living-a' });
   });
 });
 
