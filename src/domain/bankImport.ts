@@ -11,7 +11,7 @@ import { formatNumber } from './money';
 import { addMonths, compareMonth, monthOf } from './dates';
 import { defaultRecordChoice, type RecordAccounts, type RecordChoice } from './accountModel';
 import type {
-  AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, Won, YearMonth,
+  Account, AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, Won, YearMonth,
 } from './types';
 
 /* ---------- 시트 ---------- */
@@ -447,6 +447,35 @@ export function latestAssetSnapshot(data: Pick<LedgerData, 'assets'>): AssetSnap
   const assets = sum('자산');
   const debts = sum('부채');
   return { date, items, assets, debts, investments: sum('투자'), net: assets - debts };
+}
+
+/** 통장과 이을 수 있는 자산현황 줄: 마지막 기준일의 '자산' 묶음 (이름 · 종류 · 금액, 이름 겹치면 처음 것) */
+export function assetAccountChoices(data: Pick<LedgerData, 'assets'>): { name: string; kind: string; amount: Won }[] {
+  const snap = latestAssetSnapshot(data);
+  if (!snap) return [];
+  const seen = new Set<string>();
+  const out: { name: string; kind: string; amount: Won }[] = [];
+  for (const a of snap.items) {
+    if (a.group !== '자산' || seen.has(a.name)) continue;
+    seen.add(a.name);
+    out.push({ name: a.name, kind: a.kind, amount: a.amount });
+  }
+  return out;
+}
+
+/**
+ * 자산현황과 이은 통장의 잔액: 그 이름이 있는 가장 최근 기준일의 금액 {amount, date}.
+ * 잇지 않았거나 자산현황에 그 이름이 없으면 null (기록으로 계산한 잔액을 써요)
+ */
+export function linkedAssetBalance(data: Pick<LedgerData, 'assets'>, account: Pick<Account, 'bankAsset'>): { amount: Won; date: ISODate } | null {
+  const name = account.bankAsset?.trim();
+  if (!name) return null;
+  let best: { amount: Won; date: ISODate } | null = null;
+  for (const a of data.assets ?? []) {
+    if (a.deleted || a.group !== '자산' || a.name !== name || !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) continue;
+    if (!best || a.date > best.date) best = { amount: a.amount, date: a.date };
+  }
+  return best;
 }
 
 /* ---------- 어떤 줄을 기록할까 ---------- */

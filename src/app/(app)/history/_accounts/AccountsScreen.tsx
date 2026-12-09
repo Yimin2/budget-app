@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
-import { formatWon, monthOf, remainderViews, isPayeeAccount } from '@/domain';
-import type { Account, Id, Won } from '@/domain/types';
+import { formatShortDate, formatWon, linkedAssetBalance, monthOf, remainderViews, isPayeeAccount } from '@/domain';
+import type { Account, Id, ISODate, Won } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Badge, Button, Card, EmptyState, Icon, Money, PageHeader, Skeleton, StatTile, cx } from '@/ui';
 import { RequireLedger, isLedgerReady, type ReadyLedger } from '../../_components/RequireLedger';
@@ -119,6 +119,7 @@ function OverviewBody({ ledger }: { ledger: ReadyLedger }) {
                     flow={flows[a.id] ?? { in: 0, out: 0 }}
                     living={a.id === livingId || ledger.livingViews.some((v) => v.accountId === a.id)}
                     owed={owed[a.id] ?? 0}
+                    linkedAt={linkedAssetBalance(data, a)?.date ?? null}
                   />
                 </li>
               ))}
@@ -139,6 +140,7 @@ function AccountCard({
   flow,
   living,
   owed = 0,
+  linkedAt = null,
 }: {
   account: Account;
   balance: Won;
@@ -146,6 +148,8 @@ function AccountCard({
   living: boolean;
   /** 개인 돈으로 내고 아직 돌려받지 않은 돈 */
   owed?: Won;
+  /** 뱅크샐러드 자산현황과 이었으면 그 기준일 */
+  linkedAt?: ISODate | null;
 }) {
   return (
     <Link href={accountHref(account.id)} className={cx('card', styles.accCard)}>
@@ -177,6 +181,7 @@ function AccountCard({
         <span className="sr-only">잔액 </span>
         <Money amount={balance} />
       </span>
+      {linkedAt ? <span className={styles.sub}>뱅크샐러드 {formatShortDate(linkedAt)} 기준</span> : null}
       {owed > 0 ? (
         <span className={styles.owedLine}>
           <Icon name="info" size={16} />
