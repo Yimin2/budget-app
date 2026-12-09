@@ -11,7 +11,6 @@ import styles from './home.module.css';
 import { MeChooser } from './MeChooser';
 import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
 import { SendCard } from './SendCard';
-import { MonthEndCard } from '../_components/MonthEndCard';
 import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
 import { MoneyFlowCard } from './MoneyFlowCard';
 
@@ -111,7 +110,6 @@ function HomeBody() {
         <LeftoverTile className={styles.kLeft} />
         <NetWorthTile className={styles.kNet} />
       </div>
-      <MonthEndCard className={styles.oMonthEnd} />
       {wide ? (
         <>
           <div className={cx(styles.col, styles.colMain)}>

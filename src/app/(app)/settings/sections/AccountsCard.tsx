@@ -329,7 +329,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
             ) : null}
             {advanced ? (
               <div id={advancedId} className="stack" data-testid="account-advanced">
-                <Field label="통장 종류" hint="생활비 · 이벤트 예측 · 월말 정리에 어느 통장을 쓸지 정해요.">
+                <Field label="통장 종류" hint="생활비 · 이벤트 예측에 어느 통장을 쓸지 정해요.">
                   <Select value={draft.role} onChange={(v) => setDraft({ ...draft, role: v as AccountRole })} options={roleOptionsFor(draft.id ? ledger.data.accounts.find((a) => a.id === draft.id)?.role : null)} />
                 </Field>
               </div>
