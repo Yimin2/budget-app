@@ -11,22 +11,40 @@ import type {
 
 export const SCHEMA_VERSION = 1;
 
-/** 기본 카테고리 정의. icon 은 UI 키트 Icon 이름 (CATEGORY_ICON_NAMES) */
-export const DEFAULT_CATEGORIES: { key: string; name: string; icon: string; role: 'fixed' | 'event' }[] = [
+/**
+ * 기본 카테고리 정의 (PLAN 0장 · 5장 `카테고리`, 2026-12-09): 뱅크샐러드 대분류와 같은 이름 · 같은 순서.
+ * 엑셀 줄의 대분류가 이름이 같은 카테고리로 바로 들어가요. icon 은 UI 키트 Icon 이름 (CATEGORY_ICON_NAMES).
+ * legacy = 예전 기본 카테고리 이름 (열 때 이 이름을 새 이름으로 바꿔요 — id 그대로)
+ */
+export const DEFAULT_CATEGORIES: { key: string; name: string; icon: string; role: 'fixed' | 'event'; legacy?: string }[] = [
   { key: 'food', name: '식비', icon: 'utensils', role: 'fixed' },
-  { key: 'cafe', name: '카페', icon: 'coffee', role: 'fixed' },
-  { key: 'transport', name: '교통', icon: 'bus', role: 'fixed' },
+  { key: 'cafe', name: '카페/간식', icon: 'coffee', role: 'fixed', legacy: '카페' },
+  { key: 'drink', name: '술/유흥', icon: 'sparkles', role: 'fixed' },
   { key: 'living', name: '생활', icon: 'home', role: 'fixed' },
-  { key: 'shopping', name: '쇼핑', icon: 'bag', role: 'fixed' },
-  { key: 'medical', name: '의료', icon: 'heart-pulse', role: 'fixed' },
-  { key: 'culture', name: '문화', icon: 'ticket', role: 'fixed' },
-  { key: 'occasion', name: '경조사', icon: 'envelope', role: 'event' },
-  { key: 'travel', name: '여행', icon: 'plane', role: 'event' },
-  { key: 'holiday', name: '명절', icon: 'calendar', role: 'event' },
-  { key: 'gift', name: '선물', icon: 'gift', role: 'event' },
-  { key: 'big', name: '큰 구매', icon: 'box', role: 'event' },
-  { key: 'etc', name: '기타', icon: 'dots', role: 'fixed' },
+  { key: 'online', name: '온라인쇼핑', icon: 'shopping-bag', role: 'fixed' },
+  { key: 'shopping', name: '패션/쇼핑', icon: 'bag', role: 'fixed', legacy: '쇼핑' },
+  { key: 'beauty', name: '뷰티/미용', icon: 'tag', role: 'fixed' },
+  { key: 'transport', name: '교통', icon: 'bus', role: 'fixed' },
+  { key: 'car', name: '자동차', icon: 'target', role: 'fixed' },
+  { key: 'housing', name: '주거/통신', icon: 'home-heart', role: 'fixed' },
+  { key: 'medical', name: '의료/건강', icon: 'heart-pulse', role: 'fixed', legacy: '의료' },
+  { key: 'finance', name: '금융', icon: 'coins', role: 'fixed' },
+  { key: 'culture', name: '문화/여가', icon: 'ticket', role: 'fixed', legacy: '문화' },
+  { key: 'travel', name: '여행/숙박', icon: 'plane', role: 'event', legacy: '여행' },
+  { key: 'edu', name: '교육/학습', icon: 'list', role: 'fixed' },
+  { key: 'kids', name: '자녀/육아', icon: 'users', role: 'fixed' },
+  { key: 'pet', name: '반려동물', icon: 'heart', role: 'fixed' },
+  { key: 'occasion', name: '경조/선물', icon: 'gift', role: 'event', legacy: '경조사' },
+  { key: 'religion', name: '종교', icon: 'envelope', role: 'fixed' },
+  { key: 'work', name: '직장', icon: 'wallet', role: 'fixed' },
+  { key: 'etc', name: '미분류', icon: 'dots', role: 'fixed', legacy: '기타' },
 ];
+
+/** 새 가계부 마법사가 생활비 항목으로 미리 넣어 두는 카테고리 (자주 쓰는 일곱 개) */
+export const LIVING_DEFAULT_KEYS = ['food', 'cafe', 'transport', 'living', 'shopping', 'medical', 'culture'] as const;
+
+/** 짝이 없는 예전 기본 카테고리 → 대신 쓸 새 카테고리 key (열 때 숨기고, 이름으로 찾을 때 대신 써요) */
+export const RETIRED_CATEGORIES: Readonly<Record<string, string>> = { 선물: 'occasion', 명절: 'occasion', '큰 구매': 'shopping' };
 
 /** 기본 카테고리가 쓰는 아이콘 이름 목록 (UI 키트가 이 이름들을 그릴 수 있어야 함) */
 export const CATEGORY_ICON_NAMES: string[] = DEFAULT_CATEGORIES.map((c) => c.icon);
@@ -54,7 +72,7 @@ function buildCategories(kind: LedgerKind, makeId: (key: string) => string): Cat
  * shared: 함께 쓰는 통장 3개(월급/이벤트/저수지) + 만든 사람의 생활비 · 용돈 통장(주인 = 만든 사람, 보낼 곳),
  *   시작 잔액 0, openingDate=today. 기본 카테고리, 규칙·고정지출 없음. 다른 사람의 생활비 · 용돈은 마법사에서 사람을 더할 때 만들어요
  * personal: 통장 1개(용돈, role='allowance'), 기본 카테고리(기본 통장 역할 allowance)
- * 기본 카테고리 (PLAN 5): 식비 카페 교통 생활 쇼핑 의료 문화 → fixed / 경조사 여행 명절 선물 큰구매 → event / 기타 → fixed
+ * 기본 카테고리 (PLAN 0장): 뱅크샐러드 대분류 21개 — 여행/숙박 · 경조/선물 → event, 나머지 → fixed
  * members: [{ email: authorEmail, displayName }]
  */
 export function createDefaultLedger(
@@ -233,7 +251,8 @@ export function createDemoLedger(
   const minji = DEMO_MEMBERS[0].email;
   const junho = DEMO_MEMBERS[1].email;
   const who = [minji, junho];
-  const cat = (key: string) => `demo-cat-${key}`;
+  // 예전 체험 데이터의 key(명절 · 선물 · 큰 구매)는 새 카테고리로 (뱅크샐러드 분류, 2026-12-09)
+  const cat = (key: string) => `demo-cat-${({ holiday: 'occasion', gift: 'occasion', big: 'shopping' } as Record<string, string>)[key] ?? key}`;
 
   const acc = (
     key: string,

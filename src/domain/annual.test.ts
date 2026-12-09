@@ -42,7 +42,7 @@ describe('매년 일정 체크 목록', () => {
     const bday = items.filter((i) => i.kind === 'birthday');
     expect(bday.every((i) => i.calendarChoice && i.fixed === null)).toBe(true);
     expect(new Set(bday.map((i) => i.id)).size).toBe(4);
-    expect(items.find((i) => i.kind === 'seollal')).toMatchObject({ categoryName: '명절', fixed: { month: 1, day: 1, calendar: 'lunar' } });
+    expect(items.find((i) => i.kind === 'seollal')).toMatchObject({ categoryName: '경조/선물', fixed: { month: 1, day: 1, calendar: 'lunar' } });
     // 사람이 없으면 아버님 · 어머님 두 줄
     expect(annualItems(emptyLedger()).filter((i) => i.kind === 'birthday').map((i) => i.label)).toEqual(['아버님', '어머님']);
   });

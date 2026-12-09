@@ -195,7 +195,7 @@ describe('할부', () => {
     const L = () => r.result.current.ledger;
     expect(L().installmentHint(200_000, 'living', 'demo-cat-shopping')).toBeNull();
     expect(L().installmentHint(600_000, 'living', 'demo-cat-shopping')).toMatchObject({
-      months: 12, monthly: 50_000, fits: true, message: '12개월 할부면 매달 50,000원이에요. 한 달 쇼핑 예산 60,000원 안이에요',
+      months: 12, monthly: 50_000, fits: true, message: '12개월 할부면 매달 50,000원이에요. 한 달 패션/쇼핑 예산 60,000원 안이에요',
     });
     expect(L().installmentHint(1_200_000, 'living', 'demo-cat-shopping')).toMatchObject({ monthly: 100_000, fits: false });
     const ev = L().installmentHint(1_200_000, 'event')!;

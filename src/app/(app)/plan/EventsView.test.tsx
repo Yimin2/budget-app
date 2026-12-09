@@ -120,7 +120,7 @@ describe('EventsView — 체험 가계부', () => {
     const upcoming = within(card).getByRole('region', { name: '다가오는 일정' });
     const jan = within(upcoming).getByRole('list', { name: '2027년 1월' });
     expect(within(jan).getByText('명절 부모님 용돈')).toBeTruthy();
-    expect(within(jan).getByText('민지 · 명절')).toBeTruthy();
+    expect(within(jan).getByText('민지 · 경조/선물')).toBeTruthy();
     // 금액은 만 단위 (정확한 금액은 화면 읽기용 글과 일정 창에)
         expect(within(upcoming).getByRole('button', { name: /^2027년 1월 · 1건 400,000원 · 달 말 / })).toBeTruthy();
     expect(within(jan).getByRole('button', { name: /명절 부모님 용돈/ }).textContent).toContain('40만400,000원');
@@ -142,7 +142,7 @@ describe('EventsView — 체험 가계부', () => {
     fireEvent.change(within(dialog).getByLabelText(/이름/), { target: { value: '지호 돌잔치' } });
     fireEvent.change(within(dialog).getByLabelText(/날짜/), { target: { value: '2026-12-12' } });
     fireEvent.change(within(dialog).getByLabelText(/예상 금액/), { target: { value: '200000' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '경조사' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '경조/선물' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: '매년' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '추가하기' }));
 
@@ -291,7 +291,7 @@ describe('EventsView — 체험 가계부', () => {
     const dialog = await screen.findByRole('dialog', { name: '일정 추가' });
     expect((within(dialog).getByLabelText(/이름/) as HTMLInputElement).value).toBe('설날');
     expect(within(dialog).getByRole('radio', { name: '매년' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(dialog).getByRole('button', { name: '명절' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(dialog).getByRole('button', { name: '경조/선물' }).getAttribute('aria-pressed')).toBe('true');
   });
 });
 

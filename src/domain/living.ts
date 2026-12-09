@@ -12,7 +12,7 @@ import type {
 export const LIVING_ETC_NAME = '기타(예산 없음)';
 
 /** 기본으로 '하루에 나눠 쓰기' 하는 항목 (나머지는 '한 달 한도만') */
-export const DAILY_ITEM_NAMES = ['식비', '카페', '교통'];
+export const DAILY_ITEM_NAMES = ['식비', '카페/간식', '카페', '교통'];
 
 /** 새 생활비 항목의 기본 쓰는 방식: 식비·카페·교통은 daily, 나머지는 monthly */
 export function defaultSpreadFor(name: string): LivingSpread {

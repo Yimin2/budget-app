@@ -11,6 +11,7 @@
  * - 카테고리: 설날 · 추석 = 명절, 나머지 = 경조사 (가계부에 그 이름의 카테고리가 없으면 비움)
  * - 넣은 일정은 4-2 의 두 번 빼지 않기 규칙으로 그달 같은 카테고리 평소 쓰는 돈에서 빠진다
  */
+import { findCategoryByName, OCCASION_CATEGORY_NAMES } from './categories';
 import { dateInMonth } from './dates';
 import { seriesBaseId } from './events';
 import { formatLunarMonthDay, lunarThisYear, nextLunarOccurrence } from './holidays';
@@ -28,7 +29,8 @@ export interface AnnualItem {
   label: string;
   /** 일정 이름 */
   name: string;
-  categoryName: '명절' | '경조사';
+  /** 일정 카테고리 이름 (뱅크샐러드 분류 '경조/선물') */
+  categoryName: string;
   /** 정해진 날 (없으면 사용자가 고름) */
   fixed: { month: number; day: number; calendar: AnnualCalendar } | null;
   /** 양력/음력을 고를 수 있는지 */
@@ -80,9 +82,9 @@ export function customAnnualId(name: string): Id {
 /** 체크 목록 (직접 추가 빼고). 생신은 가계부 사람(앞의 두 명)마다 아버님 · 어머님 */
 export function annualItems(data: LedgerData): AnnualItem[] {
   const items: AnnualItem[] = [
-    { id: `${ANNUAL_ID_PREFIX}seollal`, kind: 'seollal', label: '설날', name: '설날', categoryName: '명절', fixed: { month: 1, day: 1, calendar: 'lunar' }, calendarChoice: false },
-    { id: `${ANNUAL_ID_PREFIX}chuseok`, kind: 'chuseok', label: '추석', name: '추석', categoryName: '명절', fixed: { month: 8, day: 15, calendar: 'lunar' }, calendarChoice: false },
-    { id: `${ANNUAL_ID_PREFIX}parents-day`, kind: 'parents', label: '어버이날', name: '어버이날', categoryName: '경조사', fixed: { month: 5, day: 8, calendar: 'solar' }, calendarChoice: false },
+    { id: `${ANNUAL_ID_PREFIX}seollal`, kind: 'seollal', label: '설날', name: '설날', categoryName: '경조/선물', fixed: { month: 1, day: 1, calendar: 'lunar' }, calendarChoice: false },
+    { id: `${ANNUAL_ID_PREFIX}chuseok`, kind: 'chuseok', label: '추석', name: '추석', categoryName: '경조/선물', fixed: { month: 8, day: 15, calendar: 'lunar' }, calendarChoice: false },
+    { id: `${ANNUAL_ID_PREFIX}parents-day`, kind: 'parents', label: '어버이날', name: '어버이날', categoryName: '경조/선물', fixed: { month: 5, day: 8, calendar: 'solar' }, calendarChoice: false },
   ];
   const people = ledgerPeople(data).slice(0, 2);
   const sides = people.length > 0 ? people.map((p) => ({ name: p.name, key: shortHash(p.email.toLowerCase()) })) : [{ name: '', key: '' }];
@@ -94,7 +96,7 @@ export function annualItems(data: LedgerData): AnnualItem[] {
         kind: 'birthday',
         label: who,
         name: `${who} 생신`,
-        categoryName: '경조사',
+        categoryName: '경조/선물',
         fixed: null,
         calendarChoice: true,
         person: { name: side.name, parent },
@@ -102,8 +104,8 @@ export function annualItems(data: LedgerData): AnnualItem[] {
     }
   }
   items.push(
-    { id: `${ANNUAL_ID_PREFIX}anniversary`, kind: 'anniversary', label: '결혼기념일', name: '결혼기념일', categoryName: '경조사', fixed: null, calendarChoice: false },
-    { id: `${ANNUAL_ID_PREFIX}christmas`, kind: 'christmas', label: '크리스마스', name: '크리스마스', categoryName: '경조사', fixed: { month: 12, day: 25, calendar: 'solar' }, calendarChoice: false },
+    { id: `${ANNUAL_ID_PREFIX}anniversary`, kind: 'anniversary', label: '결혼기념일', name: '결혼기념일', categoryName: '경조/선물', fixed: null, calendarChoice: false },
+    { id: `${ANNUAL_ID_PREFIX}christmas`, kind: 'christmas', label: '크리스마스', name: '크리스마스', categoryName: '경조/선물', fixed: { month: 12, day: 25, calendar: 'solar' }, calendarChoice: false },
   );
   return items;
 }
@@ -206,7 +208,8 @@ export function lunarPreview(month: number, day: number, today: ISODate): { line
 }
 
 function categoryIdByName(data: LedgerData, name: string): Id | null {
-  return data.categories.find((c) => !c.deleted && c.name === name)?.id ?? null;
+  const names = OCCASION_CATEGORY_NAMES.includes(name as never) ? [name, ...OCCASION_CATEGORY_NAMES] : [name];
+  return findCategoryByName(data.categories, ...names)?.id ?? null;
 }
 
 /**

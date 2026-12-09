@@ -98,7 +98,7 @@ describe('설정 화면', () => {
     expect(within(card('고정 지출')).getByText('이번 달까지')).toBeTruthy();
 
     const cats = card('카테고리');
-    fireEvent.click(within(cats).getByRole('button', { name: /^카페(?! 순서 바꾸기| 정리하기)/ }));
+    fireEvent.click(within(cats).getByRole('button', { name: /^카페\/간식(?! 순서 바꾸기| 정리하기)/ }));
     const dialog = screen.getByRole('dialog', { name: '카테고리 고치기' });
     const icons = within(dialog).getByRole('radiogroup', { name: '아이콘' });
     expect(within(icons).getByRole('radio', { name: '커피' }).getAttribute('aria-checked')).toBe('true');
@@ -226,7 +226,7 @@ describe('설정 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const etc = current(h).ledger.data!.fixedExpenses.find((f) => f.kind === 'living' && f.categoryId === 'demo-cat-etc');
-    expect(etc).toMatchObject({ name: '기타', amount: 10_000, spread: 'monthly', dayOfMonth: null, startMonth: '2026-11' });
+    expect(etc).toMatchObject({ name: '미분류', amount: 10_000, spread: 'monthly', dayOfMonth: null, startMonth: '2026-11' });
 
     // 예전 방식: 항목을 모두 지우고 카테고리 없는 생활비 한 줄만 남기면 나누라고 안내해요
     const ledger = current(h).ledger;
@@ -244,7 +244,7 @@ describe('설정 화면', () => {
     fireEvent.click(within(banner.closest('.banner') as HTMLElement).getByRole('button', { name: '항목으로 나누기' }));
     dialog = screen.getByRole('dialog', { name: '생활비를 항목으로 나눠요' });
     fireEvent.change(within(within(dialog).getByRole('group', { name: '식비' })).getByLabelText('한 달 예산'), { target: { value: '400000' } });
-    fireEvent.change(within(within(dialog).getByRole('group', { name: '쇼핑' })).getByLabelText('한 달 예산'), { target: { value: '200000' } });
+    fireEvent.change(within(within(dialog).getByRole('group', { name: '패션/쇼핑' })).getByLabelText('한 달 예산'), { target: { value: '200000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '나누기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const after = current(h).ledger;
@@ -253,7 +253,7 @@ describe('설정 화면', () => {
     // 예산 없는 카테고리(카페 등) 지출은 기타(예산 없음)로 모여요
     expect(after.living!.items.filter((i) => !i.unbudgeted).map((i) => [i.name, i.base, i.spread])).toEqual([
       ['식비', 400_000, 'daily'],
-      ['쇼핑', 200_000, 'monthly'],
+      ['패션/쇼핑', 200_000, 'monthly'],
     ]);
     expect(after.living!.items.find((i) => i.unbudgeted)?.name).toBe('기타(예산 없음)');
     expect(screen.queryByText('생활비를 항목별로 나눠 보세요')).toBeNull();

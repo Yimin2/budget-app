@@ -66,13 +66,13 @@ describe('여러 건 붙여넣기 — 여행 화면', () => {
       return sel.selectedOptions[0]!.textContent;
     };
     expect(cat('롯데리아')).toBe('식비');
-    expect(cat('편의점')).toBe('카페');
-    expect(cat('언니 선물')).toBe('선물');
+    expect(cat('편의점')).toBe('카페/간식');
+    expect(cat('언니 선물')).toBe('경조/선물');
     expect(cat('디즈니 버스비')).toBe('교통');
-    expect(cat('프로즌 저니')).toBe('문화');
-    expect(cat('돈키호테')).toBe('쇼핑');
-    expect(cat('마트')).toBe('카페');
-    expect(cat('해리포터 만드라고라')).toBe('쇼핑');
+    expect(cat('프로즌 저니')).toBe('문화/여가');
+    expect(cat('돈키호테')).toBe('패션/쇼핑');
+    expect(cat('마트')).toBe('카페/간식');
+    expect(cat('해리포터 만드라고라')).toBe('패션/쇼핑');
     expect(screen.queryByText(/읽지 못한 줄/)).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe('여러 건 붙여넣기 — 여행 화면', () => {
     expect(within(panel).getByRole('button', { name: '2건 기록하기' })).toBeTruthy();
 
     const sel = within(panel).getByRole('combobox', { name: '팝콘 카테고리' }) as HTMLSelectElement;
-    const shopping = [...sel.options].find((o) => o.textContent === '쇼핑')!.value;
+    const shopping = [...sel.options].find((o) => o.textContent === '패션/쇼핑')!.value;
     fireEvent.change(sel, { target: { value: shopping } });
     expect(sel.value).toBe(shopping);
 

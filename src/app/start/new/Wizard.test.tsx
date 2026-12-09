@@ -111,14 +111,14 @@ describe('새 가계부 만들기 마법사', () => {
     // 누구 생활비인지 골라요 (처음엔 첫 사람)
     const owner = screen.getByRole('group', { name: '누구 생활비인가요' });
     expect(within(owner).getByRole('button', { name: '민지' }).getAttribute('aria-pressed')).toBe('true');
-    for (const n of ['식비', '카페', '교통', '생활', '쇼핑', '의료', '문화']) expect(screen.getByRole('group', { name: n })).toBeTruthy();
+    for (const n of ['식비', '카페/간식', '교통', '생활', '패션/쇼핑', '의료/건강', '문화/여가']) expect(screen.getByRole('group', { name: n })).toBeTruthy();
     money(screen.getByRole('group', { name: '식비' }), '한 달 예산', '300000');
-    money(screen.getByRole('group', { name: '쇼핑' }), '한 달 예산', '50000');
+    money(screen.getByRole('group', { name: '패션/쇼핑' }), '한 달 예산', '50000');
     fireEvent.click(within(screen.getByRole('group', { name: '교통' })).getByRole('button', { name: '교통 빼기' }));
     expect(screen.queryByRole('group', { name: '교통' })).toBeNull();
     // 카페는 한 달 한도로 바꿔요
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: '카페 쓰는 방식' })).getByRole('radio', { name: '한 달 한도만' }));
-    money(screen.getByRole('group', { name: '카페' }), '한 달 예산', '40000');
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: '카페/간식 쓰는 방식' })).getByRole('radio', { name: '한 달 한도만' }));
+    money(screen.getByRole('group', { name: '카페/간식' }), '한 달 예산', '40000');
     expect(screen.getByText('한 달 생활비 합계').parentElement!.textContent).toContain('390,000원');
     fireEvent.click(screen.getByRole('button', { name: '완료' }));
     await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/'));
@@ -159,11 +159,11 @@ describe('새 가계부 만들기 마법사', () => {
     expect(fixed.map((f) => [f.kind, f.name, f.amount, f.kind === 'living' ? f.spread : '-'])).toEqual([
       ['bill', '월세', 800_000, '-'],
       ['living', '식비', 300_000, 'daily'],
-      ['living', '카페', 40_000, 'monthly'],
-      ['living', '쇼핑', 50_000, 'monthly'],
+      ['living', '카페/간식', 40_000, 'monthly'],
+      ['living', '패션/쇼핑', 50_000, 'monthly'],
     ]);
     const cat = (n: string) => data.categories.find((c) => c.name === n)!.id;
-    expect(fixed.filter((f) => f.kind === 'living').map((f) => f.categoryId)).toEqual([cat('식비'), cat('카페'), cat('쇼핑')]);
+    expect(fixed.filter((f) => f.kind === 'living').map((f) => f.categoryId)).toEqual([cat('식비'), cat('카페/간식'), cat('패션/쇼핑')]);
     // 월세는 준호 생활비에서, 생활비 항목은 민지 생활비에서
     expect(fixed.find((f) => f.name === '월세')!.accountId).toBe(livingOf('준호'));
     expect(fixed.filter((f) => f.kind === 'living').every((f) => f.accountId === livingOf('민지'))).toBe(true);

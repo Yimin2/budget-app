@@ -90,10 +90,10 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(h.probe.ledger!.data!.expenses).toHaveLength(before);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '카페' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '카페/간식' }));
     type(input, '점심 9000');
     // 직접 고른 카테고리가 이겨요
-    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 점심 · 9,000원 · 카페');
+    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 점심 · 9,000원 · 카페/간식');
   });
 
   it('자동 완성: 한 글자부터 나의 최근 지출을 보여 주고, ↓ + Enter · 누르기로 내용 · 금액 · 카테고리를 채워요 (적은 금액은 그대로)', async () => {
@@ -105,7 +105,7 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     const options = within(list).getAllByRole('option');
     expect(options.length).toBeGreaterThan(0);
     expect(options.length).toBeLessThanOrEqual(5);
-    expect(options[0]!.textContent).toBe('커피 · 4,500 · 카페');
+    expect(options[0]!.textContent).toBe('커피 · 4,500 · 카페/간식');
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(input.getAttribute('aria-activedescendant')).toBe(options[0]!.id);
@@ -113,13 +113,13 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(input.value).toBe('커피 4500');
     expect(input.getAttribute('aria-expanded')).toBe('false');
-    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 커피 · 4,500원 · 카페');
+    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 커피 · 4,500원 · 카페/간식');
 
     // 금액을 먼저 적었으면 그 금액을 지켜요 (누르기)
     type(input, '커 3000');
     fireEvent.click(within(within(dialog).getByRole('listbox')).getAllByRole('option')[0]!);
     expect(input.value).toBe('커피 3000');
-    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 커피 · 3,000원 · 카페');
+    expect(within(dialog).getByRole('status').textContent).toBe('미리 보기: 커피 · 3,000원 · 카페/간식');
 
     // Esc 는 목록만 닫고 창은 그대로
     type(input, '커');
@@ -139,9 +139,9 @@ describe('지출 기록 창 — 한 줄로 기록', () => {
     expect(within(dialog).getByText('식비는 생활비 항목이라 생활비로 골라 뒀어요')).toBeTruthy();
     type(input, '꽃 30000 선물');
     expect(picked()).toBe('이벤트');
-    type(input, '게임 9000 기타');
+    type(input, '게임 9000 미분류');
     expect(picked()).toBe('용돈');
-    expect(within(dialog).getByText('기타는 생활비 항목이 아니라 용돈으로 골라 뒀어요')).toBeTruthy();
+    expect(within(dialog).getByText('미분류는 생활비 항목이 아니라 용돈으로 골라 뒀어요')).toBeTruthy();
     // 직접 바꾸면 그대로 기록해요
     fireEvent.click(within(group).getByRole('radio', { name: '생활비' }));
     expect(picked()).toBe('생활비');

@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, formatWon, tripItemLines, tripPeriodText, tripSpendState } from '@/domain';
+import { findCategoryByName, TRAVEL_CATEGORY_NAMES, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, formatWon, tripItemLines, tripPeriodText, tripSpendState } from '@/domain';
 import type { Expense, TripSpendState, TripStatus } from '@/domain';
 import { useLedger } from '@/state';
 import { Button, Card, EmptyState, Icon, PageHeader, ProgressBar, Skeleton, cx, isIconName } from '@/ui';
@@ -97,7 +97,7 @@ export function TripView({ tripId }: { tripId: string | null }) {
         <ExpenseDialog
           initial={{
             accountId: ledger.accountByRole('event')?.id ?? null,
-            categoryId: ledger.activeCategories.find((c) => c.name === '여행')?.id ?? null,
+            categoryId: findCategoryByName(ledger.activeCategories, ...TRAVEL_CATEGORY_NAMES)?.id ?? null,
             tripId: overlay.status.trip.id,
           }}
           onClose={close}

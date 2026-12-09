@@ -4,6 +4,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_JPY_RATE, canClaimOnAccount, formatDateKo, formatWon, formatYen, linkableTrips, newId, parseJpyRate, parsePastedExpenses,
   pasteMemo, pasteTotals, pasteWon, suggestPasteCategory, tripItemForCategory,
+  findCategoryByName, TRAVEL_CATEGORY_NAMES,
 } from '@/domain';
 import type { Id, ISODate, PasteCurrency, PasteProblem } from '@/domain';
 import { PASTE_JPY_RATE_KEY, PASTE_PAYER_KEY, useSession } from '@/state';
@@ -84,7 +85,7 @@ export function PasteExpensesPanel({ ledger, tripId: initialTripId, onClose }: P
   const savingRef = useRef(false);
 
   const categories = ledger.pickableCategories;
-  const travelCategoryId = categories.find((c) => c.name === '여행')?.id ?? null;
+  const travelCategoryId = findCategoryByName(categories, ...TRAVEL_CATEGORY_NAMES)?.id ?? null;
   const accounts = ledger.activeAccounts.filter((a) => (payer ? canClaimOnAccount(data, a.id) : true));
 
   function organize() {

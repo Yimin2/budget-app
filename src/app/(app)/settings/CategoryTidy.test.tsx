@@ -31,26 +31,26 @@ describe('카테고리 합치기 (설정)', () => {
     const cafeCount = before.expenses.filter((e) => !e.deleted && e.categoryId === 'demo-cat-cafe').length;
     expect(cafeCount).toBeGreaterThan(0);
 
-    const more = within(card()).getByRole('button', { name: '카페 정리하기 (합치기 · 숨기기)' });
+    const more = within(card()).getByRole('button', { name: '카페/간식 정리하기 (합치기 · 숨기기)' });
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(within(card()).getByRole('button', { name: /다른 카테고리로 합치기/ }));
-    expect(within(card()).getByText('카페를 어느 카테고리로 합칠까요?')).toBeTruthy();
+    expect(within(card()).getByText('카페/간식을 어느 카테고리로 합칠까요?')).toBeTruthy();
     expect((within(card()).getByRole('button', { name: '합치기' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(within(card()).getByRole('group', { name: '합칠 카테고리' })).getByRole('button', { name: '식비' }));
 
     const counts = mergeCountsText(planCategoryMerge(before, 'demo-cat-cafe', 'demo-cat-food').counts);
     expect(within(card()).getByText(`${counts}${objectParticle(counts)} '식비'로 옮겨요`)).toBeTruthy();
-    expect(within(card()).getByText(/'카페'는 목록에서 빠져요/)).toBeTruthy();
+    expect(within(card()).getByText(/'카페\/간식'(은|는) 목록에서 빠져요/)).toBeTruthy();
 
     await act(async () => {
       fireEvent.click(within(card()).getByRole('button', { name: '합치기' }));
     });
-    await screen.findByText("카페를 '식비'로 합쳤어요");
+    await screen.findByText("카페/간식을 '식비'로 합쳤어요");
     const after = current(h).ledger.data!;
     expect(after.expenses.filter((e) => !e.deleted && e.categoryId === 'demo-cat-cafe')).toEqual([]);
     expect(after.categories.find((c) => c.id === 'demo-cat-cafe')!.deleted).toBe(true);
-    expect(within(card()).queryByRole('button', { name: '카페 정리하기 (합치기 · 숨기기)' })).toBeNull();
+    expect(within(card()).queryByRole('button', { name: '카페/간식 정리하기 (합치기 · 숨기기)' })).toBeNull();
     // 저장본에도
     const stored = await h.local.open(current(h).ledger.ref!).load();
     expect(stored.expenses.filter((e) => !e.deleted && e.categoryId === 'demo-cat-cafe')).toEqual([]);
@@ -79,19 +79,19 @@ describe('카테고리 숨기기', () => {
       ...within(dialog).getAllByRole('group', { name: /^카테고리/ }).flatMap((g) => within(g).queryAllByRole('button').map((b) => b.textContent)),
     ];
     fireEvent.click(within(dialog).getByRole('button', { name: /더 보기 \(/ }));
-    expect(all()).toContain('카페');
+    expect(all()).toContain('카페/간식');
 
-    fireEvent.click(within(card()).getByRole('button', { name: '카페 정리하기 (합치기 · 숨기기)' }));
+    fireEvent.click(within(card()).getByRole('button', { name: '카페/간식 정리하기 (합치기 · 숨기기)' }));
     await act(async () => {
       fireEvent.click(within(card()).getByRole('button', { name: '숨기기' }));
     });
-    await screen.findByText('카페를 숨겼어요. 예전 기록과 예산은 그대로예요');
+    await screen.findByText('카페/간식을 숨겼어요. 예전 기록과 예산은 그대로예요');
     const L = current(h).ledger;
     expect(L.data!.categories.find((c) => c.id === 'demo-cat-cafe')!.hidden).toBe(true);
     expect(L.pickableCategories.some((c) => c.id === 'demo-cat-cafe')).toBe(false);
     expect(L.activeCategories.some((c) => c.id === 'demo-cat-cafe')).toBe(true);
-    expect(all()).not.toContain('카페');
-    expect(within(card()).queryByRole('button', { name: '카페 정리하기 (합치기 · 숨기기)' })).toBeNull();
+    expect(all()).not.toContain('카페/간식');
+    expect(within(card()).queryByRole('button', { name: '카페/간식 정리하기 (합치기 · 숨기기)' })).toBeNull();
     expect(within(card()).getByText(/숨김 1개/)).toBeTruthy();
 
     const toggle = within(card()).getByRole('button', { name: '숨긴 카테고리 보기 (1)' });
@@ -99,10 +99,10 @@ describe('카테고리 숨기기', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     await act(async () => {
-      fireEvent.click(within(card()).getByRole('button', { name: '카페 다시 보기' }));
+      fireEvent.click(within(card()).getByRole('button', { name: '카페/간식 다시 보기' }));
     });
     await waitFor(() => expect(current(h).ledger.data!.categories.find((c) => c.id === 'demo-cat-cafe')!.hidden).toBeUndefined());
-    expect(all()).toContain('카페');
+    expect(all()).toContain('카페/간식');
   });
 
   it("최근 3개월 동안 안 쓴 카테고리 N개 · [모두 숨기기]", async () => {

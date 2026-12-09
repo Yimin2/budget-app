@@ -99,14 +99,14 @@ describe('지출 화면', () => {
     expect(within(dialog).queryByLabelText(/^통장/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '230000' } });
     // 생활비 통장이면 생활비 카테고리가 먼저(새 기록은 3개), 이벤트 카테고리는 [더 보기 (N)] 안에
-    expect(within(dialog).queryByRole('button', { name: '여행' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '여행/숙박' })).toBeNull();
     const more = within(dialog).getByRole('button', { name: /더 보기 \(/ });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(within(dialog).getByRole('button', { name: '여행' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '여행/숙박' }));
     expect(choiceOf(dialog)).toBe('이벤트');
-    expect(within(dialog).getByText('여행은 이벤트 카테고리라 이벤트로 골라 뒀어요')).toBeTruthy();
+    expect(within(dialog).getByText('여행/숙박은 이벤트 카테고리라 이벤트로 골라 뒀어요')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '숙소 예약' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
 
