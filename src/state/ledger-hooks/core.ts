@@ -5,7 +5,7 @@ import {
   monthOf, pendingAllowanceIncome, pendingAutoRecords,
   projectEventAccount, pendingSnapshot, toISODate,
   accountsToPayee, incomeAccountsToMerge, duplicateAutoIncome, migrateAccountModel, applyAccountModelMigration,
-  migrateBankCategories, BANK_CATEGORY_NOTICE,
+  migrateBankCategories, BANK_CATEGORY_NOTICE, planBankOnlyCategories, bankOnlyNotice, applyMergeRows,
 } from '@/domain';
 import type { ISODate, LedgerData } from '@/domain/types';
 import { isConflict } from '@/storage/sheets';
@@ -311,26 +311,43 @@ export function useLedgerCore() {
   );
 
   /**
-   * 카테고리를 뱅크샐러드 대분류에 맞춰요 (PLAN 0장, 2026-12-09): 예전 기본 이름은 바꾸고(id 그대로), 짝 없는 예전 기본은 숨기고,
-   * 없는 대분류는 더해요. 다시 해도 같고, 행은 지우지 않아요. 쓰기에 성공했을 때만 한 번 알려요
+   * 카테고리를 뱅크샐러드 대분류에 맞춰요 (PLAN 0장, 2026-12-09): 예전 기본 이름은 바꾸고(id 그대로), 없는 대분류는 더하고,
+   * 그 밖의 카테고리는 뱅크샐러드 카테고리로 합쳐요(지운 표시만). 다시 해도 같아요. 쓰기에 성공했을 때만 한 번 알려요
    */
   const migrateCategories = useCallback(
     async (repo: LedgerRepository, loaded: LedgerData): Promise<LedgerData> => {
+      let data = loaded;
       const rows = migrateBankCategories(loaded);
-      if (rows.length === 0) return loaded;
-      try {
-        await repo.upsertMany('categories', rows);
-      } catch {
-        // 보기 권한 등: 그대로 두고 다음에 열 때 다시 해 봐요
-        return loaded;
+      if (rows.length > 0) {
+        try {
+          await repo.upsertMany('categories', rows);
+        } catch {
+          // 보기 권한 등: 그대로 두고 다음에 열 때 다시 해 봐요
+          return loaded;
+        }
+        if (repo.ref.id !== DEMO_LEDGER_ID) setNotice(BANK_CATEGORY_NOTICE);
+        const byId = new Map(rows.map((c) => [c.id, c]));
+        const known = new Set(loaded.categories.map((c) => c.id));
+        data = {
+          ...loaded,
+          categories: [...loaded.categories.map((c) => byId.get(c.id) ?? c), ...rows.filter((c) => !known.has(c.id))],
+        };
       }
-      if (repo.ref.id !== DEMO_LEDGER_ID) setNotice(BANK_CATEGORY_NOTICE);
-      const byId = new Map(rows.map((c) => [c.id, c]));
-      const known = new Set(loaded.categories.map((c) => c.id));
-      return {
-        ...loaded,
-        categories: [...loaded.categories.map((c) => byId.get(c.id) ?? c), ...rows.filter((c) => !known.has(c.id))],
-      };
+      // 뱅크샐러드 분류만 남겨요: 다른 카테고리는 짝이 맞는 뱅크샐러드 카테고리로 합치고 지운 표시 (옮기기 → 예산 → 카테고리 순서)
+      if (repo.ref.id === DEMO_LEDGER_ID) return data;
+      const merge = planBankOnlyCategories(data);
+      if (!merge) return data;
+      try {
+        if (merge.expenses.length > 0) await repo.upsertMany('expenses', merge.expenses);
+        if (merge.events.length > 0) await repo.upsertMany('events', merge.events);
+        if (merge.favorites.length > 0) await repo.upsertMany('favorites', merge.favorites);
+        if (merge.fixedExpenses.length > 0) await repo.upsertMany('fixedExpenses', merge.fixedExpenses);
+        await repo.upsertMany('categories', merge.categories);
+      } catch {
+        return data;
+      }
+      setNotice(bankOnlyNotice(merge));
+      return applyMergeRows(data, merge);
     },
     [setNotice],
   );

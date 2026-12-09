@@ -87,11 +87,6 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
     return ledger.accountByRole(role)?.name ?? `${ROLE_TEXT[role]} (통장 없음)`;
   }
 
-  function openNew() {
-    setNameError(undefined);
-    const role: AccountRole = ledger.accountByRole('fixed') ? 'fixed' : (accounts[0]?.role ?? 'other');
-    setDraft({ id: null, name: '', icon: 'dots', role });
-  }
   function openEdit(c: Category) {
     setNameError(undefined);
     setDraft({ id: c.id, name: c.name, icon: c.icon, role: c.defaultAccountRole });
@@ -107,15 +102,12 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
     const ok = await run(
       'save',
       async () => {
-        if (!draft.id) {
-          await ledger.addCategory({ name: draft.name, icon: draft.icon, defaultAccountRole: draft.role });
-          return;
-        }
         const prev = ledger.data.categories.find((c) => c.id === draft.id);
         if (!prev) throw new Error('카테고리를 찾을 수 없어요');
-        await ledger.saveCategory({ ...prev, name: draft.name.trim(), icon: draft.icon, defaultAccountRole: draft.role });
+        // 이름은 뱅크샐러드 분류 그대로라 바꾸지 않아요 (바꾸면 엑셀 줄과 짝이 끊겨요)
+        await ledger.saveCategory({ ...prev, icon: draft.icon, defaultAccountRole: draft.role });
       },
-      draft.id ? '카테고리를 저장했어요' : '카테고리를 추가했어요',
+      '카테고리를 저장했어요',
     );
     if (ok) setDraft(null);
   }
@@ -447,7 +439,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
         </div>
       ) : null}
       {categories.length === 0 ? (
-        <EmptyState icon="tag" headingLevel={3} title="카테고리가 없어요" description="식비·카페처럼 지출을 나눌 카테고리를 추가해 주세요." />
+        <EmptyState icon="tag" headingLevel={3} title="카테고리가 없어요" description="뱅크샐러드 엑셀을 올리면 분류가 카테고리로 생겨요." />
       ) : (
         <ul className={cx('list st-cats', drag && 'is-dragging')}>
           {shown.map((c, i) => {
@@ -509,10 +501,10 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
           })}
         </ul>
       )}
+      <p className="st-cat-hint" data-testid="category-bank-hint">
+        카테고리는 뱅크샐러드 분류를 따라요. 뱅크샐러드에서 분류를 더하면 엑셀을 올릴 때 가계부에도 저절로 생겨요.
+      </p>
       <div className="st-foot">
-        <Button variant="outline" icon="plus" onClick={openNew}>
-          카테고리 추가
-        </Button>
         {hidden.length > 0 ? (
           <Button
             variant="ghost"
@@ -548,7 +540,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
       <Dialog
         open={draft !== null}
         onClose={() => (busy ? undefined : setDraft(null))}
-        title={draft?.id ? '카테고리 고치기' : '카테고리 추가'}
+        title="카테고리 고치기"
         actions={
           <>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={busy !== null}>
@@ -570,13 +562,8 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
               void save();
             }}
           >
-            <Field label="이름" error={nameError} required>
-              <TextInput
-                value={draft.name}
-                maxLength={20}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                data-autofocus=""
-              />
+            <Field label="이름" hint="뱅크샐러드 분류 이름이에요. 바꾸려면 뱅크샐러드에서 바꿔 주세요." error={nameError}>
+              <TextInput value={draft.name} readOnly />
             </Field>
             <IconPicker value={draft.icon} onChange={(icon) => setDraft({ ...draft, icon })} />
             <Field label="기본 통장" hint="이 카테고리로 기록하면 이 통장에서 나가요. 기록할 때 바꿀 수 있어요.">

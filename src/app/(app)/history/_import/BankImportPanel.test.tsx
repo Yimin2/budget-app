@@ -79,9 +79,8 @@ describe('엑셀 내역 올리기', () => {
     expect(summary.textContent).toContain('4건');
     expect(within(panel).getByRole('button', { name: '카드대금 1건' }).getAttribute('aria-pressed')).toBe('false');
     expect(within(panel).getByRole('button', { name: '급여 1건' })).toBeTruthy();
-    // 카테고리 짝: 식비 → 식비 (짐작)
-    const foodMap = within(panel).getByRole('combobox', { name: '식비 카테고리' }) as HTMLSelectElement;
-    expect(foodMap.selectedOptions[0]!.textContent).toBe('식비');
+    // 카테고리는 뱅크샐러드 분류 그대로라 고르는 칸이 없어요
+    expect(within(panel).queryByRole('list', { name: '카테고리 짝' })).toBeNull();
 
     // 줄 빼기 → 회색 + 다시 넣기, 뺀 것 1건
     fireEvent.click(within(rowOf(panel, '가짜카페')).getByRole('button', { name: '가짜카페 빼기' }));
@@ -124,7 +123,6 @@ describe('엑셀 내역 올리기', () => {
     const prefs = stored.settings.bankImport!;
     expect(prefs.skipped).toHaveLength(1);
     expect(prefs.rules).toEqual([{ kind: 'content', value: '하이패스' }]);
-    expect(prefs.map['식비']).toBeTruthy();
     expect(lastBankUpload(stored, ledger.mySpenderKey)).toMatchObject({ at: '2026-11-20', from: '2026-11-16', to: '2026-11-19' });
 
     // 다시 올리기: 기록한 줄은 이미 있음, 뺀 줄은 지난번에 뺀 것, 하이패스는 늘 빼는 것 → 기록할 것 0건
@@ -150,7 +148,7 @@ describe('엑셀 내역 올리기', () => {
     });
   });
 
-  it('겹치는 기록은 건너뛰고 펼쳐서 따로 기록 · 짝 없는 분류는 새 카테고리 · 고친 카테고리는 가게로 기억해요', async () => {
+  it('겹치는 기록은 건너뛰고 펼쳐서 따로 기록 · 가계부에 없는 분류는 카테고리로 저절로 더해요', async () => {
     book.sheets = [
       {
         name: '가계부 내역',
@@ -182,32 +180,19 @@ describe('엑셀 내역 올리기', () => {
     fireEvent.click(within(pair).getByRole('button', { name: '따로 기록' }));
     expect(summary.textContent).toContain('3건');
 
-    // 짝 없는 분류 → 새 카테고리 만들기
-    const maps = within(panel).getByRole('list', { name: '카테고리 짝' });
-    expect(maps.textContent).toContain('짝 없음');
-    const rowCat = () => (within(rowOf(panel, '가짜회사식당')).getByRole('combobox', { name: '가짜회사식당 카테고리' }) as HTMLSelectElement).value;
-    expect(rowCat()).toBe('');
-    fireEvent.click(within(maps).getByRole('button', { name: '새 카테고리 만들기' }));
-    fireEvent.change(within(maps).getByRole('textbox', { name: '없는분류 새 카테고리 이름' }), { target: { value: '회사밥' } });
-    await act(async () => {
-      fireEvent.click(within(maps).getByRole('button', { name: '만들기' }));
-    });
-    await waitFor(() => expect((within(panel).getByRole('combobox', { name: '없는분류 카테고리' }) as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('회사밥'));
-    expect(rowCat()).not.toBe('');
-
-    // 한 줄의 카테고리를 고치면 같은 가게 줄도 같이 바뀌어요
-    const cafe = current(h).ledger.pickableCategories.find((c) => c.name !== '식비' && c.name !== '회사밥')!;
-    fireEvent.change(within(rowOf(panel, '가짜식당')).getByRole('combobox', { name: '가짜식당 카테고리' }), { target: { value: cafe.id } });
-    const both = within(panel).getAllByRole('combobox', { name: '가짜식당 카테고리' }) as HTMLSelectElement[];
-    expect(both.map((x) => x.value)).toEqual([cafe.id, cafe.id]);
+    // 가계부에 없는 분류 → 기록할 때 카테고리로 더해요
+    expect(within(panel).getByTestId('bank-new-categories').textContent).toBe('새 분류 ‘없는분류’를 가계부 카테고리로 더해요');
+    expect(within(rowOf(panel, '가짜회사식당')).queryByRole('combobox', { name: '가짜회사식당 카테고리' })).toBeNull();
 
     await act(async () => {
       fireEvent.click(within(panel).getByRole('button', { name: '3건 기록하기' }));
     });
     expect(await screen.findByText('3건을 기록했어요')).toBeTruthy();
     const stored = await h.local.open(current(h).ledger.ref!).load();
-    expect(stored.settings.bankMerchants).toEqual({ 가짜식당: cafe.id });
-    expect(stored.expenses.filter((e) => e.id.startsWith('imp:banksalad:') && !e.deleted && e.categoryId === cafe.id)).toHaveLength(2);
+    const made = stored.categories.find((c) => c.name === '없는분류' && !c.deleted)!;
+    expect(made).toMatchObject({ id: 'bs:없는분류', icon: 'dots' });
+    expect(stored.expenses.find((e) => e.id.startsWith('imp:banksalad:') && e.memo === '가짜회사식당')!.categoryId).toBe(made.id);
+    expect(current(h).ledger.pickableCategories.some((c) => c.id === made.id)).toBe(true);
   });
 
   it('다시 올리면 바뀐 줄은 엑셀대로 고치고, 없어진 줄은 지워요', async () => {

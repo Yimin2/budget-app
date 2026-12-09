@@ -14,6 +14,7 @@ export * from './people';
 export * from './members';
 export * from './categories';
 export * from './bankCategories';
+export * from './bankOnlyCategories';
 export * from './categoryMerge';
 export * from './income';
 export * from './household';
