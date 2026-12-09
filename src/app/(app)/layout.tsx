@@ -88,7 +88,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       create={
         ready
           ? {
-              label: '기록',
+              label: '청구',
               onClick: () => setCreate('expense'),
               expanded: create !== null,
               fab: !FAB_HIDDEN_PATHS.some((p) => isNavActive(p, pathname)) && !FAB_HIDDEN_EXACT.includes(pathname),

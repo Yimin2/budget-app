@@ -427,7 +427,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
   return (
     <Card id="st-categories" title="카테고리" aside={<span className="muted">{categories.length}개{hidden.length > 0 ? ` · 숨김 ${hidden.length}개` : ''}</span>}>
       <p className="st-desc">
-        지출을 기록할 때 카테고리를 고르면 정해 둔 통장이 자동으로 골라져요. 손잡이를 끌어 정한 순서를 기록 · 사도 돼? · 내역 · 생활비 항목이 모두 따라요.
+        지출을 기록할 때 카테고리를 고르면 정해 둔 통장이 자동으로 골라져요. 손잡이를 끌어 정한 순서를 기록 · 내역 · 생활비 항목이 모두 따라요.
       </p>
       <p id={hintId} className="st-cat-hint">
         순서 바꾸기: 손잡이를 끌어 놓아요. 키보드는 손잡이에서 스페이스로 집고 위아래 화살표로 옮긴 뒤 스페이스로 놓아요
@@ -529,7 +529,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
         <div id={hiddenListId} hidden={!showHidden}>
           {showHidden ? (
             <>
-              <p className="st-cat-hint">숨긴 카테고리는 기록 창 · 사도 돼?에 안 보여요. 예전 기록의 이름과 예산은 그대로예요.</p>
+              <p className="st-cat-hint">숨긴 카테고리는 기록 창에 안 보여요. 예전 기록의 이름과 예산은 그대로예요.</p>
               <ul className="list st-cats-hidden">
                 {hidden.map((c) => (
                   <li key={c.id} className="st-cat-row">

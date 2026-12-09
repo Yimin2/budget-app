@@ -27,8 +27,8 @@ type Overlay =
 
 /**
  * '/plan' 이벤트통장 (쓴 날 기준) — 상태 · 정산 · 달 말 잔액 · 달별 일정 · 평소 쓰는 돈 (배치는 EventsBody).
- * 머리의 [+ 추가 ▾] 하나가 화면의 유일한 추가 버튼이에요: 새 일정 · 여행 추가 · 여러 건 붙여넣기 · 매년 일정 한 번에 등록 · 기록에서 찾기 N건(0건이면 없음).
- * 여러 건 붙여넣기 · 매년 일정 · 기록에서 찾기는 '일정' 카드 안에서 펼쳐요 (펼친 칸 상태는 여기서 들고 있어요).
+ * 머리의 [+ 추가 ▾] 하나가 화면의 유일한 추가 버튼이에요: 새 일정 · 여행 추가 · 매년 일정 한 번에 등록 · 기록에서 찾기 N건(0건이면 없음).
+ * 매년 일정 · 기록에서 찾기는 '일정' 카드 안에서 펼쳐요 (펼친 칸 상태는 여기서 들고 있어요).
  * 일정 추가 · 고치기 · 썼어요(실제 금액) · 취소됐어요 · 지우기를 여기서 해요.
  */
 export function EventsView() {
@@ -68,7 +68,6 @@ export function EventsView() {
   if (planning) {
     items.push(
       { id: 'trip', label: '여행 추가', hint: '기간 · 예산을 정하고 지출을 묶어요', icon: 'plane', onSelect: () => setOverlay({ kind: 'addTrip' }) },
-      { id: 'paste', label: '여러 건 붙여넣기', hint: '메모장에 적은 여행 지출을 한 번에 기록', icon: 'copy', onSelect: () => openPanel('paste') },
       { id: 'annual', label: '매년 일정 한 번에 등록', hint: '설 · 추석 · 생신 · 어버이날', icon: 'repeat', onSelect: () => openPanel('annual') },
     );
     // 기록에서 찾은 게 없으면 메뉴에 두지 않아요

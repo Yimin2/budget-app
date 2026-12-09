@@ -12,7 +12,6 @@ import { Badge, Button, Card, Icon, ListRow, ProgressBar, cx, isIconName } from 
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { expenseTitle, livingHistoryHref } from './selectors';
 import styles from './home.module.css';
-import { DailyLine } from './TodayCard';
 import { useCardTitle } from './useCardTitle';
 
 function itemTone(i: LivingItem): 'primary' | 'warning' | 'danger' {
@@ -200,8 +199,13 @@ export function LivingItemsCard({
                     )
                   ) : livingDayNote(i, today) && !(i.weekly?.usedToday) ? (
                     <span>{livingDayNote(i, today)}</span>
-                  ) : i.todayAvailable !== null ? (
-                    <DailyLine spent={i.spentToday} available={i.todayAvailable} />
+                  ) : !i.unbudgeted && i.monthBudget > 0 ? (
+                    // 오늘 써도 되는 돈 대신 이번 달 남은 돈 (뱅크샐러드를 올린 날까지의 지출, PLAN 0장)
+                    i.spent > i.monthBudget ? (
+                      <span className={styles.warn}>{formatManShort(i.spent - i.monthBudget)} 넘었어요</span>
+                    ) : (
+                      <span>남은 돈 {formatManShort(i.monthBudget - i.spent)}</span>
+                    )
                   ) : (
                     <span>{i.unbudgeted ? '예산 없음' : '한 달 한도'}</span>
                   )}
@@ -493,7 +497,7 @@ export function LivingSetupCard() {
       <h2 id={titleId} className={styles.setupTitle}>
         생활비 예산을 정해 주세요
       </h2>
-      <p className={styles.setupText}>식비·카페처럼 항목마다 예산을 정하면 오늘 써도 되는 돈을 매일 계산해 드려요.</p>
+      <p className={styles.setupText}>식비·카페처럼 항목마다 예산을 정하면 뱅크샐러드 내역으로 항목마다 남은 돈을 보여 드려요.</p>
       <Button href="/budget#st-living" icon="settings">
         생활비 정하기
       </Button>
@@ -501,4 +505,3 @@ export function LivingSetupCard() {
   );
 }
 
-/* ───────── 자주 쓰는 지출 (자동 추천) ───────── */

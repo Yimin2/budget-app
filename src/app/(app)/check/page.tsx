@@ -1,15 +1,6 @@
-import type { Metadata } from 'next';
-import { Suspense } from 'react';
-import { CheckScreen } from '../_home/CheckScreen';
-import { CheckLoading } from '../_home/CheckView';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: '사도 돼?' };
-
-/** '/check' 사도 돼? — ?amount=12000 (또는 '2만'), ?source=event 로 미리 채울 수 있어요 */
+/** 예전 '/check' 사도 돼? 주소는 홈으로 보내요 (일상 지출은 뱅크샐러드가 원본, PLAN 0장) */
 export default function CheckPage() {
-  return (
-    <Suspense fallback={<CheckLoading />}>
-      <CheckScreen />
-    </Suspense>
-  );
+  redirect('/');
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/* 홈 대시보드 (2026-12): 숫자 네 칸 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 — 체험 가계부(지어낸 예시)로 */
+/* 홈 대시보드 (2026-12): 항목별 생활비 · 숫자 세 칸 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 — 체험 가계부(지어낸 예시)로 */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatManShort, latestAssetSnapshot, monthSpentSummary } from '@/domain';
@@ -23,9 +23,10 @@ async function renderHome(opts: { couple?: boolean; history?: boolean } = {}) {
 }
 
 describe('홈 대시보드 (부부 예시 · 지난 기록)', () => {
-  it('숫자 네 칸: 오늘 내가 써도 되는 돈 · 이번 달 쓴 돈(둘이) · 남을 돈 예상 · 순자산', async () => {
+  it('숫자 세 칸: 이번 달 쓴 돈(둘이) · 남을 돈 예상 · 순자산, 맨 위에 마지막으로 올린 날', async () => {
     const h = await renderHome({ couple: true, history: true });
-    await screen.findByRole('region', { name: '오늘 내가 써도 되는 돈' });
+    await screen.findByRole('region', { name: '항목별 생활비 · 민지' });
+    expect(screen.getByTestId('home-source').textContent).toMatch(/11\/19/);
     const data = h.probe.ledger!.data!;
     const spent = screen.getByRole('region', { name: '이번 달 쓴 돈 (둘이)' });
     expect(within(spent).getByText(formatManShort(monthSpentSummary(data, h.probe.ledger!.today).total))).toBeTruthy();
@@ -36,11 +37,11 @@ describe('홈 대시보드 (부부 예시 · 지난 기록)', () => {
     expect(within(net).getByText(formatManShort(snap.net))).toBeTruthy();
   });
 
-  it('자주 쓰는 지출 다음에 챙길 것, 그 뒤에 항목별 생활비 · 돈 흐름 · 12개월 · 자산 · 대출 (보이는 순서 = 읽는 순서)', async () => {
+  it('항목별 생활비가 맨 앞, 그 뒤에 숫자 칸 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 (보이는 순서 = 읽는 순서)', async () => {
     await renderHome({ couple: true, history: true });
     await screen.findByRole('region', { name: '항목별 생활비 · 민지' });
     const names = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby') && document.getElementById(r.getAttribute('aria-labelledby')!)?.textContent);
-    const order = ['오늘 내가 써도 되는 돈', '자주 쓰는 지출', '챙길 것', '항목별 생활비 · 민지', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출'];
+    const order = ['항목별 생활비 · 민지', '이번 달 쓴 돈 (둘이)', '순자산', '챙길 것', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출'];
     const idx = order.map((n) => names.indexOf(n));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
@@ -77,7 +78,7 @@ describe('홈 대시보드 (부부 예시 · 지난 기록)', () => {
 describe('홈 대시보드 — 엑셀을 안 올렸을 때', () => {
   it('순자산 · 자산 카드는 "엑셀 올리면 보여요"로 올리기 화면에 가요', async () => {
     await renderHome();
-    await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
+    await screen.findByRole('region', { name: '항목별 생활비' });
     const net = screen.getByRole('region', { name: '순자산' });
     expect(within(net).getByRole('link', { name: '엑셀 올리면 보여요' }).getAttribute('href')).toBe('/history?import=banksalad');
     const card = screen.getByRole('region', { name: '자산 · 대출' });

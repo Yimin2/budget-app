@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-/** 카테고리 순서: 옮기면 홈 항목별 생활비 · 사도 돼? 어디에 쓸까요 칩이 그 순서를 따르고, 기타 묶음은 맨 뒤 */
+/** 카테고리 순서: 옮기면 홈 항목별 생활비가 그 순서를 따르고, 예산 없는 묶음은 맨 뒤 */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HomeView } from './HomeView';
-import { CheckView } from './CheckView';
 import { makeHarness } from './testUtils';
 
 vi.mock('next/navigation', () => ({
@@ -17,16 +16,10 @@ afterEach(cleanup);
 const names = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((x) => x.textContent?.trim() ?? '');
 
 describe('카테고리 순서를 모든 화면이 따라요', () => {
-  it('식비를 맨 아래로 옮기면 홈 항목 · 사도 돼? 칩 · 생활비 항목이 따라요', async () => {
+  it('식비를 맨 아래로 옮기면 홈 항목 · 생활비 항목이 따라요', async () => {
     const h = makeHarness();
     await act(async () => {
-      render(
-        <>
-          <HomeView />
-          <CheckView />
-        </>,
-        { wrapper: h.Wrapper },
-      );
+      render(<HomeView />, { wrapper: h.Wrapper });
     });
     const items = await screen.findByRole('region', { name: '항목별 생활비' });
     const ledger = () => h.probe.ledger!;
@@ -51,8 +44,5 @@ describe('카테고리 순서를 모든 화면이 따라요', () => {
     if (etc >= 0) expect(etc).toBe(after.length - 1);
     // 홈 항목별 생활비 카드도 같은 순서
     expect(names(within(items).getByRole('list'), ':scope > li [class*="itemText"]').filter((n) => n !== '이벤트')).toEqual(after);
-    // 사도 돼? 어디에 쓸까요 칩: 생활비 항목 순서 그대로 (식비가 생활비 칩 중 맨 뒤)
-    const chips = names(screen.getByRole('group', { name: '어디에 쓸까요' }), 'button');
-    expect(chips.slice(0, budgeted.length)).toEqual(budgeted);
   });
 });

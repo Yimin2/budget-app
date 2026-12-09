@@ -2,9 +2,9 @@
    글자 크기 12·14·15·16·18·22·28·36·48, 굵기 400·500·700·800. */
 
 /* ───────── 홈 배치 (대시보드, 2026-12) ─────────
-   모바일(<768): 한 줄 — 숫자 네 칸 · 자주 쓰는 지출 · 항목별 생활비 · 보낼 돈 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출.
-   태블릿(768–1279): 같은 순서, 숫자 칸만 왼쪽 큰 칸 + 오른쪽 세 칸.
-   데스크톱(≥1280): 숫자 칸 · 자주 쓰는 지출은 가로 가득, 그 아래 왼쪽(넓게: 항목별 생활비 · 돈 흐름 · 12개월) /
+   모바일(<768): 한 줄 — 올린 날 · 항목별 생활비 · 숫자 세 칸 · 보낼 돈 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 (PLAN 0장).
+   태블릿(768–1279): 같은 순서, 숫자 칸은 한 줄 세 칸.
+   데스크톱(≥1280): 올린 날 · 숫자 칸은 가로 가득, 그 아래 왼쪽(넓게: 항목별 생활비 · 돈 흐름 · 12개월) /
    오른쪽(보낼 돈 · 챙길 것 · 자산 · 대출). 어느 칸에 둘지는 HomeView 가 넓이에 따라 DOM 에서 옮겨요 (탭 순서 = 보이는 순서) */
 .home {
   display: grid;
@@ -21,13 +21,29 @@
 .meChooser {
   order: 1;
 }
-.kpis,
-.oHero {
-  order: 2;
+/* 뱅크샐러드를 마지막으로 올린 날 + 누구 생활비 */
+.oSource {
+  order: 1;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.sourceLine {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.sourceLink {
+  font-weight: 700;
+  color: var(--primary);
+  white-space: nowrap;
+}
+.kpis {
+  order: 3;
 }
 /* 지난달 정리 카드: 숫자 칸 바로 아래 (가로 가득) */
 .oMonthEnd {
-  order: 2;
+  order: 3;
   grid-column: 1 / -1;
   min-width: 0;
 }
@@ -41,7 +57,10 @@
 .oTodo {
   order: 5;
 }
-.oItems,
+/* 폰: 항목별 생활비가 맨 위 (숫자 칸보다 먼저) */
+.oItems {
+  order: 2;
+}
 .oRecent {
   order: 6;
 }
@@ -56,19 +75,15 @@
   order: 9;
 }
 
-/* 숫자 네 칸: 폰은 오늘 써도 되는 돈(가득) · 쓴 돈 | 남을 돈 · 순자산(가득) */
+/* 숫자 세 칸: 폰은 쓴 돈 | 남을 돈 · 순자산(가득), 태블릿부터 한 줄 */
 .kpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas:
-    'today today'
     'spent left'
     'net net';
   gap: var(--space-3);
   min-width: 0;
-}
-.kpis > :first-child {
-  grid-area: today;
 }
 .kSpent {
   grid-area: spent;
@@ -92,23 +107,14 @@
     grid-column: auto;
   }
   .kpis {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    grid-template-areas:
-      'today spent'
-      'today left'
-      'today net';
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: 'spent left net';
     gap: var(--space-4);
   }
 }
 @media (min-width: 1280px) {
   .home {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  }
-  .kpis {
-    grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      'today spent left'
-      'today net net';
   }
   .col {
     display: flex;

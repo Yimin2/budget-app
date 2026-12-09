@@ -62,7 +62,7 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
             </Button>
             {/* 좁은 화면은 오른쪽 아래 [+] 버튼이 있어서 넓은 화면에서만 보여요 */}
             <Button icon="plus" disabled={!ready} onClick={() => setDialog({ mode: 'add' })} className="show-wide">
-              지출 추가
+              청구 기록
             </Button>
           </>
         }
@@ -311,12 +311,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                 icon="receipt"
                 headingLevel={3}
                 title={`${label}에 기록한 지출이 없어요`}
-                description="쓴 돈을 기록하면 날짜별로 모아 보여 드려요."
-                action={
-                  <Button icon="plus" onClick={() => setDialog({ mode: 'add' })}>
-                    지출 추가
-                  </Button>
-                }
+                description="위의 [엑셀 올리기]로 뱅크샐러드 내역을 올리면 날짜별로 모아 보여 드려요."
               />
             ) : (
               <EmptyState

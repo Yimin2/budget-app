@@ -157,9 +157,9 @@ describe("'나' 찾기", () => {
     expect(box.ledger!.myLivingAccountId).toBeNull();
     expect(box.ledger!.meChoices).toEqual(['민구']);
     const chooser = await screen.findByRole('region', { name: '누가 나인지 골라 주세요' });
-    // 모두 합친 화면: 사람 고르기 · '(나)' 없이 '오늘 써도 되는 돈'
+    // 모두 합친 화면: 사람 고르기 · '(나)' 없이 모두 합친 항목별 생활비
     expect(screen.queryByText(/\(나\)/)).toBeNull();
-    expect(screen.getByRole('region', { name: '오늘 써도 되는 돈' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '항목별 생활비' })).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(chooser).getByRole('button', { name: '민구' }));
     });
