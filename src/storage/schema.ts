@@ -521,6 +521,8 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('bank', '은행', optText), c('accountNumber', '계좌번호', optText, ['계좌']),
       // 보낼 곳 (잔액 관리 안 함, 2026-11). 나중에 더한 열이라 빈 칸 = 통장
       c('payee', '보낼곳', yesFlag),
+      // 뱅크샐러드 자산현황에서 이은 통장 이름 (2026-12-09). 나중에 더한 열이라 빈 칸 = 잇지 않음
+      c('bankAsset', '뱅크샐러드통장', optText),
     ],
   },
   rules: {

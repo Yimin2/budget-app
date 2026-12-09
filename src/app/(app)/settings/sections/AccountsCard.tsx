@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { formatDateKo, formatWon, isPayeeAccount } from '@/domain';
+import { assetAccountChoices, formatDateKo, formatWon, isPayeeAccount } from '@/domain';
 import type { Account, AccountRole } from '@/domain/types';
 import { ACCOUNT_ROLE_ICON, Badge, Button, Card, ConfirmDialog, DateInput, Dialog, EmptyState, Field, ListRow, Money, MoneyInput, Select, TextInput, focusFirstInvalid } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
@@ -23,6 +23,8 @@ interface Draft {
   ownerEmail: string;
   bank: string;
   accountNumber: string;
+  /** 뱅크샐러드 자산현황에서 이은 통장 이름 ('' = 잇지 않음) */
+  bankAsset: string;
 }
 
 /** 통장: 이름 · 역할 · 주인(사람별 수입통장) · 시작 잔액/기준일 · 추가 · 지우기 */
@@ -37,6 +39,8 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
   const [advanced, setAdvanced] = useState(false);
   const advancedId = useId();
   const accounts = ledger.activeAccounts;
+  // 통장과 이을 수 있는 뱅크샐러드 자산현황 통장 (마지막으로 올린 자산현황)
+  const assetChoices = assetAccountChoices(ledger.data);
   const isShared = ledger.data.settings.kind === 'shared';
   const people = peopleOptions(ledger.data);
   // 사람별로 묶어 보여요: 나 → 다른 사람 → 함께
@@ -61,6 +65,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       ownerEmail: '',
       bank: '',
       accountNumber: '',
+      bankAsset: '',
     });
   }
   function openEdit(a: Account) {
@@ -78,6 +83,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       ownerEmail: a.ownerEmail ?? '',
       bank: a.bank ?? '',
       accountNumber: a.accountNumber ?? '',
+      bankAsset: a.bankAsset ?? '',
     });
   }
 
@@ -102,6 +108,8 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
       else delete next.bank;
       if (no) next.accountNumber = no;
       else delete next.accountNumber;
+      if (draft.bankAsset) next.bankAsset = draft.bankAsset;
+      else delete next.bankAsset;
       return next;
     };
     const balance = draft.openingBalance ?? 0;
@@ -126,7 +134,7 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
             // 새 통장: 지금 잔액 = 오늘 기준 시작 잔액
             const created = await ledger.addAccount({ ...owner, name, role: draft.role, openingBalance: balance });
             const withBank = bankInfo({ ...created, openingDate: ledger.today });
-            if (withBank.openingDate !== created.openingDate || withBank.bank || withBank.accountNumber) {
+            if (withBank.openingDate !== created.openingDate || withBank.bank || withBank.accountNumber || withBank.bankAsset) {
               await ledger.saveAccount(withBank);
             }
             if (owner.ownerEmail) await ledger.linkMemberAccount(owner.ownerEmail, created.id);
@@ -306,6 +314,9 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
               />
             </Field>
             {draft.id && accounts.find((x) => x.id === draft.id)?.payee ? null : (
+              <BankAssetField value={draft.bankAsset} choices={assetChoices} onChange={(v) => setDraft({ ...draft, bankAsset: v })} />
+            )}
+            {draft.id && accounts.find((x) => x.id === draft.id)?.payee ? null : (
             <Field
               label="지금 잔액"
               hint={
@@ -371,5 +382,30 @@ export function AccountsCard({ ledger }: { ledger: ReadyLedger }) {
         onCancel={() => setConfirmDelete(null)}
       />
     </Card>
+  );
+}
+
+/**
+ * 뱅크샐러드 자산현황의 통장과 잇기 (선택). 이으면 통장 잔액을 엑셀을 올릴 때마다 자산현황 금액으로 보여요.
+ * 잇지 않으면 지금처럼 기록으로 계산해요. 자산현황을 아직 안 올렸으면 안내만 보여요
+ */
+function BankAssetField({ value, choices, onChange }: { value: string; choices: { name: string; kind: string; amount: number }[]; onChange: (v: string) => void }) {
+  const options = [
+    { value: '', label: '잇지 않음 (기록으로 계산)' },
+    ...choices.map((c) => ({ value: c.name, label: `${c.name} · ${c.kind} · ${formatWon(c.amount)}` })),
+    ...(value && !choices.some((c) => c.name === value) ? [{ value, label: `${value} (최근 자산현황에 없음)` }] : []),
+  ];
+  return (
+    <Field
+      label="뱅크샐러드 통장"
+      optional
+      hint={
+        choices.length === 0 && !value
+          ? '뱅크샐러드 엑셀을 올리면 자산현황의 통장과 이을 수 있어요.'
+          : '이으면 잔액을 뱅크샐러드 자산현황 금액으로 보여요. 잇지 않으면 기록으로 계산해요.'
+      }
+    >
+      <Select value={value} onChange={onChange} options={options} disabled={choices.length === 0 && !value} />
+    </Field>
   );
 }
