@@ -76,3 +76,26 @@ describe('카테고리는 뱅크샐러드 분류만', () => {
     expect(planBankOnlyCategories(data)).toBeNull();
   });
 });
+
+describe('소분류', () => {
+  it('카테고리에서 쓴 적 있는 소분류를 많이 쓴 순으로', async () => {
+    const { knownSubcategories } = await import('./categories');
+    const ex = (categoryId: string, subcategory?: string, deleted = false) =>
+      ({ ...expense({ date: '2026-11-01', amount: 1000, accountId: 'acc-fixed', categoryId }), ...(subcategory ? { subcategory } : {}), deleted });
+    const list = [ex('c-food', '배달'), ex('c-food', '외식'), ex('c-food', '배달'), ex('c-food'), ex('c-cafe', '커피'), ex('c-food', '지움', true)];
+    expect(knownSubcategories(list, 'c-food')).toEqual(['배달', '외식']);
+    expect(knownSubcategories(list, null)).toEqual([]);
+  });
+
+  it('통계: 카테고리마다 소분류별 합계 (소분류가 없으면 빈 목록, 빈 소분류는 그 밖)', async () => {
+    const { groupByCategory } = await import('./stats');
+    const data = emptyLedger({ categories: [cat('c-food', '식비', 0), cat('c-cafe', '카페/간식', 1)] });
+    const ex = (categoryId: string, amount: number, subcategory?: string) =>
+      ({ ...expense({ date: '2026-11-01', amount, accountId: 'acc-fixed', categoryId }), ...(subcategory ? { subcategory } : {}) });
+    const rows = groupByCategory(data, [ex('c-food', 9000, '배달'), ex('c-food', 3000), ex('c-food', 5000, '외식'), ex('c-cafe', 4000)]);
+    expect(rows.map((r) => [r.name, r.amount, r.subs.map((x) => [x.name, x.amount])])).toEqual([
+      ['식비', 17000, [['배달', 9000], ['외식', 5000], ['그 밖', 3000]]],
+      ['카페/간식', 4000, []],
+    ]);
+  });
+});

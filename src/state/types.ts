@@ -82,6 +82,8 @@ export interface NewExpense {
   tripItem?: TripItem | null;
   /** 예외 (평소 지출 아님, PLAN 4-2): '평소 쓰는 돈' 계산에서 빼요. 잔액에는 그대로 들어가요 */
   excluded?: boolean;
+  /** 뱅크샐러드 소분류 (카테고리 안의 갈래). 비우면 없음 */
+  subcategory?: string;
 }
 /** 새 여행 · 여행 고치기 (PLAN 4-11): 이름 · 떠나는 날 · 돌아오는 날 · 총예산 · 항목 예산(선택) */
 export type NewTrip = TripInput;

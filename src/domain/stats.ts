@@ -172,7 +172,12 @@ export interface CategorySpend {
   name: string;
   amount: Won;
   count: number;
+  /** 뱅크샐러드 소분류별 (큰 순, 소분류가 빈 지출은 '그 밖'). 소분류가 하나도 없으면 빈 목록 */
+  subs: { name: string; amount: Won; count: number }[];
 }
+
+/** 소분류가 빈 지출의 묶음 이름 */
+export const NO_SUBCATEGORY = '그 밖';
 
 function categoryNames(data: LedgerData): Map<Id, string> {
   return new Map(data.categories.map((c) => [c.id, c.name]));
@@ -182,6 +187,7 @@ function categoryNames(data: LedgerData): Map<Id, string> {
 export function groupByCategory(data: LedgerData, expenses: Iterable<Expense>): CategorySpend[] {
   const names = categoryNames(data);
   const groups = new Map<string, CategorySpend>();
+  const subs = new Map<string, Map<string, { name: string; amount: Won; count: number }>>();
   for (const e of expenses) {
     const key = e.categoryId ?? '_none';
     const g = groups.get(key) ?? {
@@ -190,10 +196,24 @@ export function groupByCategory(data: LedgerData, expenses: Iterable<Expense>): 
       name: (e.categoryId ? names.get(e.categoryId) : undefined) ?? USUAL_NO_CATEGORY,
       amount: 0,
       count: 0,
+      subs: [],
     };
     g.amount += e.amount;
     g.count += 1;
     groups.set(key, g);
+    const subName = e.subcategory?.trim() || NO_SUBCATEGORY;
+    const bySub = subs.get(key) ?? new Map();
+    const sg = bySub.get(subName) ?? { name: subName, amount: 0, count: 0 };
+    sg.amount += e.amount;
+    sg.count += 1;
+    bySub.set(subName, sg);
+    subs.set(key, bySub);
+  }
+  for (const [key, g] of groups) {
+    const list = [...(subs.get(key)?.values() ?? [])].filter((x) => x.amount > 0);
+    g.subs = list.some((x) => x.name !== NO_SUBCATEGORY)
+      ? list.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ko'))
+      : [];
   }
   return [...groups.values()].filter((g) => g.amount > 0).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ko'));
 }

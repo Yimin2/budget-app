@@ -288,6 +288,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             amount: p.amount,
             accountId: p.accountId!,
             categoryId: p.categoryId,
+            subcategory: p.kind === 'expense' ? p.row.minor : undefined,
             memo: p.memo,
             paidBy: p.claim ? payer : null,
             tripId: p.claim ? p.tripId : null,
@@ -310,7 +311,10 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
       // 뱅크샐러드가 원본 (PLAN 0장): 전에 올린 줄이 바뀌었으면 엑셀 값으로 고치고, 없어진 줄은 지워요
       for (const u of plan.updates) {
         const old = data.expenses.find((e) => e.id === u.id && !e.deleted);
-        if (old) await ledger.updateExpense({ ...old, date: u.date, amount: u.amount, categoryId: u.categoryId, memo: u.memo });
+        if (old) {
+          const { subcategory: _was, ...rest } = old;
+          await ledger.updateExpense({ ...rest, date: u.date, amount: u.amount, categoryId: u.categoryId, memo: u.memo, ...(u.subcategory ? { subcategory: u.subcategory } : {}) });
+        }
       }
       const goneCount = gone.length > 0 ? await ledger.deleteExpenses(gone.map((e) => e.id)) : 0;
       // 금액만 달랐던 고정비 · 할부: 가계부 기록의 금액을 엑셀 금액으로 고쳐요

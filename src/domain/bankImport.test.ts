@@ -613,7 +613,16 @@ describe('뱅크샐러드가 원본 (PLAN 0장): 다시 올리면 고치고, 없
     const plan = buildBankPlan(planInput([rows[0]!, moved], data));
     expect(plan.existing).toBe(2);
     expect(plan.toRecord).toEqual([]);
-    expect(plan.updates).toEqual([{ id: moved.id, date: '2026-11-02', amount: 4500, categoryId: 'c-cafe', memo: '가짜카페 · 친구랑' }]);
+    expect(plan.updates).toEqual([{ id: moved.id, date: '2026-11-02', amount: 4500, categoryId: 'c-cafe', subcategory: '', memo: '가짜카페 · 친구랑' }]);
+  });
+
+  it('소분류도 뱅크샐러드대로: 소분류만 바뀌어도 고쳐요', () => {
+    const before = parse([{ date: '2026-11-01', amount: -9000, major: '식비', minor: '외식', content: '가짜식당' }])[0]!;
+    const after = parse([{ date: '2026-11-01', amount: -9000, major: '식비', minor: '배달', content: '가짜식당' }])[0]!;
+    const same = ledger({ expenses: [imported(before, { subcategory: '외식' })] });
+    expect(buildBankPlan(planInput([before], same)).updates).toEqual([]);
+    const plan = buildBankPlan(planInput([after], same));
+    expect(plan.updates).toMatchObject([{ id: after.id, categoryId: 'c-food', subcategory: '배달' }]);
   });
 
   it('올린 사람이 전에 올린 줄 중 이번 파일 기간 안에 없는 것은 지울 목록, 다른 사람 · 기간 밖 · 직접 적은 기록은 그대로', () => {

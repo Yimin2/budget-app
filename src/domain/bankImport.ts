@@ -1023,6 +1023,8 @@ export interface BankUpdate {
   date: ISODate;
   amount: Won;
   categoryId: Id | null;
+  /** 뱅크샐러드 소분류 ('' = 없음) */
+  subcategory: string;
   memo: string;
 }
 
@@ -1158,8 +1160,14 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       const old = expenseById.get(r.id);
       if (old && bankKind(r) !== 'income') {
         const categoryId = resolveBankCategory(r, categories);
-        const next: BankUpdate = { id: r.id, date: r.date, amount: Math.abs(r.amount), categoryId, memo: bankMemo(r) };
-        if (old.amount !== next.amount || (old.categoryId ?? null) !== next.categoryId || old.memo !== next.memo || old.date !== next.date) {
+        const next: BankUpdate = { id: r.id, date: r.date, amount: Math.abs(r.amount), categoryId, subcategory: r.minor.trim(), memo: bankMemo(r) };
+        if (
+          old.amount !== next.amount ||
+          (old.categoryId ?? null) !== next.categoryId ||
+          (old.subcategory ?? '') !== next.subcategory ||
+          old.memo !== next.memo ||
+          old.date !== next.date
+        ) {
           updates.push(next);
         }
       }

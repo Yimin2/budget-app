@@ -602,6 +602,8 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('tripId', '여행id', optStr), c('tripItem', '여행항목', tripItem),
       // 예외(평소 지출 아님, PLAN 4-2). 나중에 더한 열이라 빈 칸 = 평소 지출
       c('excluded', '예외', yesFlag),
+      // 뱅크샐러드 소분류 (2026-12-09). 나중에 더한 열이라 빈 칸 = 소분류 없음
+      c('subcategory', '소분류', optText),
     ],
   },
   monthEnds: {
