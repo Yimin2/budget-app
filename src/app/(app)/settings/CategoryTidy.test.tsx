@@ -74,11 +74,12 @@ describe('카테고리 숨기기', () => {
       </>,
     );
     await startDemo(h);
-    const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
+    const dialog = await screen.findByRole('dialog', { name: '이벤트 청구 기록' });
     const all = () => [
       ...within(dialog).getAllByRole('group', { name: /^카테고리/ }).flatMap((g) => within(g).queryAllByRole('button').map((b) => b.textContent)),
     ];
-    fireEvent.click(within(dialog).getByRole('button', { name: /더 보기 \(/ }));
+    const more = within(dialog).queryByRole('button', { name: /더 보기 \(/ });
+    if (more) fireEvent.click(more);
     expect(all()).toContain('카페/간식');
 
     fireEvent.click(within(card()).getByRole('button', { name: '카페/간식 정리하기 (합치기 · 숨기기)' }));

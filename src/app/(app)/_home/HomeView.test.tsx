@@ -34,26 +34,18 @@ async function renderHome(opts: { autoStart?: boolean } = {}) {
 }
 
 describe('HomeView — 체험 가계부', () => {
-  it('불러오는 동안 뼈대를 보여 주고, 다 불러오면 오늘 써도 되는 돈(하루씩 항목 합)을 크게 보여 줘요', async () => {
-    const h = await renderHome();
+  it('불러오는 동안 뼈대를 보여 주고, 다 불러오면 올린 날 · 항목별 생활비 · 숫자 세 칸. 오늘 써도 되는 돈 · 자주 쓰는 지출은 없어요', async () => {
+    await renderHome();
     expect(screen.getByText('11월 20일 금요일')).toBeTruthy();
-    const hero = await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
-    const living = h.probe.ledger!.living!;
-    expect(living.todayAvailable).toBeGreaterThan(0);
-    expect(within(hero).getByText(formatWon(living.todayAvailable))).toBeTruthy();
-    expect(within(hero).getByText(formatManShort(living.remaining))).toBeTruthy();
-    expect(within(hero).getByText(`${living.daysLeft}일 남음`)).toBeTruthy();
-    expect(within(hero).getByRole('progressbar', { name: '이번 달 생활비 사용' })).toBeTruthy();
-    // 사도 돼? 는 홈에서 빠졌어요 (+ 버튼에서)
-    expect(screen.queryByRole('link', { name: /사도 돼\? 확인하기/ })).toBeNull();
-    // 큰 숫자 = 하루에 나눠 쓰는 항목(식비·카페·교통)의 오늘 써도 되는 돈 합
-    const daily = living.items.filter((i) => i.spread === 'daily');
-    expect(daily.map((i) => i.name)).toEqual(['식비', '카페/간식', '교통']);
-    expect(living.todayAvailable).toBe(daily.reduce((s, i) => s + (i.todayAvailable ?? 0), 0));
-    expect(within(hero).getByText('식비 · 카페/간식 · 교통 합계')).toBeTruthy();
+    await screen.findByRole('region', { name: '항목별 생활비' });
+    expect(screen.queryByRole('region', { name: /써도 되는 돈/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: '자주 쓰는 지출' })).toBeNull();
+    const source = screen.getByTestId('home-source');
+    expect(source.textContent).toContain('아직 뱅크샐러드 엑셀을 올리지 않았어요');
+    expect(within(source).getByRole('link', { name: '엑셀 올리기' }).getAttribute('href')).toBe('/history?import=banksalad');
   });
 
-  it('항목별 생활비: 항목마다 막대 · 남은 돈 · 하루 항목은 오늘 써도 되는 돈', async () => {
+  it('항목별 생활비: 항목마다 막대 · 이번 달 남은 돈 (넘으면 넘은 돈을 경고 색으로)', async () => {
     const h = await renderHome();
     const card = await screen.findByRole('region', { name: '항목별 생활비' });
     const living = h.probe.ledger!.living!;
@@ -66,137 +58,34 @@ describe('HomeView — 체험 가계부', () => {
     expect(within(card).getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === 'false')).toHaveLength(living.items.length + 1);
     expect(card.querySelectorAll('.bar')).toHaveLength(living.items.length + 1);
     const food = living.items.find((i) => i.name === '식비')!;
-    const foodRow = itemRow(card, '식비');
-    expect(within(foodRow).getByText(formatWon(food.todayAvailable!))).toBeTruthy();
-    const shopRow = itemRow(card, '패션/쇼핑');
-    expect(within(shopRow).getByText('한 달 한도')).toBeTruthy();
+    expect(within(itemRow(card, '식비')).getByText(`남은 돈 ${formatManShort(food.monthBudget - food.spent)}`)).toBeTruthy();
+    expect(itemRow(card, '식비').textContent).not.toContain('오늘 써도 되는 돈');
     // 머리 링크는 예산이 아니라 이번 달 생활비 통장 내역 (예산 바꾸기는 예산 탭에서)
     expect(within(card).queryByRole('link', { name: /예산 바꾸기/ })).toBeNull();
     expect(within(card).getByRole('link', { name: /내역 보기/ }).getAttribute('href')).toBe(
       `/history?month=2026-11&account=${living.livingAccountId}`,
     );
-  });
 
-  it('하루 예산: 오늘 안 썼으면 써도 되는 돈만, 쓰면 오늘 쓴 돈과 함께, 넘으면 넘은 돈을 경고 색으로', async () => {
-    const h = await renderHome();
-    await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
-    const ledger = () => h.probe.ledger!;
-    const dailyIds = new Set(ledger().living!.items.filter((i) => i.spread === 'daily').map((i) => i.categoryId));
-    // 오늘 하루 항목 지출을 모두 지워 '0원' 상태로
-    for (const e of ledger().data!.expenses.filter((x) => x.date === '2026-11-20' && !x.deleted && dailyIds.has(x.categoryId))) {
-      await act(async () => {
-        await ledger().deleteExpense(e.id);
-      });
-    }
-    await waitFor(() => expect(ledger().living!.items.filter((i) => i.spread === 'daily').every((i) => i.spentToday === 0)).toBe(true));
-    let hero = screen.getByRole('region', { name: '오늘 써도 되는 돈' });
-    expect(within(hero).queryByText(/오늘 쓴 돈/)).toBeNull();
-    let card = screen.getByRole('region', { name: '항목별 생활비' });
-    const foodRow = () => itemRow(card, '식비');
-    expect(within(foodRow()).queryByText(/오늘 쓴 돈/)).toBeNull();
-    expect(within(foodRow()).getByText(/오늘 써도 되는 돈/)).toBeTruthy();
-
-    const food = ledger().living!.items.find((i) => i.name === '식비')!;
+    // 넘으면 '○ 넘었어요' (경고 색)
     await act(async () => {
-      await ledger().addExpense({ date: '2026-11-20', amount: 3_000, accountId: ledger().living!.livingAccountId!, categoryId: food.categoryId });
+      await h.probe.ledger!.addExpense({ date: '2026-11-20', amount: 900_000, accountId: living.livingAccountId!, categoryId: food.categoryId });
     });
-    hero = screen.getByRole('region', { name: '오늘 써도 되는 돈' });
-    expect(within(hero).getByText('오늘 쓴 돈').textContent).toContain('3,000원');
-    card = screen.getByRole('region', { name: '항목별 생활비' });
-    const after = ledger().living!.items.find((i) => i.name === '식비')!;
-    expect(foodRow().textContent).toContain(`오늘 쓴 돈 ${formatWon(3_000)}·써도 되는 돈 ${formatWon(after.todayAvailable!)}`);
-    // 다른 하루 항목(카페)은 안 썼으니 '오늘 써도 되는 돈'만
-    const cafeRow = itemRow(card, '카페/간식');
-    expect(within(cafeRow).queryByText(/오늘 쓴 돈/)).toBeNull();
-
-    // 넘으면 '오늘 ○원 넘었어요' (경고 색)
-    await act(async () => {
-      await ledger().addExpense({ date: '2026-11-20', amount: 500_000, accountId: ledger().living!.livingAccountId!, categoryId: food.categoryId });
-    });
-    card = screen.getByRole('region', { name: '항목별 생활비' });
-    const overItem = ledger().living!.items.find((i) => i.name === '식비')!;
-    expect(overItem.todayAvailable!).toBeLessThan(0);
-    const warn = within(foodRow()).getByText(`오늘 ${formatWon(-overItem.todayAvailable!)} 넘었어요`);
+    const over = h.probe.ledger!.living!.items.find((i) => i.name === '식비')!;
+    const warn = within(itemRow(screen.getByRole('region', { name: '항목별 생활비' }), '식비')).getByText(`${formatManShort(over.spent - over.monthBudget)} 넘었어요`);
     expect(warn.className).toMatch(/warn/);
-    expect(foodRow().textContent).toContain(`오늘 쓴 돈 ${formatWon(503_000)}`);
-  });
-
-  it('자주 쓰는 지출: 최근에 자주 쓴 지출을 칩으로, 누르면 그 자리에서 금액만 고쳐 오늘 날짜로 기록하고 되돌리기로 지워요', async () => {
-    const h = await renderHome();
-    await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
-    const section = screen.getByRole('region', { name: '자주 쓰는 지출' });
-    const chips = within(section).getAllByRole('button');
-    expect(chips.length).toBeGreaterThan(0);
-    expect(chips.length).toBeLessThanOrEqual(6);
-    // 가장 많이 쓴 커피가 맨 앞
-    expect(chips[0]!.getAttribute('aria-label')).toBe('커피 4,500원 기록하기');
-    const before = h.probe.ledger!.living!.spent;
-    const count = h.probe.ledger!.data!.expenses.length;
-
-    // 누르면 금액 팝업이 뜨고 가장 최근 금액이 들어 있어요
-    expect(chips[0]!.getAttribute('aria-haspopup')).toBe('dialog');
-    fireEvent.click(chips[0]!);
-    const dialog = await screen.findByRole('dialog', { name: '커피 기록' });
-    const input = within(dialog).getByLabelText('금액') as HTMLInputElement;
-    expect(input.value).toBe('4,500');
-    expect(document.activeElement).toBe(input);
-    expect(within(dialog).getByText(/카페\/간식 · .* · 오늘/)).toBeTruthy();
-    // 금액을 지우면 확인
-    fireEvent.change(input, { target: { value: '' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    expect(within(dialog).getByText('금액을 입력해 주세요')).toBeTruthy();
-    expect(h.probe.ledger!.data!.expenses).toHaveLength(count);
-
-    fireEvent.change(input, { target: { value: '5200' } });
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    });
-    await screen.findByText('커피 5,200원 기록했어요');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(h.probe.ledger!.living!.spent).toBe(before + 5_200));
-    const recorded = h.probe.ledger!.data!.expenses.find((e) => !e.id.startsWith('demo-') && e.memo === '커피');
-    expect(recorded).toMatchObject({ date: '2026-11-20', amount: 5_200, categoryId: 'demo-cat-cafe', accountId: h.probe.ledger!.myLivingAccountId });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-    });
-    await screen.findByText('기록을 되돌렸어요');
-    await waitFor(() => expect(h.probe.ledger!.living!.spent).toBe(before));
-    expect(h.probe.ledger!.data!.expenses.find((e) => e.id === recorded!.id)?.deleted).toBe(true);
-  });
-
-  it('자주 쓰는 지출 팝업: 취소 · Esc 로 닫고, 아무것도 기록하지 않아요', async () => {
-    const h = await renderHome();
-    await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
-    const section = screen.getByRole('region', { name: '자주 쓰는 지출' });
-    const chip = within(section).getByRole('button', { name: '커피 4,500원 기록하기' });
-    const count = h.probe.ledger!.data!.expenses.length;
-    fireEvent.click(chip);
-    const dialog = await screen.findByRole('dialog', { name: '커피 기록' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(chip);
-    await screen.findByRole('dialog', { name: '커피 기록' });
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(h.probe.ledger!.data!.expenses).toHaveLength(count);
   });
 });
 
 describe('HomeView — 새 가계부', () => {
   it('생활비를 안 정했으면 설정으로 안내하고, 빈 목록 문구를 보여 줘요', async () => {
     const h = await renderHome();
-    await screen.findByRole('region', { name: '오늘 써도 되는 돈' });
+    await screen.findByRole('region', { name: '항목별 생활비' });
     await act(async () => {
       await h.probe.session!.createLedger({ kind: 'shared', name: '새 가계부' });
     });
     const setup = await screen.findByRole('region', { name: '생활비 예산을 정해 주세요' });
     expect(within(setup).getByRole('link', { name: '생활비 정하기' }).getAttribute('href')).toBe('/budget#st-living');
     expect(screen.queryByRole('region', { name: '항목별 생활비' })).toBeNull();
-    // 기록이 없으면 자주 쓰는 지출은 짧은 안내만 (예전에 등록한 즐겨찾기는 쓰지 않아요)
-    const quick = screen.getByRole('region', { name: '자주 쓰는 지출' });
-    expect(within(quick).queryAllByRole('button')).toHaveLength(0);
-    expect(within(quick).getByText(/지출을 기록하면 자주 쓴 것을/)).toBeTruthy();
     expect(screen.queryByText(/이벤트통장이 .*모자라요/)).toBeNull();
   });
 
@@ -420,7 +309,7 @@ describe('HomeView — 항목별 생활비 달 넘겨 보기 (부부 예시 · �
     expect(within(itemRow(card, '식비')).getAllByText(formatManShort(food.monthBudget)).length).toBeGreaterThan(0);
     expect(within(card).getByRole('link', { name: /^내역 보기/ }).getAttribute('href')).toContain('month=2026-12');
     // 나머지 홈은 오늘 그대로예요
-    expect(screen.getByRole('region', { name: /써도 되는 돈/ })).toBeTruthy();
+    expect(screen.getByTestId('home-source')).toBeTruthy();
   });
 
   it('지난 기록이 없으면 가계부를 만든 이번 달이 가장 앞이라 이전 달 단추가 꺼져요', async () => {

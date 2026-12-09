@@ -9,7 +9,6 @@ import type { ReadyLedger } from '../../_components';
 import { TripDailyCard } from './TripDailyCard';
 import { TripView } from './TripScreen';
 import { dailySummaryText, dayRowLabel, itemBudgetHint, itemLineText, newestFirst, projectionNote, remainingText, spendTone, tripPhaseText } from './selectors';
-import { recordChoiceOf } from '../../_components/__tests__/recordChoice';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -60,11 +59,11 @@ describe('여행 화면', () => {
     expect(itemRow('숙박').className).not.toMatch(/tone/);
   });
 
-  it('지출 기록: 여행과 이벤트통장을 골라 두고, 기록하면 여행에 묶여요', async () => {
+  it('청구 기록: 여행을 골라 두고 개인 돈으로 낸 이벤트 청구로, 기록하면 여행에 묶여요', async () => {
     const h = await renderTrip('demo-trip-jeju');
-    fireEvent.click(await screen.findByRole('button', { name: '지출 기록' }));
-    const dialog = await screen.findByRole('dialog', { name: '지출 기록' });
-    expect(recordChoiceOf(dialog)).toBe('이벤트');
+    fireEvent.click(await screen.findByRole('button', { name: '청구 기록' }));
+    const dialog = await screen.findByRole('dialog', { name: '이벤트 청구 기록' });
+    expect((within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }) as HTMLInputElement).checked).toBe(true);
     expect((within(dialog).getByRole('combobox', { name: /^여행/ }) as HTMLSelectElement).value).toBe('demo-trip-jeju');
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '60000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '투어' }));

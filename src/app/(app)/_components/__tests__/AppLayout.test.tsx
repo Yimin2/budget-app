@@ -60,7 +60,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(within(dock).getAllByRole('link').map((a) => a.textContent)).toEqual(['홈', '내역', '이벤트', '예산', '자산']);
     // + 기록은 하단 메뉴 밖, 오른쪽 아래 떠 있는 버튼
     expect(within(dock).queryByRole('button')).toBeNull();
-    expect((document.querySelector('.fab') as HTMLElement).getAttribute('aria-label')).toBe('기록');
+    expect((document.querySelector('.fab') as HTMLElement).getAttribute('aria-label')).toBe('청구');
     // 설정은 메뉴가 아니라 내 정보 버튼 (모바일 머리 · 사이드바 아래)
     expect(within(dock).queryByRole('link', { current: 'page' })).toBeNull();
     // 모바일 머리 오른쪽은 설정 톱니바퀴 하나, 사이드바 아래는 내 정보 버튼
@@ -102,7 +102,7 @@ describe('앱 틀 (app)/layout', () => {
     expect(within(dock).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['내역']);
   });
 
-  it('+ 기록: 지출 기록 · 사도 돼? · 이체 기록 중에서 골라요', async () => {
+  it('+ 청구: 이벤트 청구 기록 창이 바로 열려요', async () => {
     nav.pathname = '/history';
     const h = renderApp(
       <AppLayout>
@@ -114,30 +114,20 @@ describe('앱 틀 (app)/layout', () => {
       document.querySelector('.fab') as HTMLElement,
       document.querySelector('.side-create') as HTMLElement,
     ];
-    expect(sidePlus.getAttribute('aria-label')).toBe('기록');
+    expect(sidePlus.getAttribute('aria-label')).toBe('청구');
     expect(dockPlus.getAttribute('aria-expanded')).toBe('false');
 
-    // + → 바로 지출 기록 창 (위쪽 탭: 지출 · 사도 돼? · 이체)
+    // + → 바로 이벤트 청구 기록 창 (일상 지출은 뱅크샐러드 엑셀로, 사도 돼? · 이체 탭 없음)
     fireEvent.click(dockPlus);
-    let dialog = screen.getByRole('dialog', { name: '지출 기록' });
+    screen.getByRole('dialog', { name: '이벤트 청구 기록' });
     expect(dockPlus.getAttribute('aria-expanded')).toBe('true');
-    const kinds = within(dialog).getByRole('radiogroup', { name: '무엇을 기록할까요' });
-    expect(within(kinds).getAllByRole('radio').map((b) => b.textContent)).toEqual(['지출', '사도 돼?', '이체']);
-    expect(within(kinds).getByRole('radio', { name: '지출' }).getAttribute('aria-checked')).toBe('true');
-
-    // 이체 탭 → 이체 기록 창
-    fireEvent.click(within(kinds).getByRole('radio', { name: '이체' }));
-    dialog = screen.getByRole('dialog', { name: '이체 기록' });
-    expect(screen.queryByRole('dialog', { name: '지출 기록' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: '무엇을 기록할까요' })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '이체 기록' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    // 사이드바 '+ 기록'도 같은 창, 사도 돼? 탭 → /check
+    // 사이드바 '+ 청구'도 같은 창
     fireEvent.click(sidePlus);
-    dialog = screen.getByRole('dialog', { name: '지출 기록' });
-    fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: '무엇을 기록할까요' })).getByRole('radio', { name: '사도 돼?' }));
-    expect(nav.router.push).toHaveBeenCalledWith('/check');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    screen.getByRole('dialog', { name: '이벤트 청구 기록' });
     expect(current(h).session.status).toBe('signedIn');
   });
 

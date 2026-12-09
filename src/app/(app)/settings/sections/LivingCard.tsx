@@ -363,7 +363,7 @@ export function LivingCard({ ledger, accountId: onlyAccountId, extras = false }:
           icon="wallet"
           headingLevel={3}
           title="생활비 예산이 없어요"
-          description="식비·카페·교통처럼 항목마다 한 달 예산을 정하면 오늘 써도 되는 돈과 ‘사도 돼?’를 알려 드려요."
+          description="식비·카페·교통처럼 항목마다 한 달 예산을 정하면 홈에서 항목마다 남은 돈을 보여 드려요."
         />
       ) : (
         <ul className="list">

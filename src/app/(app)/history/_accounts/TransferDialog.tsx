@@ -20,7 +20,7 @@ export interface TransferDialogProps {
   /** 이체면 보내는 통장, 수입이면 받는 통장으로 미리 골라 둬요 */
   accountId?: Id | null;
   onClose: () => void;
-  /** 창 맨 위에 둘 '지출 · 사도 돼? · 이체' 탭 (+ 버튼으로 열었을 때) */
+  /** 창 맨 위에 둘 탭 (지금은 쓰지 않아요) */
   kindSwitch?: ReactNode;
 }
 

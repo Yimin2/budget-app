@@ -1,24 +1,24 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ledgerPeople, eventMonthBudget, formatDateKo, hasLivingBudget } from '@/domain';
+import Link from 'next/link';
+import { ledgerPeople, eventMonthBudget, formatDateKo, formatShortDate, hasLivingBudget, lastBankUpload } from '@/domain';
 import { useLedger, useSession } from '@/state';
-import { AvatarGroup, PageHeader, WIDE_QUERY, cx, useMediaQuery } from '@/ui';
+import { AvatarGroup, PageHeader, SegmentedControl, WIDE_QUERY, cx, useMediaQuery } from '@/ui';
 import { LedgerSwitcher } from '../_components';
 import { HomeSkeleton, useLedgerFallback } from './LedgerGate';
 import styles from './home.module.css';
-import { MeChooser, TodayCard } from './TodayCard';
+import { MeChooser } from './MeChooser';
 import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
-import { QuickSuggestions } from './QuickSuggestions';
 import { SendCard } from './SendCard';
 import { MonthEndCard } from '../_components/MonthEndCard';
 import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
 import { MoneyFlowCard } from './MoneyFlowCard';
 
 /**
- * 홈 '/' 대시보드 (2026-12): 숫자 네 칸(오늘 써도 되는 돈 · 이번 달 쓴 돈 · 남을 돈 예상 · 순자산) · 자주 쓰는 지출 ·
- * 항목별 생활비(+ 이벤트 한 줄) · 오늘 보낼 돈 · 챙길 것 · 돈 흐름 · 12개월 들어온 돈 · 나간 돈 · 자산 · 대출.
- * 사도 돼? 는 + 버튼, 최근 지출은 내역 탭에서 봐요
+ * 홈 '/' 대시보드: 일상 지출의 원본은 뱅크샐러드라 (PLAN 0장) 홈은 한눈에 보기만 해요.
+ * 뱅크샐러드를 마지막으로 올린 날 · 누구 생활비 → 항목별 생활비(+ 이벤트 한 줄, 가운데) → 숫자 세 칸(이번 달 쓴 돈 · 남을 돈 예상 · 순자산) →
+ * 오늘 보낼 돈 · 챙길 것 → 돈 흐름 · 12개월 · 자산 · 대출. 최근 지출은 내역 탭에서 봐요
  */
 export function HomeView() {
   const ledger = useLedger();
@@ -68,14 +68,14 @@ function HomeBody() {
   const targetId = viewId ?? ledger.myLivingAccountId;
   const selected = multi && targetId ? (views.find((v) => v.accountId === targetId) ?? views[0]!) : null;
   const living = selected ? selected.status : ledger.living;
-  const person = selected ? { view: selected, isMe: selected.accountId === ledger.myLivingAccountId } : null;
   // 항목별 생활비 맨 아래 '이벤트' 줄: 이번 달 이벤트통장 쓴 돈 / 적립액
   const event = useMemo(
     () => (ledger.data && ledger.settlement ? eventMonthBudget(ledger.data, ledger.settlement, ledger.today) : null),
     [ledger.data, ledger.settlement, ledger.today],
   );
 
-  const showItems = !!living && living.items.length > 0 && (!multi || !!selected);
+  // 누가 나인지 고르기 전(사람별인데 고른 사람 없음)에는 모두 합친 항목별 생활비
+  const showItems = !!living && living.items.length > 0;
   const items = showItems ? (
     <LivingItemsCard
       key={`items-${selected?.accountId ?? ''}`}
@@ -92,31 +92,26 @@ function HomeBody() {
   const trend = <TrendCard key="trend" className={styles.oTrend} />;
   const assets = <AssetsCard key="assets" className={styles.oAssets} />;
 
-  // 대시보드 (2026-12): 맨 위 숫자 네 칸 → 자주 쓰는 지출 → 보낼 돈 · 챙길 것 → 항목별 생활비 → 돈 흐름 → 12개월 → 자산 · 대출.
-  // 넓은 화면(1280px 이상)은 아래를 두 칸으로: 왼쪽(넓게) = 항목별 생활비 · 돈 흐름 · 12개월, 오른쪽 = 보낼 돈 · 챙길 것 · 자산 · 대출.
+  // 폰: 올린 날 → 항목별 생활비 → 숫자 세 칸 → 보낼 돈 · 챙길 것 → (접힘) 돈 흐름 · 12개월 · 자산 · 대출.
+  // 넓은 화면(1280px 이상)은 숫자 칸 아래를 두 칸으로: 왼쪽(넓게) = 항목별 생활비 · 돈 흐름 · 12개월, 오른쪽 = 보낼 돈 · 챙길 것 · 자산 · 대출.
   // 탭 순서 = 보이는 순서가 되게 넓이에 따라 DOM 을 바꿔요
   return (
     <>
       {ledger.meChoices.length > 0 ? <MeChooser names={ledger.meChoices} /> : null}
+      <SourceBar
+        views={multi ? views : []}
+        value={selected?.accountId ?? null}
+        myAccountId={ledger.myLivingAccountId}
+        onPick={setViewId}
+      />
+      {living && hasLivingBudget(living) ? null : <LivingSetupCard />}
+      {wide ? null : items}
       <div className={styles.kpis}>
-        {living && hasLivingBudget(living) ? (
-          <TodayCard
-            living={living}
-            person={person}
-            views={multi ? views : []}
-            myAccountId={ledger.myLivingAccountId}
-            household={multi ? ledger.living : null}
-            onPick={setViewId}
-          />
-        ) : (
-          <LivingSetupCard />
-        )}
         <SpentTile className={styles.kSpent} />
         <LeftoverTile className={styles.kLeft} />
         <NetWorthTile className={styles.kNet} />
       </div>
       <MonthEndCard className={styles.oMonthEnd} />
-      <QuickSuggestions />
       {wide ? (
         <>
           <div className={cx(styles.col, styles.colMain)}>
@@ -134,7 +129,6 @@ function HomeBody() {
         <>
           {send}
           {todo}
-          {items}
           {/* 폰은 길어서 돈 흐름 · 12개월 · 자산은 접어 두고 눌러서 펼쳐요 */}
           <details className={styles.more}>
             <summary className={styles.moreSummary}>돈 흐름 · 12개월 · 자산 · 대출 보기</summary>
@@ -147,6 +141,50 @@ function HomeBody() {
         </>
       )}
     </>
+  );
+}
+
+/**
+ * 맨 위 한 줄: 뱅크샐러드 엑셀을 마지막으로 올린 날(내 것, 없으면 누구든) + [엑셀 올리기] 링크, 사람별 생활비면 누구 것을 볼지
+ */
+function SourceBar({
+  views,
+  value,
+  myAccountId,
+  onPick,
+}: {
+  views: { accountId: string; name: string }[];
+  value: string | null;
+  myAccountId: string | null;
+  onPick: (accountId: string) => void;
+}) {
+  const ledger = useLedger();
+  const data = ledger.data;
+  const upload = data ? (lastBankUpload(data, ledger.mySpenderKey) ?? lastBankUpload(data)) : null;
+  return (
+    <div className={styles.oSource} data-testid="home-source">
+      <p className={styles.sourceLine}>
+        {upload ? (
+          <>
+            {upload.to ? <>뱅크샐러드 내역 <strong>{formatShortDate(upload.to)}</strong>까지 · </> : null}{formatShortDate(upload.at)}에 올렸어요
+          </>
+        ) : (
+          '아직 뱅크샐러드 엑셀을 올리지 않았어요'
+        )}{' '}
+        <Link href="/history?import=banksalad" className={styles.sourceLink}>
+          엑셀 올리기
+        </Link>
+      </p>
+      {views.length > 1 && value ? (
+        <SegmentedControl<string>
+          ariaLabel="누구 생활비를 볼까요"
+          block
+          value={value}
+          onChange={onPick}
+          options={views.map((v) => ({ value: v.accountId, label: v.accountId === myAccountId ? `${v.name} (나)` : v.name }))}
+        />
+      ) : null}
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function startDemo(page: Page) {
   await page.goto('/start');
   await page.getByRole('button', { name: '체험해 보기' }).click();
-  await expect(page.getByText('오늘 내가 써도 되는 돈')).toBeVisible();
+  await expect(page.getByTestId('home-source')).toBeVisible();
 }
 
 const SCREENS: { path: string; heading: string }[] = [
@@ -52,30 +52,18 @@ test('모든 화면이 오류 없이 열리고 옆으로 넘치지 않아요', a
   expect(errors).toEqual([]);
 });
 
-test('자주 쓰는 지출: 누르면 금액 팝업이 뜨고, 기록하면 되돌릴 수 있어요', async ({ page }) => {
+test('[+] 를 누르면 바로 이벤트 청구 기록이 열리고, 기록하면 되돌릴 수 있어요', async ({ page }) => {
   await startDemo(page);
-  const today = page.getByRole('region', { name: '오늘 내가 써도 되는 돈' });
-  const before = await today.innerText();
-  const chip = page.getByRole('region', { name: '자주 쓰는 지출' }).getByRole('button', { name: /원 기록하기$/ }).first();
-  const label = (await chip.getAttribute('aria-label'))!.replace(' 기록하기', '');
-  await chip.click();
-  const form = page.getByRole('dialog', { name: `${label.replace(/ [\d,]+원$/, '')} 기록` });
-  await expect(form.getByLabel('금액')).toBeVisible();
-  await form.getByRole('button', { name: '기록하기' }).click();
-  await expect(page.getByText(`${label} 기록했어요`)).toBeVisible();
-  await expect.poll(() => today.innerText()).not.toBe(before);
+  await page.getByRole('button', { name: '청구', exact: true }).last().click();
+  const dialog = page.getByRole('dialog', { name: '이벤트 청구 기록' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: /개인 돈으로 냈어요/ })).toBeChecked();
+  await dialog.getByLabel('금액').fill('12000');
+  await dialog.getByLabel(/내용/).fill('스모크 청구');
+  await dialog.getByRole('button', { name: '기록하기' }).click();
+  await expect(page.getByText(/^스모크 청구 12,000원 기록했어요/)).toBeVisible();
   await page.getByRole('button', { name: '되돌리기' }).click();
   await expect(page.getByText('기록을 되돌렸어요')).toBeVisible();
-  await expect.poll(() => today.innerText()).toBe(before);
-});
-
-test('[+] 를 누르면 바로 지출 기록이 열리고, 위쪽 탭으로 이체로 바꿔요', async ({ page }) => {
-  await startDemo(page);
-  await page.getByRole('button', { name: '기록', exact: true }).last().click();
-  const dialog = page.getByRole('dialog', { name: '지출 기록' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio', { name: '이체' }).click();
-  await expect(page.getByRole('dialog', { name: '이체 기록' })).toBeVisible();
 });
 
 test('없는 주소는 안내 화면을 보여 줘요', async ({ page }) => {
