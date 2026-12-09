@@ -2,7 +2,7 @@
  * 카테고리 순서 — 사용자가 정한 순서(order)를 모든 화면이 따른다 (기록 · 사도 돼? · 내역 필터 · 생활비 항목 · 홈).
  * 지우지 않은 카테고리를 order → 처음 나온 순서로 줄 세운다
  */
-import type { Category, Id } from './types';
+import type { Category, Expense, Id } from './types';
 
 /** 지우지 않은 카테고리, 순서대로 */
 export function orderedCategories(categories: Category[]): Category[] {
@@ -239,3 +239,15 @@ export function findCategoryByName<C extends Pick<Category, 'name' | 'deleted' |
 export const TRAVEL_CATEGORY_NAMES = ['여행/숙박', '여행'] as const;
 /** 경조사 · 명절 · 선물 카테고리 (뱅크샐러드 '경조/선물', 예전 이름들) */
 export const OCCASION_CATEGORY_NAMES = ['경조/선물', '경조사', '명절', '선물'] as const;
+
+/** 이 카테고리에서 쓴 적 있는 뱅크샐러드 소분류 (많이 쓴 순, 같으면 이름 순). 엑셀에서 들어온 소분류가 곧 목록이에요 */
+export function knownSubcategories(expenses: readonly Pick<Expense, 'categoryId' | 'subcategory' | 'deleted'>[], categoryId: Id | null): string[] {
+  if (!categoryId) return [];
+  const count = new Map<string, number>();
+  for (const e of expenses) {
+    const name = e.subcategory?.trim();
+    if (e.deleted || e.categoryId !== categoryId || !name) continue;
+    count.set(name, (count.get(name) ?? 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).map(([n]) => n);
+}

@@ -284,6 +284,8 @@ export interface Expense {
    * 잔액 · 다른 합계에는 그대로 쓴 돈으로 들어간다. 시트 '예외' 칸이 '예'이면 true, 빈 칸이면 없음(= 평소 지출)
    */
   excluded?: boolean;
+  /** 뱅크샐러드 소분류 (식비 › 배달의 '배달'). 카테고리(대분류) 안의 갈래. 빈 칸 = 없음 */
+  subcategory?: string;
   author: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CLAIM_ACCOUNT_ERROR, TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, recordChoiceOf, formatShortDate, formatWon,
-  isAutoFixedRecord, isClaimSettled, linkableTrips, tripItemForCategory, tripPeriodText,
+  isAutoFixedRecord, isClaimSettled, knownSubcategories, linkableTrips, tripItemForCategory, tripPeriodText,
 } from '@/domain';
 import type { Category, Expense, Id, ISODate, TripItem } from '@/domain/types';
 import { useLedger, useSession } from '@/state';
@@ -109,6 +109,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   const [accountTouched, setAccountTouched] = useState(editing || !!initial?.accountId);
   const formRef = useRef<HTMLFormElement>(null);
   const [memo, setMemo] = useState(expense?.memo ?? '');
+  const [subcategory, setSubcategory] = useState(expense?.subcategory ?? '');
   const [eventId, setEventId] = useState<string>(expense?.eventId ?? '');
   const [markDone, setMarkDone] = useState(true);
   const [tripId, setTripId] = useState<string>(expense?.tripId ?? initial?.tripId ?? '');
@@ -152,9 +153,15 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   }, [step, stepChanged, uid]);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
+  // 이 카테고리의 뱅크샐러드 소분류 (지금 값이 목록에 없으면 앞에 붙여요)
+  const subOptions = useMemo(() => {
+    const list = knownSubcategories(data?.expenses ?? [], categoryId);
+    return subcategory && !list.includes(subcategory) ? [subcategory, ...list] : list;
+  }, [data, categoryId, subcategory]);
   const autoAccount = !accountTouched && !!accountId;
 
   function pickCategory(id: Id | null) {
+    if (id !== categoryId) setSubcategory('');
     setCategoryId(id);
     if (tripId && !tripItemTouched) setTripItem(tripItemForCategory(categories.find((c) => c.id === id)?.name));
     if (accountTouched) return;
@@ -227,6 +234,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
           tripId: tripId || null,
           tripItem: tripId ? tripItem : null,
           excluded: excluded ? true : undefined,
+          subcategory: subcategory.trim() || undefined,
         };
         await ledger.updateExpense(next);
         toast.success('지출을 고쳤어요');
@@ -245,6 +253,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
         tripId: tripId || null,
         tripItem: tripId ? tripItem : null,
         ...(excluded ? { excluded: true } : {}),
+        ...(subcategory.trim() ? { subcategory: subcategory.trim() } : {}),
       });
       let completed = false;
       if (eventId && !tripId && markDone) {
@@ -585,6 +594,17 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
             disabled={!!saving}
           />
         </fieldset>
+
+        {subOptions.length > 0 ? (
+          <Field label="소분류" optional hint="뱅크샐러드 소분류예요. 엑셀에서 들어온 소분류 중에서 골라요.">
+            <Select
+              value={subcategory}
+              onChange={setSubcategory}
+              options={[{ value: '', label: '없음' }, ...subOptions.map((n) => ({ value: n, label: n }))]}
+              disabled={!!saving}
+            />
+          </Field>
+        ) : null}
 
         {choicePath && paidBy === null ? (
           <RecordAccountField

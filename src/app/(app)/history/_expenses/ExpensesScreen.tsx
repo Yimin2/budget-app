@@ -467,7 +467,8 @@ function ExpenseRow({ expense, category, account, spender, spenderAlt, badges, o
   const claimKind = badges.find((b) => CLAIM_KINDS.has(b.kind))?.kind ?? null;
   const claimChanged = useChanged(claimKind);
   const memo = expense.memo.trim();
-  const catName = category?.name ?? null;
+  // 뱅크샐러드처럼 '대분류 › 소분류'
+  const catName = category ? (expense.subcategory ? `${category.name} › ${expense.subcategory}` : category.name) : null;
   const accName = account ? account.name : '지운 통장';
   const title = memo || catName || '지출';
   const sub = [spender.name, memo ? catName : null, accName].filter(Boolean).join(' · ');

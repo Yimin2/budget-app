@@ -67,6 +67,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         ...claim,
         ...trip,
         ...(input.excluded ? { excluded: true } : {}),
+        ...(input.subcategory?.trim() ? { subcategory: input.subcategory.trim() } : {}),
       };
       try {
         await insertRows('expenses', [row], '지출을 기록하지 못했어요');
@@ -125,6 +126,7 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
           ...claim,
           ...trip,
           ...(input.excluded ? { excluded: true } : {}),
+          ...(input.subcategory?.trim() ? { subcategory: input.subcategory.trim() } : {}),
         };
         rows.push(row);
         if (payer) work = { ...work, expenses: [...work.expenses, row] };

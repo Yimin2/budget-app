@@ -344,6 +344,18 @@ function CategoryDetails({ data, month, all }: { data: LedgerData; month: YearMo
       ) : (
         <p className={styles.note}>{who ? `${who} 이 달에 쓴 돈이 없어요` : '이 달에 쓴 돈이 없어요'}</p>
       )}
+      {rows.some((r) => r.subs.length > 0) ? (
+        <ul className={styles.subList} aria-label="소분류별 쓴 돈" data-testid="stats-subcategories">
+          {rows
+            .filter((r) => r.subs.length > 0)
+            .map((r) => (
+              <li key={r.key}>
+                <span className={styles.subCat}>{r.name}</span>
+                <span className={styles.subItems}>{r.subs.map((x) => `${x.name} ${man(x.amount)}`).join(' · ')}</span>
+              </li>
+            ))}
+        </ul>
+      ) : null}
       <p className={styles.note}>
         생활비 · 고정비 · 용돈 · 이벤트통장까지 그달의 모든 지출이에요. 큰 5개 말고는 기타로 묶어요. 사람은 실제로 쓴 사람(개인 돈으로 낸 사람 · 통장 주인)으로 나눠요.
       </p>
