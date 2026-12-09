@@ -9,6 +9,7 @@ import {
   type BankFilter, type BankMatch, type BankOverlap, type BankParseResult, type BankPeriod, type BankPeriodReason, type BankPlanRow, type BankRule, type Id,
   type PersonRef, type RecordChoice, type YearMonth,
 } from '@/domain';
+import { useSession } from '@/state';
 import { Badge, Button, Chip, ChipGroup, Field, Icon, ProgressBar, SegmentedControl, Select, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { readWorkbook } from './readWorkbook';
@@ -96,6 +97,10 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   const [page, setPage] = useState(0);
   const [showRemembered, setShowRemembered] = useState(false);
   const [saveAssets, setSaveAssets] = useState(true);
+  /** 뱅크샐러드에서 없어진 기록을 지울지 (기본 지움, PLAN 0장) */
+  const [dropGone, setDropGone] = useState(true);
+  const session = useSession();
+  const author = session.user?.email ?? 'demo';
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const savingRef = useRef(false);
@@ -127,6 +132,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
       parsed
         ? buildBankPlan({
             rows,
+            author,
             data,
             filter,
             period,
@@ -148,7 +154,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
             skipped: prefs?.skipped ?? [],
           })
         : null,
-    [parsed, rows, data, filter, period, includeSimilar, keepBoth, mergeAmount, map, merchants, knownMerchants, categoryOverrides, accounts, choiceOverrides, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
+    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, map, merchants, knownMerchants, categoryOverrides, accounts, choiceOverrides, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
   );
 
   const allRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
@@ -167,6 +173,7 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   const incomeRows = useMemo(() => rows.filter((r) => bankKind(r) === 'income' && !bankGroup(r)).length, [rows]);
 
   function reset() {
+    setDropGone(true);
     setGroups(new Set());
     setIncludeIncome(false);
     setIncludeSimilar(false);
@@ -294,7 +301,8 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   async function record() {
     if (!plan || !parsed || savingRef.current) return;
     const list = plan.toRecord;
-    if (list.length === 0 && plan.fixes.length === 0) return;
+    const gone = dropGone ? plan.gone : [];
+    if (list.length === 0 && plan.fixes.length === 0 && plan.updates.length === 0 && gone.length === 0) return;
     if (list.some((p) => !p.accountId)) {
       setSaveError(
         list.some((p) => p.kind === 'income' && !p.accountId)
@@ -345,6 +353,12 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
         );
       }
       setProgress({ done: total, total });
+      // 뱅크샐러드가 원본 (PLAN 0장): 전에 올린 줄이 바뀌었으면 엑셀 값으로 고치고, 없어진 줄은 지워요
+      for (const u of plan.updates) {
+        const old = data.expenses.find((e) => e.id === u.id && !e.deleted);
+        if (old) await ledger.updateExpense({ ...old, date: u.date, amount: u.amount, categoryId: u.categoryId, memo: u.memo });
+      }
+      const goneCount = gone.length > 0 ? await ledger.deleteExpenses(gone.map((e) => e.id)) : 0;
       // 금액만 달랐던 고정비 · 할부: 가계부 기록의 금액을 엑셀 금액으로 고쳐요
       for (const f of plan.fixes) {
         const old = data.expenses.find((e) => e.id === f.id && !e.deleted);
@@ -365,7 +379,17 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
         nextBankMerchants(merchants, plan, categoryOverrides),
       );
       const expenseIds = written;
-      toast.success(`${bankCount(list.length)}을 기록했어요${assetCount > 0 ? ` · 자산 현황 ${assetCount}개 저장` : ''}`, {
+      // '2건을 기록하고 1건을 고치고 1건을 지웠어요'
+      const verbs = [
+        list.length > 0 ? [`${bankCount(list.length)}을 기록`, '했어요'] : null,
+        plan.updates.length > 0 ? [`${bankCount(plan.updates.length)}을 고`, '쳤어요'] : null,
+        goneCount > 0 ? [`${bankCount(goneCount)}을 지`, '웠어요'] : null,
+      ].filter((v): v is string[] => v !== null);
+      const sentence =
+        verbs.length === 0
+          ? '금액을 고쳤어요'
+          : verbs.map(([stem, end], i) => (i === verbs.length - 1 ? `${stem}${end}` : `${stem}${end === '했어요' ? '하고' : end === '쳤어요' ? '치고' : '우고'}`)).join(' ');
+      toast.success(`${sentence}${assetCount > 0 ? ` · 자산 현황 ${assetCount}개 저장` : ''}`, {
         action: {
           label: '되돌리기',
           onClick: () => {
@@ -571,8 +595,21 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
           <section className={styles.section} aria-label="건너뛰는 줄">
             {plan.existing > 0 ? (
               <p className={styles.skipLine}>
-                <Badge tone="neutral">이미 있음</Badge> {bankCount(plan.existing)} · 지난번에 올린 줄이라 건너뛰어요
+                <Badge tone="neutral">이미 있음</Badge> {bankCount(plan.existing - plan.updates.length)} · 지난번에 올린 그대로라 건너뛰어요
               </p>
+            ) : null}
+            {plan.updates.length > 0 ? (
+              <p className={styles.skipLine}>
+                <Badge tone="info">바뀐 줄</Badge> {bankCount(plan.updates.length)} · 뱅크샐러드에서 바뀐 금액 · 분류 · 내용으로 고쳐요
+              </p>
+            ) : null}
+            {plan.gone.length > 0 ? (
+              <div className={styles.skipLine}>
+                <Badge tone="warning">없어진 기록</Badge> {bankCount(plan.gone.length)} · 전에 올렸는데 이번 파일에 없어요 (뱅크샐러드에서 지운 줄)
+                <Chip selected={dropGone} onClick={() => setDropGone((v) => !v)}>
+                  {dropGone ? '지울게요' : '그대로 둘게요'}
+                </Chip>
+              </div>
             ) : null}
             {plan.similar > 0 ? (
               <div className={styles.rules} data-testid="bank-overlaps">
@@ -807,8 +844,12 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
                 {plan.toRecord.filter((p) => p.claim).length > 0 ? `개인 돈 ${bankCount(plan.toRecord.filter((p) => p.claim).length)} · ` : ''}
                 되돌릴 수 있어요
               </span>
-              <Button icon="check" onClick={() => void record()} loading={!!progress} disabled={!!progress || (plan.toRecord.length === 0 && plan.fixes.length === 0)}>
-                {plan.toRecord.length === 0 && plan.fixes.length > 0 ? `금액 ${bankCount(plan.fixes.length)} 고치기` : `${bankCount(plan.toRecord.length)} 기록하기`}
+              <Button icon="check" onClick={() => void record()} loading={!!progress} disabled={!!progress || (plan.toRecord.length === 0 && plan.fixes.length === 0 && plan.updates.length === 0 && (!dropGone || plan.gone.length === 0))}>
+                {plan.toRecord.length > 0
+                  ? `${bankCount(plan.toRecord.length)} 기록하기`
+                  : plan.updates.length + (dropGone ? plan.gone.length : 0) > 0
+                    ? `${bankCount(plan.updates.length + (dropGone ? plan.gone.length : 0))} 맞추기`
+                    : `금액 ${bankCount(plan.fixes.length)} 고치기`}
               </Button>
             </div>
           </section>
