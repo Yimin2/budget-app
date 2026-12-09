@@ -3,8 +3,8 @@ import { account, emptyLedger, expense, fixed } from './_fixtures';
 import {
   BANKSALAD_HEADERS, BANK_UNKNOWN_FORMAT, DEFAULT_BANK_FILTER, assetSnapshotRows, bankGroup, bankGroupCounts, bankImportId, bankKind,
   bankMemo, bankRowIncluded, bankRowStatuses, bankRuleMatches, bankUploadLine, buildBankPlan, decodeBankPrefs, defaultBankPeriod,
-  bankKnownMerchants, bankMerchantKey, decodeBankMerchants, detectBankFormat, encodeBankMerchants, encodeBankPrefs, nextBankMerchants, inBankPeriod, lastBankUpload, latestAssetSnapshot, nextBankPrefs, parseBanksalad,
-  parseBanksaladSummary, resolveBankCategory, shortHash, suggestBankCategory, trimSkippedIds, bankCategoryMap, hasBankClaimTag,
+  bankKnownMerchants, bankMerchantKey, decodeBankMerchants, detectBankFormat, encodeBankMerchants, encodeBankPrefs, inBankPeriod, lastBankUpload, latestAssetSnapshot, nextBankPrefs, parseBanksalad,
+  parseBanksaladSummary, resolveBankCategory, shortHash, trimSkippedIds, newBankCategories, hasBankClaimTag,
   type BankCell, type BankPlanInput, type BankRow, type BankSheet,
 } from './bankImport';
 import { recordAccountsFor } from './accountModel';
@@ -99,7 +99,7 @@ function ledger(over: Partial<LedgerData> = {}): LedgerData {
       account('fixed', { id: 'acc-living-a', name: '가나 생활비', ownerName: '가나', ownerEmail: 'a@x', openingDate: '2026-09-01' }),
       account('allowance', { id: 'acc-allow-a', name: '가나 용돈', ownerName: '가나', ownerEmail: 'a@x', openingDate: '2026-09-01' }),
     ],
-    categories: [cat('c-food', '식비'), cat('c-cafe', '카페'), cat('c-trans', '교통'), cat('c-occ', '경조사', 'event'), cat('c-trip', '여행', 'event')],
+    categories: [cat('c-food', '식비'), cat('c-cafe', '카페/간식'), cat('c-trans', '교통'), cat('c-occ', '경조/선물', 'event'), cat('c-trip', '여행/숙박', 'event')],
     fixedExpenses: [fixed({ kind: 'living', amount: 300_000, accountId: 'acc-living-a', categoryId: 'c-food' })],
     members: [{ email: 'a@x', displayName: '가나' }],
     ...over,
@@ -115,7 +115,6 @@ function planInput(rows: BankRow[], data: LedgerData, over: Partial<BankPlanInpu
     filter: DEFAULT_BANK_FILTER,
     period: { from: null, to: null, since: null },
     includeSimilar: false,
-    map: bankCategoryMap([...new Set(rows.map((r) => r.major))].map((major) => ({ major })), {}, data.categories),
     accounts: recordAccountsFor(data, person),
     incomeAccountId: 'acc-income',
     rules: [],
@@ -328,24 +327,10 @@ describe('가게 이름으로 기억한 카테고리 · 확인할 줄', () => {
     { date: '2026-11-04', amount: -7000, content: '모르는분류가게', major: '없는분류' },
   ]);
 
-  it('기억한 가게는 대분류 짝보다 먼저 · 줄에서 고친 것이 가장 먼저', () => {
-    const data = ledger();
-    const key = bankMerchantKey('가짜식당 강남점');
-    expect(key).toBe('가짜식당강남점');
-    const plan = buildBankPlan(planInput(rows, data, { merchants: { [key]: 'c-cafe' } }));
-    const cat = (content: string, p = plan) => p.rows.filter((r) => r.row.content === content).map((r) => r.categoryId);
-    expect(cat('가짜식당 강남점')).toEqual(['c-cafe', 'c-cafe']);
-    expect(cat('처음가는가게')).toEqual(['c-food']);
-    const over = buildBankPlan(planInput(rows, data, { merchants: { [key]: 'c-cafe' }, categoryOverrides: new Map([[rows[0]!.id, 'c-trans']]) }));
-    expect(cat('가짜식당 강남점', over).sort()).toEqual(['c-cafe', 'c-trans']);
-    // 지운 카테고리를 기억하고 있으면 대분류 짝으로
-    expect(cat('가짜식당 강남점', buildBankPlan(planInput(rows, data, { merchants: { [key]: 'gone' } })))).toEqual(['c-food', 'c-food']);
-  });
-
   it('확인할 줄: 카테고리 없는 줄, (전에 올린 적이 있으면) 처음 보는 가게', () => {
     const first = buildBankPlan(planInput(rows, ledger()));
-    expect(first.rows.map((p) => p.review)).toEqual(['category', null, null, null]);
-    expect(first.reviewCount).toBe(1);
+    expect(first.rows.map((p) => p.review)).toEqual([null, null, null, null]);
+    expect(first.reviewCount).toBe(0);
 
     const data = ledger({
       expenses: [expense({ id: 'imp:banksalad:2026-10-01T12:00:00:-9000:abc', date: '2026-10-01', amount: 9000, accountId: 'acc-living-a', memo: '가짜식당 강남점 · 점심' })],
@@ -354,7 +339,7 @@ describe('가게 이름으로 기억한 카테고리 · 확인할 줄', () => {
     expect([...known]).toEqual(['가짜식당강남점']);
     const plan = buildBankPlan(planInput(rows, data, { knownMerchants: known }));
     expect(plan.rows.map((p) => [p.row.content, p.review])).toEqual([
-      ['모르는분류가게', 'category'],
+      ['모르는분류가게', 'new'],
       ['처음가는가게', 'new'],
       ['가짜식당 강남점', null],
       ['가짜식당 강남점', null],
@@ -362,12 +347,8 @@ describe('가게 이름으로 기억한 카테고리 · 확인할 줄', () => {
     expect(plan.reviewCount).toBe(2);
   });
 
-  it('줄에서 고친 카테고리만 기억하고, 없앤 가게는 잊어요. 설정 칸 JSON 으로 쓰고 읽어요', () => {
-    const data = ledger();
-    const overrides = new Map<string, string>([[rows[0]!.id, 'c-cafe'], [rows[2]!.id, '']]);
-    const plan = buildBankPlan(planInput(rows, data, { categoryOverrides: overrides }));
-    const next = nextBankMerchants({ 처음가는가게: 'c-food', 예전가게: 'c-trans' }, plan, overrides);
-    expect(next).toEqual({ 예전가게: 'c-trans', 가짜식당강남점: 'c-cafe' });
+  it('기억한 가게는 설정 칸 JSON 으로 쓰고 읽어요', () => {
+    const next = { 예전가게: 'c-trans', 가짜식당강남점: 'c-cafe' };
     expect(decodeBankMerchants(encodeBankMerchants(next))).toEqual(next);
     expect(encodeBankMerchants({})).toBe('');
     expect(decodeBankMerchants('{oops')).toBeUndefined();
@@ -375,27 +356,35 @@ describe('가게 이름으로 기억한 카테고리 · 확인할 줄', () => {
   });
 });
 
-describe('카테고리 짝', () => {
+describe('카테고리는 뱅크샐러드 대분류 그대로', () => {
   const cats = ledger().categories;
-  it('이름 · 짝 목록으로 짐작해요 (경조/선물 · 여행/숙박은 이벤트 카테고리)', () => {
-    expect(suggestBankCategory('식비', '', cats)).toBe('c-food');
-    expect(suggestBankCategory('카페/간식', '', cats)).toBe('c-cafe');
-    expect(suggestBankCategory('경조/선물', '', cats)).toBe('c-occ');
-    expect(suggestBankCategory('여행/숙박', '', cats)).toBe('c-trip');
-    expect(suggestBankCategory('자동차', '주유', cats)).toBe('c-trans');
-    expect(suggestBankCategory('종교', '', cats)).toBeNull();
-    // 같은 이름이 둘이면 이벤트용 먼저 (경조/선물)
-    const dup = [...cats, cat('c-occ2', '경조사', 'fixed')];
-    expect(suggestBankCategory('경조/선물', '', [dup[5]!, ...dup])).toBe('c-occ');
+  it('이름이 같은 카테고리, 없으면 더할 카테고리 id (지운 카테고리는 없는 것으로)', () => {
+    expect(resolveBankCategory({ major: '식비' }, cats)).toBe('c-food');
+    expect(resolveBankCategory({ major: ' 식 비 ' }, cats)).toBe('c-food');
+    expect(resolveBankCategory({ major: '종교' }, cats)).toBe('bs:종교');
+    expect(resolveBankCategory({ major: '식비' }, cats.map((c) => ({ ...c, deleted: c.id === 'c-food' })))).toBe('bs:식비');
+    expect(resolveBankCategory({ major: '' }, cats)).toBeNull();
   });
 
-  it('대분류와 이름이 같은 카테고리가 저장한 짝보다 먼저 (뱅크샐러드가 원본), 그다음 소분류 짝 → 대분류 짝, 지운 카테고리는 없음', () => {
-    const map = bankCategoryMap([{ major: '식비' }, { major: '카페/간식' }, { major: '종교' }], { 식비: 'c-cafe', '카페/간식': 'c-food' }, cats);
-    expect(map).toEqual({ 식비: 'c-food', '카페/간식': 'c-food', 종교: '' });
-    expect(resolveBankCategory({ major: '식비', minor: '' }, { 식비: 'c-cafe' }, cats)).toBe('c-food');
-    expect(resolveBankCategory({ major: '카페/간식', minor: '디저트' }, { '카페/간식': 'c-cafe', '카페/간식/디저트': 'c-food' }, cats)).toBe('c-food');
-    expect(resolveBankCategory({ major: '종교', minor: '' }, map, cats)).toBeNull();
-    expect(resolveBankCategory({ major: '카페/간식', minor: '' }, { '카페/간식': 'c-cafe' }, cats.map((c) => ({ ...c, deleted: c.id === 'c-cafe' })))).toBeNull();
+  it('없는 대분류는 기록할 때 카테고리로 더해요: 기본 아이콘 · 역할, 지운 같은 id 는 되살려요', () => {
+    const data = ledger();
+    const rows = parse([
+      { date: '2026-11-01', amount: -9000, content: '가짜식당', major: '식비' },
+      { date: '2026-11-02', amount: -3000, content: '가짜헌금', major: '종교' },
+      { date: '2026-11-03', amount: -4500, content: '가짜가게', major: '새분류' },
+      { date: '2026-11-04', amount: -4500, content: '가짜가게2', major: '새분류' },
+    ]);
+    const plan = buildBankPlan(planInput(rows, data));
+    expect(plan.newCategories.map((c) => [c.id, c.name, c.icon, c.defaultAccountRole])).toEqual([
+      ['bs:종교', '종교', 'envelope', 'fixed'],
+      ['bs:새분류', '새분류', 'dots', 'fixed'],
+    ]);
+    expect(plan.rows.find((p) => p.row.content === '가짜헌금')!.categoryId).toBe('bs:종교');
+    // 뺀 줄의 분류는 더하지 않아요
+    const out = buildBankPlan(planInput(rows, data, { excluded: new Set([rows[2]!.id, rows[3]!.id]) }));
+    expect(out.newCategories.map((c) => c.name)).toEqual(['종교']);
+    const back = newBankCategories(['새분류'], { ...data, categories: [...data.categories, { id: 'bs:새분류', name: '새분류', icon: 'tag', defaultAccountRole: 'fixed', order: 2, deleted: true }] });
+    expect(back).toEqual([{ id: 'bs:새분류', name: '새분류', icon: 'tag', defaultAccountRole: 'fixed', order: 3, deleted: false }]);
   });
 });
 
@@ -413,7 +402,7 @@ describe('통장 (생활비 · 용돈 · 이벤트)', () => {
     expect(by('식비')).toMatchObject({ choice: 'living', accountId: 'acc-living-a', categoryId: 'c-food' });
     expect(by('경조/선물')).toMatchObject({ choice: 'event', accountId: 'acc-event', categoryId: 'c-occ' });
     expect(by('카페/간식')).toMatchObject({ choice: 'allowance', accountId: 'acc-allow-a' });
-    expect(by('종교')).toMatchObject({ choice: 'living', accountId: 'acc-living-a', categoryId: null });
+    expect(by('종교')).toMatchObject({ choice: 'living', accountId: 'acc-living-a', categoryId: 'bs:종교' });
   });
 
   it('수입은 월급통장, 내용 · 메모를 함께 남겨요', () => {

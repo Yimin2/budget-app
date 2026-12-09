@@ -10,6 +10,8 @@
 import { formatNumber } from './money';
 import { addMonths, compareMonth, monthOf } from './dates';
 import { defaultRecordChoice, type RecordAccounts, type RecordChoice } from './accountModel';
+import { bankCategoryId } from './bankCategories';
+import { DEFAULT_CATEGORIES } from './defaults';
 import type {
   Account, AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, Won, YearMonth,
 } from './types';
@@ -898,55 +900,44 @@ export function exactBankCategory(major: string, categories: readonly PickCatego
   return categories.find((c) => !c.deleted && squash(c.name) === k)?.id ?? null;
 }
 
-/** 대분류(· 소분류)로 짐작한 카테고리. 못 찾으면 null */
-export function suggestBankCategory(major: string, minor: string, categories: readonly PickCategory[]): Id | null {
-  const live = categories.filter((c) => !c.deleted);
-  const byName = (name: string, preferEvent: boolean) => {
-    const same = live.filter((c) => squash(c.name) === squash(name));
-    if (same.length === 0) return null;
-    return ((preferEvent ? same.find((c) => c.defaultAccountRole === 'event') : undefined) ?? same[0])!.id;
-  };
-  const hint = BANK_CATEGORY_HINTS[major.trim()];
-  const names = [major, ...(hint?.names ?? []), ...major.split('/'), ...(minor ? [minor] : [])];
-  for (const n of names) {
-    if (!n.trim()) continue;
-    const id = byName(n, !!hint?.event);
-    if (id) return id;
-  }
-  return null;
-}
-
-/** 줄의 카테고리: 저장한 짝('대분류/소분류' 먼저, 다음 '대분류'), 지운 카테고리면 없음 */
-export function resolveBankCategory(
-  row: Pick<BankRow, 'major' | 'minor'>,
-  map: Readonly<Record<string, Id | ''>>,
-  categories: readonly PickCategory[],
-): Id | null {
-  // 뱅크샐러드가 원본 (PLAN 0장): 대분류와 이름이 같은 카테고리가 있으면 저장한 짝보다 먼저
+/**
+ * 줄의 카테고리 (뱅크샐러드가 원본, PLAN 0장): 대분류와 이름이 같은 카테고리.
+ * 없으면 기록할 때 더할 카테고리의 정해진 id (bankCategoryId) — 뱅크샐러드에서 분류를 더하면 가계부에도 저절로 생겨요
+ */
+export function resolveBankCategory(row: Pick<BankRow, 'major'>, categories: readonly PickCategory[]): Id | null {
   const same = exactBankCategory(row.major, categories);
   if (same) return same;
-  const v = map[bankCategoryKey(row, true)] ?? map[row.major];
-  if (!v) return null;
-  return categories.some((c) => c.id === v && !c.deleted) ? v : null;
+  const major = row.major.trim();
+  return major ? bankCategoryId(major) : null;
 }
 
-/** 대분류마다 쓸 짝: 저장한 짝이 먼저, 없으면 짐작 ('' = 카테고리 없이) */
-export function bankCategoryMap(
-  majors: readonly { major: string; minor?: string }[],
-  saved: Readonly<Record<string, Id | ''>>,
-  categories: readonly PickCategory[],
-): Record<string, Id | ''> {
-  const out: Record<string, Id | ''> = { ...saved };
-  for (const m of majors) {
-    const same = exactBankCategory(m.major, categories);
-    if (same) {
-      out[m.major] = same;
-      continue;
-    }
-    if (m.major in out) continue;
-    out[m.major] = suggestBankCategory(m.major, '', categories) ?? '';
+/** 이 줄들의 대분류 중 가계부에 아직 없는 것 → 더할 카테고리 행 (지운 같은 id 가 있으면 되살려요) */
+export function newBankCategories(
+  majors: Iterable<string>,
+  data: Pick<LedgerData, 'categories' | 'settings'>,
+): Category[] {
+  const out = new Map<Id, Category>();
+  let order = data.categories.reduce((m, c) => Math.max(m, c.order), -1);
+  const personal = data.settings.kind === 'personal';
+  for (const raw of majors) {
+    const major = raw.trim();
+    if (!major || exactBankCategory(major, data.categories)) continue;
+    const id = bankCategoryId(major);
+    if (out.has(id)) continue;
+    const def = DEFAULT_CATEGORIES.find((d) => squash(d.name) === squash(major));
+    const was = data.categories.find((c) => c.id === id);
+    order += 1;
+    out.set(id, {
+      ...(was ?? {}),
+      id,
+      name: major,
+      icon: was?.icon ?? def?.icon ?? 'dots',
+      defaultAccountRole: was?.defaultAccountRole ?? (personal ? 'allowance' : (def?.role ?? (BANK_CATEGORY_HINTS[major]?.event ? 'event' : 'fixed'))),
+      order: was && !was.deleted ? was.order : order,
+      deleted: false,
+    });
   }
-  return out;
+  return [...out.values()];
 }
 
 /* ---------- 가게 이름으로 기억한 카테고리 ---------- */
@@ -970,25 +961,6 @@ export function bankKnownMerchants(data: Pick<LedgerData, 'expenses' | 'settings
   return out;
 }
 
-/**
- * 기록한 뒤 기억할 가게 → 카테고리: 이번에 줄에서 직접 고친 카테고리만 더해요 (카테고리를 없앤 가게는 잊어요).
- * 많으면 최근에 고친 600곳만
- */
-export function nextBankMerchants(
-  prev: Readonly<Record<string, Id>> | null | undefined,
-  plan: Pick<BankPlan, 'toRecord'>,
-  categoryOverrides: ReadonlyMap<Id, Id | ''>,
-): Record<string, Id> {
-  const out = new Map<string, Id>(Object.entries(prev ?? {}));
-  for (const p of [...plan.toRecord].reverse()) {
-    if (p.kind !== 'expense' || !categoryOverrides.has(p.row.id)) continue;
-    const k = bankMerchantKey(p.row.content);
-    if (!k) continue;
-    out.delete(k);
-    if (p.categoryId) out.set(k, p.categoryId);
-  }
-  return Object.fromEntries([...out.entries()].slice(-BANK_MERCHANT_MAX));
-}
 
 export function encodeBankMerchants(m: Readonly<Record<string, Id>> | null | undefined): string {
   const entries = Object.entries(m ?? {}).filter(([k, v]) => k.trim() && typeof v === 'string' && v);
@@ -1067,14 +1039,8 @@ export interface BankPlanInput {
   keepBoth?: ReadonlySet<Id>;
   /** 금액만 다른 고정비 · 할부: 가계부 기록의 금액을 엑셀 금액으로 고치고 건너뛸 줄 */
   mergeAmount?: ReadonlySet<Id>;
-  /** 대분류 → 카테고리 (bankCategoryMap) */
-  map: Readonly<Record<string, Id | ''>>;
-  /** 가게 이름(bankMerchantKey) → 카테고리. 줄마다 고친 카테고리를 기억한 것 — 대분류 짝보다 먼저 봐요 */
-  merchants?: Readonly<Record<string, Id>>;
   /** 전에 올린 적 있는 가게 (bankKnownMerchants). 비어 있으면 '처음 보는 가게'를 따지지 않아요 */
   knownMerchants?: ReadonlySet<string>;
-  /** 줄마다 고친 카테고리 ('' = 없음) */
-  categoryOverrides?: ReadonlyMap<Id, Id | ''>;
   /** 쓴 사람의 통장 */
   accounts: RecordAccounts;
   /** 줄마다 고른 [생활비 · 용돈 · 이벤트] */
@@ -1112,6 +1078,8 @@ export interface BankPlan {
   updates: BankUpdate[];
   /** 올린 사람이 전에 올린 지출 중 이번 파일 기간 안에 있는데 파일에서 없어진 것 (지운 표시를 해요) */
   gone: Expense[];
+  /** 가계부에 없던 뱅크샐러드 대분류: 기록하기 전에 카테고리로 더해요 */
+  newCategories: Category[];
   /** 확인이 필요한 줄 수 (기록할 줄 중) */
   reviewCount: number;
   /** 미리보기 줄 (뺀 줄 포함, 최신 날짜 먼저) */
@@ -1166,7 +1134,11 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
   const skipped = new Set(input.skipped.map(expandBankId));
   const candidates = input.rows.filter((r) => bankRowIncluded(r, filter) && inBankPeriod(r, period));
   const statuses = bankRowStatuses(candidates, data);
-  const categories = data.categories;
+  const planned = newBankCategories(
+    candidates.filter((r) => bankKind(r) !== 'income').map((r) => r.major),
+    data,
+  );
+  const categories = [...data.categories, ...planned];
   let existing = 0;
   let similar = 0;
   let lastDate: ISODate | null = null;
@@ -1176,7 +1148,6 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
   const fixes: { id: Id; amount: Won }[] = [];
   const updates: BankUpdate[] = [];
   const expenseById = new Map(data.expenses.filter((e) => !e.deleted).map((e) => [e.id, e] as const));
-  const alive = (id: Id | '' | undefined | null): id is Id => !!id && categories.some((c) => c.id === id && !c.deleted);
   const known = input.knownMerchants && input.knownMerchants.size > 0 ? input.knownMerchants : null;
   for (const r of candidates) {
     if (lastDate === null || r.date > lastDate) lastDate = r.date;
@@ -1186,8 +1157,7 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       existing++;
       const old = expenseById.get(r.id);
       if (old && bankKind(r) !== 'income') {
-        const override = input.categoryOverrides?.get(r.id);
-        const categoryId = override !== undefined ? (alive(override) ? override : null) : resolveBankCategory(r, input.map, categories);
+        const categoryId = resolveBankCategory(r, categories);
         const next: BankUpdate = { id: r.id, date: r.date, amount: Math.abs(r.amount), categoryId, memo: bankMemo(r) };
         if (old.amount !== next.amount || (old.categoryId ?? null) !== next.categoryId || old.memo !== next.memo || old.date !== next.date) {
           updates.push(next);
@@ -1211,19 +1181,8 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
     }
     if (input.removed?.has(r.id)) continue;
     const kind = bankKind(r) === 'income' ? 'income' : 'expense';
-    const override = input.categoryOverrides?.get(r.id);
     const merchantKey = bankMerchantKey(r.content);
-    const remembered = merchantKey ? input.merchants?.[merchantKey] : undefined;
-    const categoryId =
-      kind === 'income'
-        ? null
-        : override !== undefined
-          ? alive(override)
-            ? override
-            : null
-          : alive(remembered)
-            ? remembered
-            : resolveBankCategory(r, input.map, categories);
+    const categoryId = kind === 'income' ? null : resolveBankCategory(r, categories);
     const review: BankPlanRow['review'] =
       kind !== 'expense' ? null : categoryId === null ? 'category' : known && merchantKey && !known.has(merchantKey) ? 'new' : null;
     let choice: RecordChoice | null = null;
@@ -1289,10 +1248,12 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
     months.set(m, g);
   }
   const count = (by: BankExcludedBy) => rows.filter((p) => p.excludedBy === by).length;
+  const used = new Set([...toRecord.map((p) => p.categoryId), ...updates.map((u) => u.categoryId)]);
   return {
     considered: candidates.length,
     updates,
     gone: goneExpenses(input),
+    newCategories: planned.filter((c) => used.has(c.id)),
     existing,
     similar,
     overlaps,
