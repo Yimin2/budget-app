@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { addMonths, compareMonth, formatDateKo, formatWon, monthOf, withSubject, type ExpenseSpender } from '@/domain';
 import type { Account, Category, Expense, Id, YearMonth } from '@/domain/types';
 import {
@@ -18,6 +18,7 @@ import {
 import styles from './expenses.module.css';
 import { ownerLabel } from '../../settings/helpers';
 import { BankImportPanel } from '../_import/BankImportPanel';
+import { clearPendingBankFile, peekPendingBankFile, pickXlsx } from '../_import/pendingFile';
 
 type DialogState = { mode: 'add' } | { mode: 'edit'; expense: Expense } | null;
 
@@ -39,7 +40,45 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
   const openNew = params?.get('new') === '1';
   const [dialog, setDialog] = useState<DialogState>(openNew ? { mode: 'add' } : null);
   // 엑셀 내역 올리기 (?import=banksalad 로 바로 열어요 — 설정 › 가져오기에서 와요)
-  const [importOpen, setImportOpen] = useState(params?.get('import') === 'banksalad');
+  // 홈에서 고른 파일 · 이 화면에 끌어다 놓은 파일 → 올리기 판이 곧바로 읽어요
+  const [bankFile, setBankFile] = useState<File | null>(peekPendingBankFile);
+  const [importOpen, setImportOpen] = useState(params?.get('import') === 'banksalad' || bankFile !== null);
+  useEffect(() => {
+    if (bankFile) clearPendingBankFile(bankFile);
+  }, [bankFile]);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const dropProps = ready
+    ? {
+        onDragEnter: (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          dragDepth.current += 1;
+          setDragging(true);
+        },
+        onDragOver: (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        },
+        onDragLeave: (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDragging(false);
+        },
+        onDrop: (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          dragDepth.current = 0;
+          setDragging(false);
+          const f = pickXlsx(e.dataTransfer.files);
+          if (!f) return;
+          setBankFile(f);
+          setImportOpen(true);
+        },
+      }
+    : {};
 
   // ?new=1 은 한 번만 쓰고 주소에서 지워요 (새로고침해도 다시 열리지 않게)
   useEffect(() => {
@@ -51,7 +90,13 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
   }, [openNew, params, pathname, router]);
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} {...dropProps} data-testid="expenses-drop">
+      {dragging ? (
+        <div className={styles.dropHint} role="status" data-testid="bank-drop-hint">
+          <Icon name="upload" size={24} />
+          뱅크샐러드 엑셀을 여기에 놓으면 바로 미리보기를 보여 줘요
+        </div>
+      ) : null}
       <PageHeader
         title="내역"
         subtitle="지출을 날짜별로 모아 보고, 눌러서 고칠 수 있어요"
@@ -71,7 +116,14 @@ export function ExpensesScreen({ switcher }: { switcher?: ReactNode } = {}) {
       <RequireLedger skeleton={<ExpensesSkeleton />}>
         {(ledger) => (
           <>
-          {importOpen ? <BankImportPanel ledger={ledger} onClose={() => setImportOpen(false)} /> : null}
+          {importOpen ? <BankImportPanel
+                ledger={ledger}
+                file={bankFile}
+                onClose={() => {
+                  setImportOpen(false);
+                  setBankFile(null);
+                }}
+              /> : null}
           <ExpensesView
             ledger={ledger}
             initialMonth={initialMonth}

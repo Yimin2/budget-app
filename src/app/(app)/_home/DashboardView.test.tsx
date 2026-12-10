@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 /* 홈 대시보드 (2026-12): 항목별 생활비 · 숫자 세 칸 · 챙길 것 · 돈 흐름 · 12개월 · 자산 · 대출 — 체험 가계부(지어낸 예시)로 */
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatManShort, latestAssetSnapshot, monthSpentSummary } from '@/domain';
 import { HomeView } from './HomeView';
 import { makeHarness } from './testUtils';
+import { peekPendingBankFile, setPendingBankFile } from '../history/_import/pendingFile';
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => '/',
 }));
@@ -80,7 +82,13 @@ describe('홈 대시보드 — 엑셀을 안 올렸을 때', () => {
     await renderHome();
     await screen.findByRole('region', { name: '항목별 생활비' });
     const net = screen.getByRole('region', { name: '순자산' });
-    expect(within(net).getByRole('link', { name: '엑셀 올리면 보여요' }).getAttribute('href')).toBe('/history?import=banksalad');
+    // 누르면 곧바로 파일 고르기 → 고르면 파일을 들고 올리기 화면으로 가요
+    const input = within(net).getByLabelText('뱅크샐러드 엑셀 파일 고르기');
+    const file = new File(['x'], '뱅샐.xlsx');
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(push).toHaveBeenCalledWith('/history?import=banksalad');
+    expect(peekPendingBankFile()).toBe(file);
+    setPendingBankFile(null);
     const card = screen.getByRole('region', { name: '자산 · 대출' });
     expect(within(card).getByText(/엑셀 올리면 보여요/)).toBeTruthy();
     expect(within(card).getByRole('link', { name: '엑셀 내역 올리기' }).getAttribute('href')).toBe('/history?import=banksalad');

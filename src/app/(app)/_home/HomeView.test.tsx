@@ -42,7 +42,9 @@ describe('HomeView — 체험 가계부', () => {
     expect(screen.queryByRole('region', { name: '자주 쓰는 지출' })).toBeNull();
     const source = screen.getByTestId('home-source');
     expect(source.textContent).toContain('아직 뱅크샐러드 엑셀을 올리지 않았어요');
-    expect(within(source).getByRole('link', { name: '엑셀 올리기' }).getAttribute('href')).toBe('/history?import=banksalad');
+    // 누르면 곧바로 파일 고르기가 떠요 (아이폰에서도 한 번에)
+    expect(within(source).getByTestId('bank-file-pick').textContent).toContain('엑셀 올리기');
+    expect(within(source).getByLabelText('뱅크샐러드 엑셀 파일 고르기').getAttribute('type')).toBe('file');
   });
 
   it('항목별 생활비: 항목마다 막대 · 이번 달 남은 돈 (넘으면 넘은 돈을 경고 색으로)', async () => {

@@ -11,6 +11,7 @@ import { Button, Card, ListRow, cx } from '@/ui';
 import { todoItems } from './selectors';
 import styles from './dashboard.module.css';
 import { useCardTitle } from './useCardTitle';
+import { BankFilePickLink } from '../history/_import/BankFilePickLink';
 
 const BANK_IMPORT_HREF = '/history?import=banksalad';
 
@@ -97,9 +98,7 @@ export function NetWorthTile({ className }: { className?: string }) {
   if (!snap) {
     return (
       <Tile label="순자산" value="—" className={className}>
-        <Link href={BANK_IMPORT_HREF} className={styles.tileLink}>
-          엑셀 올리면 보여요
-        </Link>
+        <BankFilePickLink className={styles.tileLink}>엑셀 올리면 보여요</BankFilePickLink>
       </Tile>
     );
   }
@@ -300,9 +299,7 @@ export function AssetsCard({ className, detailLink = true }: { className?: strin
       </dl>
       <p className={styles.cardNote}>
         엑셀을 새로 올리면 바뀌어요 ·{' '}
-        <Link href={BANK_IMPORT_HREF} className={styles.inlineLink}>
-          다시 올리기
-        </Link>
+        <BankFilePickLink className={styles.inlineLink}>다시 올리기</BankFilePickLink>
         {detailLink ? (
           <>
             {' · '}
