@@ -12,6 +12,25 @@
   }
 }
 
+/* 컴퓨터에서 엑셀 파일을 끌어 오면 화면 전체에 놓을 곳을 보여요 */
+.dropHint {
+  position: fixed;
+  inset: var(--space-4);
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border: 2px dashed var(--primary);
+  border-radius: var(--radius-xl);
+  background: var(--primary-subtle);
+  color: var(--primary-subtle-text);
+  font-size: 18px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 /* ───────── 달 고르기 · 필터 버튼 ───────── */
 .toolbar {
   display: flex;

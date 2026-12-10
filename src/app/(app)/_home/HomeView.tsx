@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { ledgerPeople, eventMonthBudget, formatDateKo, formatShortDate, hasLivingBudget, lastBankUpload } from '@/domain';
 import { useLedger, useSession } from '@/state';
 import { AvatarGroup, PageHeader, SegmentedControl, WIDE_QUERY, cx, useMediaQuery } from '@/ui';
@@ -13,6 +12,7 @@ import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
 import { SendCard } from './SendCard';
 import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
 import { MoneyFlowCard } from './MoneyFlowCard';
+import { BankFilePickLink } from '../history/_import/BankFilePickLink';
 
 /**
  * 홈 '/' 대시보드: 일상 지출의 원본은 뱅크샐러드라 (PLAN 0장) 홈은 한눈에 보기만 해요.
@@ -169,9 +169,7 @@ function SourceBar({
         ) : (
           '아직 뱅크샐러드 엑셀을 올리지 않았어요'
         )}{' '}
-        <Link href="/history?import=banksalad" className={styles.sourceLink}>
-          엑셀 올리기
-        </Link>
+        <BankFilePickLink className={styles.sourceLink}>엑셀 올리기</BankFilePickLink>
       </p>
       {views.length > 1 && value ? (
         <SegmentedControl<string>

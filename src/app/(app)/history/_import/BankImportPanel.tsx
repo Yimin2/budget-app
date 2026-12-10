@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, bankCount, bankGroup, bankGroupCounts, bankKind, bankKnownMerchants,
   bankMerchantKey, bankMonthCounts, bankRowIncluded, bankRuleLabel, bankUploadLine, buildBankPlan, defaultBankPeriod, formatDateKo, formatWon,
@@ -14,6 +14,7 @@ import { useSession } from '@/state';
 import { Badge, Button, Chip, ChipGroup, Field, Icon, ProgressBar, SegmentedControl, Select, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { readWorkbook } from './readWorkbook';
+import { BANK_FILE_ACCEPT } from './pendingFile';
 import styles from './bankImport.module.css';
 
 /** 미리보기 한 쪽에 보일 줄 수 (2,500줄이어도 폰이 멈추지 않게) */
@@ -46,6 +47,8 @@ function toggled<T>(set: ReadonlySet<T>, v: T, on?: boolean): Set<T> {
 export interface BankImportPanelProps {
   ledger: ReadyLedger;
   onClose: () => void;
+  /** 홈에서 고르거나 내역 화면에 끌어다 놓은 파일. 받으면 곧바로 읽어 미리보기를 보여 줘요 */
+  file?: File | null;
 }
 
 /**
@@ -53,7 +56,7 @@ export interface BankImportPanelProps {
  * 통장 · 개인 돈(이벤트 청구)을 고친 뒤 [N건 기록하기]. 창을 띄우지 않고 내역 화면 안에서 펼쳐요.
  * 카테고리 짝 · 늘 빼는 규칙 · 뺀 줄 · 마지막으로 올린 날은 가계부 설정 탭에 저장해 함께 쓰는 사람도 같이 써요
  */
-export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
+export function BankImportPanel({ ledger, onClose, file: handedFile = null }: BankImportPanelProps) {
   const toast = useToast();
   const uid = useId().replace(/:/g, '');
   const { data, today } = ledger;
@@ -178,7 +181,10 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
   async function onPick(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) await loadFile(file);
+  }
+
+  async function loadFile(file: File) {
     setError(null);
     setParsed(null);
     if (file.size > MAX_BANK_FILE_BYTES) {
@@ -205,6 +211,14 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
       setReading(false);
     }
   }
+
+  // 받은 파일은 한 번만 읽어요 (같은 파일 객체로 다시 그려져도 또 읽지 않게)
+  const loadedHanded = useRef<File | null>(null);
+  useEffect(() => {
+    if (!handedFile || loadedHanded.current === handedFile) return;
+    loadedHanded.current = handedFile;
+    void loadFile(handedFile);
+  });
 
   /* ---------- 줄 고치기 ---------- */
 
@@ -399,13 +413,14 @@ export function BankImportPanel({ ledger, onClose }: BankImportPanelProps) {
 
       <div className={styles.pick}>
         <p className={styles.muted}>
-          뱅크샐러드에서 내보낸 엑셀(.xlsx)을 골라요. 파일은 이 기기에서만 읽고, 고른 줄만 가계부에 기록해요. 같은 파일을 다시 올려도 두 번
+          뱅크샐러드에서 내보낸 엑셀(.xlsx)을 골라요. 컴퓨터에서는 이 화면에 파일을 끌어다 놓아도 돼요. 파일은 이 기기에서만 읽고,
+          고른 줄만 가계부에 기록해요. 같은 파일을 다시 올려도 두 번
           들어가지 않아요.
         </p>
         <input
           ref={inputRef}
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept={BANK_FILE_ACCEPT}
           className={styles.file}
           aria-label="엑셀 파일"
           onChange={(e) => void onPick(e)}

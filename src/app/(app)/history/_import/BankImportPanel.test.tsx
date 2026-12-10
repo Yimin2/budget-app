@@ -19,6 +19,7 @@ const book = vi.hoisted(() => ({ sheets: [] as BankSheet[] }));
 vi.mock('./readWorkbook', () => ({ readWorkbook: async () => book.sheets }));
 
 import { ExpensesScreen } from '../_expenses/ExpensesScreen';
+import { peekPendingBankFile, pickXlsx, setPendingBankFile } from './pendingFile';
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
@@ -252,5 +253,54 @@ describe('엑셀 내역 올리기', () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'other.xlsx')] } });
     });
     expect((await within(panel).findByRole('alert')).textContent).toContain('뱅크샐러드에서 내보낸 엑셀 파일이 아니에요');
+  });
+});
+
+describe('엑셀 올리기를 한 번에', () => {
+  const xlsx = () => new File(['x'], '뱅샐-2026-11-01~2026-11-20.xlsx');
+  const filesDrag = (files: File[]) => ({ dataTransfer: { types: ['Files'], files, dropEffect: 'none' } });
+
+  it('홈에서 고른 파일을 들고 오면 내역에서 판이 열리며 바로 미리보기를 보여요', async () => {
+    const file = xlsx();
+    setPendingBankFile(file);
+    const h = renderApp(<ExpensesScreen />, { couple: true });
+    await startDemo(h);
+    const panel = await screen.findByRole('group', { name: '엑셀 내역 올리기' });
+    expect((await within(panel).findByTestId('bank-summary')).textContent).toContain('4건');
+    // 한 번 넘겨받으면 비워요 (다시 들어와도 또 읽지 않게)
+    expect(peekPendingBankFile()).toBeNull();
+  });
+
+  it('컴퓨터에서 내역 화면 아무 곳에나 엑셀을 끌어다 놓으면 판이 열리며 바로 미리보기를 보여요', async () => {
+    const h = renderApp(<ExpensesScreen />, { couple: true });
+    await startDemo(h);
+    await screen.findByRole('region', { name: '2026년 11월 지출 목록' });
+    expect(screen.queryByRole('group', { name: '엑셀 내역 올리기' })).toBeNull();
+    const page = screen.getByTestId('expenses-drop');
+
+    fireEvent.dragEnter(page, filesDrag([xlsx()]));
+    expect(screen.getByTestId('bank-drop-hint').textContent).toContain('여기에 놓으면');
+    await act(async () => {
+      fireEvent.drop(page, filesDrag([xlsx()]));
+    });
+    expect(screen.queryByTestId('bank-drop-hint')).toBeNull();
+    const panel = screen.getByRole('group', { name: '엑셀 내역 올리기' });
+    expect((await within(panel).findByTestId('bank-summary')).textContent).toContain('4건');
+  });
+
+  it('엑셀이 아닌 파일을 놓으면 아무것도 하지 않아요', async () => {
+    const h = renderApp(<ExpensesScreen />, { couple: true });
+    await startDemo(h);
+    await screen.findByRole('region', { name: '2026년 11월 지출 목록' });
+    const page = screen.getByTestId('expenses-drop');
+    fireEvent.dragEnter(page, filesDrag([new File(['x'], '사진.png')]));
+    fireEvent.drop(page, filesDrag([new File(['x'], '사진.png')]));
+    expect(screen.queryByRole('group', { name: '엑셀 내역 올리기' })).toBeNull();
+  });
+
+  it('pickXlsx: 여러 파일 중 .xlsx 하나만 골라요', () => {
+    expect(pickXlsx([new File([''], 'a.png'), new File([''], 'B.XLSX')])?.name).toBe('B.XLSX');
+    expect(pickXlsx([new File([''], 'a.csv')])).toBeNull();
+    expect(pickXlsx(null)).toBeNull();
   });
 });
