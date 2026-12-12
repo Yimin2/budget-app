@@ -153,13 +153,13 @@
   }
 }
 .btn.outline {
-  background: var(--surface);
+  background: var(--surface-subtle);
   color: var(--text);
-  border-color: var(--border-button);
+  border-color: transparent;
 }
 @media (hover: hover) {
   .btn.outline:hover {
-    background: var(--surface-subtle);
+    background: var(--border);
   }
 }
 .btn.ghost {
@@ -234,10 +234,10 @@
 /* ───────── Card ───────── */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-border, var(--border));
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -264,9 +264,10 @@
 }
 .card-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 26px;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 a.card,
 button.card {
@@ -1406,10 +1407,10 @@ body[data-scroll-lock] .toast-region {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-5);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-border, var(--border));
   min-width: 0;
 }
 .stat .lbl {

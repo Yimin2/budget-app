@@ -89,4 +89,19 @@ describe('홈 — 이벤트 청구', () => {
     expect(within(list).queryByText('가짜 초')).toBeNull();
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
   });
+
+  it('[전체 고르기]는 밑(오래된 것)부터 한 번에 70만원이 넘지 않게 골라요', async () => {
+    const h = await renderHome();
+    await addClaim(h, '가짜 큰 선물', 650_000);
+    await addClaim(h, '가짜 작은 선물', 40_000);
+    const list = screen.getByRole('region', { name: '청구할 것' });
+    fireEvent.click(within(list).getByRole('button', { name: '전체 고르기' }));
+    const bar = screen.getByRole('region', { name: '고른 청구' });
+    const n = Number(/(\d+)건 · /.exec(bar.textContent ?? '')![1]);
+    const sum = Number(/건 · ([\d,]+)원/.exec(bar.textContent ?? '')![1]!.replace(/,/g, ''));
+    expect(n).toBeGreaterThan(0);
+    expect(sum).toBeLessThanOrEqual(700_000);
+    fireEvent.click(within(list).getByRole('button', { name: '고르기 풀기' }));
+    expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
+  });
 });
