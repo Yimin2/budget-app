@@ -21,12 +21,14 @@ async function renderEvents() {
 }
 
 describe('EventsView — 체험 가계부', () => {
-  it('통장 잔액 · 모자라는 달 없이 달별 이벤트 지출 → 앞으로 12개월 나갈 돈 → 연간 일정 (PLAN 0장)', async () => {
+  it('통장 잔액 · 모자라는 달 없이 한눈에(이번 달 · 앞으로 12개월 · 다음 일정) → 연간 일정 → 달별 이벤트 지출 (PLAN 0장)', async () => {
     await renderEvents();
     expect(screen.getByRole('region', { name: '달별 이벤트 지출' })).toBeTruthy();
-    const upcoming = screen.getByRole('region', { name: '앞으로 12개월 나갈 돈' });
-    expect(within(upcoming).getAllByTestId('upcoming-month').length).toBeGreaterThan(0);
-    expect(within(upcoming).getByText(/명절 부모님 용돈 400,000원/)).toBeTruthy();
+    const summary = screen.getByRole('region', { name: '이벤트 한눈에' });
+    for (const label of ['이번 달 쓴 돈', '앞으로 12개월', '다음 일정']) expect(within(summary).getByText(label)).toBeTruthy();
+    expect(summary.textContent).toContain('명절 부모님 용돈');
+    expect(summary.textContent).toContain('2,350,000원');
+    expect(screen.queryByRole('region', { name: '앞으로 12개월 나갈 돈' })).toBeNull();
     expect(screen.queryByTestId('events-status')).toBeNull();
     expect(screen.queryByRole('heading', { name: '달별 내역' })).toBeNull();
   });
@@ -161,9 +163,8 @@ describe('EventsView — 체험 가계부', () => {
     // 링크 이름은 짧게 한 번씩만: 막대는 화면 읽기에서 숨기고 숫자는 이름에 한 번
     expect(within(card).queryByRole('progressbar')).toBeNull();
     expect(link.getAttribute('aria-label')).toMatch(/^제주 여행, .+, 900,000원 중 450,000원 썼어요(, 미리 낸 돈 \d건 포함)?, 남은 예산 450,000원$/);
-    // 남은 예산은 '앞으로 12개월 나갈 돈'의 떠나는 달에 들어가요
-    const upcomingCard = screen.getByRole('region', { name: '앞으로 12개월 나갈 돈' });
-    expect(within(upcomingCard).getByText(/✈ 제주 여행 450,000원/)).toBeTruthy();
+    // 남은 예산은 한눈에의 '앞으로 12개월' 합계에도 들어가요 (일정 1,900,000 + 여행 450,000)
+    expect(screen.getByRole('region', { name: '이벤트 한눈에' }).textContent).toContain('2,350,000원');
 
     // 머리의 [+ 추가 ▾] 메뉴의 '여행 추가'로 여행 창을 열어요 (카드에는 추가 버튼이 없어요)
     expect(within(card).queryByRole('button', { name: '추가' })).toBeNull();

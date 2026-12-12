@@ -287,7 +287,6 @@
 }
 .cCat,
 .cMemo,
-.cAcc,
 .chev {
   display: none;
 }
@@ -355,8 +354,8 @@
 @media (min-width: 1280px) {
   .row,
   .colHead {
-    grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.8fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(112px, auto) 20px;
-    grid-template-areas: 'icon cat memo acc who amt chev';
+    grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 2.2fr) minmax(0, 1fr) minmax(112px, auto) 20px;
+    grid-template-areas: 'icon cat memo who amt chev';
     padding: var(--space-2) var(--space-6);
     column-gap: var(--space-4);
   }
@@ -382,12 +381,9 @@
     grid-area: memo;
   }
   .colHead > :nth-child(4) {
-    grid-area: acc;
-  }
-  .colHead > :nth-child(5) {
     grid-area: who;
   }
-  .colHead > :nth-child(6) {
+  .colHead > :nth-child(5) {
     grid-area: amt;
     text-align: right;
   }
@@ -395,8 +391,7 @@
     display: none;
   }
   .cCat,
-  .cMemo,
-  .cAcc {
+  .cMemo {
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -409,10 +404,6 @@
   }
   .cMemo {
     grid-area: memo;
-  }
-  .cAcc {
-    grid-area: acc;
-    color: var(--text-muted);
   }
   .whoText {
     display: flex;
