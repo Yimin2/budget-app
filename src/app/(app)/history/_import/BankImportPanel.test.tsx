@@ -307,3 +307,60 @@ describe('엑셀 올리기를 한 번에', () => {
     expect(pickXlsx(null)).toBeNull();
   });
 });
+
+describe('미리보기에서 금액 · 여행 고치기', () => {
+  it('금액을 눌러 고치고, 청구가 아닌 줄도 여행 · 항목에 묶어 기록해요', async () => {
+    const { h, panel } = await openPanel();
+    await act(async () => {
+      await current(h).ledger.addTrip({ name: '가짜여행', startDate: '2026-11-15', endDate: '2026-11-20', budget: 500_000 });
+    });
+    await pick(panel);
+
+    // 금액 고치기 → 엑셀 금액 안내 · 되돌리기
+    fireEvent.click(within(rowOf(panel, '가짜식당')).getByRole('button', { name: '가짜식당 금액 9,000원 고치기' }));
+    fireEvent.change(within(rowOf(panel, '가짜식당')).getByLabelText('가짜식당 금액'), { target: { value: '6,000' } });
+    fireEvent.click(within(rowOf(panel, '가짜식당')).getByRole('button', { name: '확인' }));
+    expect(rowOf(panel, '가짜식당').textContent).toContain('엑셀 9,000원');
+    expect(within(rowOf(panel, '가짜식당')).getByRole('button', { name: '가짜식당 금액 6,000원 고치기' })).toBeTruthy();
+
+    // 청구 체크 없이 여행에 묶기 → 항목은 분류로 짐작(숙박), 바꿀 수 있어요
+    const trip = current(h).ledger.data!.trips.find((t) => t.name === '가짜여행')!;
+    fireEvent.change(within(rowOf(panel, '가짜호텔')).getByRole('combobox', { name: '가짜호텔 여행' }), { target: { value: trip.id } });
+    const item = within(rowOf(panel, '가짜호텔')).getByRole('combobox', { name: '가짜호텔 여행 항목' }) as HTMLSelectElement;
+    expect(item.value).toBe('stay');
+    fireEvent.change(within(rowOf(panel, '가짜식당')).getByRole('combobox', { name: '가짜식당 여행' }), { target: { value: trip.id } });
+    fireEvent.change(within(rowOf(panel, '가짜식당')).getByRole('combobox', { name: '가짜식당 여행 항목' }), { target: { value: 'tour' } });
+
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '4건 기록하기' }));
+    });
+    expect(await screen.findByText('4건을 기록했어요')).toBeTruthy();
+    const stored = await h.local.open(current(h).ledger.ref!).load();
+    const find = (memo: string) => stored.expenses.find((e) => e.id.startsWith('imp:banksalad:') && e.memo.startsWith(memo))!;
+    expect(find('가짜식당')).toMatchObject({ amount: 6000, tripId: trip.id, tripItem: 'tour' });
+    expect(find('가짜호텔')).toMatchObject({ amount: 120_000, tripId: trip.id, tripItem: 'stay' });
+    expect(find('가짜카페').tripId ?? null).toBeNull();
+  });
+});
+
+describe('여행 기간 한꺼번에 묶기', () => {
+  it('여행 기간에 쓴 줄을 버튼 하나로 묶고, 다시 누르면 풀어요', async () => {
+    const { h, panel } = await openPanel();
+    await act(async () => {
+      await current(h).ledger.addTrip({ name: '가짜여행', startDate: '2026-11-16', endDate: '2026-11-18', budget: 500_000 });
+    });
+    await pick(panel);
+    const trip = current(h).ledger.data!.trips.find((t) => t.name === '가짜여행')!;
+    const tripOf = (name: string) => (within(rowOf(panel, name)).getByRole('combobox', { name: `${name} 여행` }) as HTMLSelectElement).value;
+
+    fireEvent.click(within(panel).getByRole('button', { name: '‘가짜여행’ 기간 3건 여행에 묶기' }));
+    expect(tripOf('가짜호텔')).toBe(trip.id);
+    expect(tripOf('하이패스')).toBe(trip.id);
+    expect(tripOf('가짜카페')).toBe(trip.id);
+    expect(tripOf('가짜식당')).toBe(''); // 11/19 는 기간 밖
+    expect((within(rowOf(panel, '가짜호텔')).getByRole('combobox', { name: '가짜호텔 여행 항목' }) as HTMLSelectElement).value).toBe('stay');
+
+    fireEvent.click(within(panel).getByRole('button', { name: '‘가짜여행’ 묶음 풀기 (3건)' }));
+    expect(tripOf('가짜호텔')).toBe('');
+  });
+});

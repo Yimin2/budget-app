@@ -13,8 +13,9 @@ import { defaultRecordChoice, type RecordAccounts, type RecordChoice } from './a
 import { bankCategoryId } from './bankCategories';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type {
-  Account, AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, Won, YearMonth,
+  Account, AssetGroup, AssetSnapshotRow, BankImportPrefs, BankRule, BankUpload, Category, Expense, Id, ISODate, LedgerData, TripItem, Won, YearMonth,
 } from './types';
+import { tripItemForCategory } from './trips';
 
 /* ---------- 시트 ---------- */
 
@@ -1001,8 +1002,12 @@ export interface BankPlanRow {
   rule?: BankRule;
   /** 개인 돈으로 냈어요 (이벤트 청구): 통장은 이벤트, 낸 사람 = 쓴 사람 → 정산의 돌려받을 돈 */
   claim: boolean;
-  /** 청구에 묶은 여행 (없으면 null) */
+  /** 묶은 여행 (없으면 null). 청구가 아니어도 묶을 수 있어요 */
   tripId: Id | null;
+  /** 여행 항목 (항공 · 숙박 …). 여행에 묶었을 때만, 고르지 않으면 카테고리로 짐작 */
+  tripItem: TripItem | null;
+  /** 엑셀 금액을 고쳤으면 엑셀 원래 금액 (amount 는 고친 금액) */
+  bankAmount?: Won;
   /** 겹치는 가계부 기록 (겹쳐도 따로 기록하기로 한 줄 · 금액만 다른 고정비) */
   match?: BankMatch;
   /** 확인이 필요한 까닭: category = 카테고리가 없어요, new = 처음 보는 가게. 없으면 null */
@@ -1049,6 +1054,10 @@ export interface BankPlanInput {
   claims?: ReadonlyMap<Id, Id | null>;
   /** 메모에 #청구 가 있어도 청구로 넣지 않을 줄 (체크를 푼 줄) */
   unclaimed?: ReadonlySet<Id>;
+  /** 줄마다 묶을 여행 · 항목 (청구가 아니어도 돼요). 항목이 null 이면 카테고리로 짐작해요 */
+  trips?: ReadonlyMap<Id, { tripId: Id; item: TripItem | null }>;
+  /** 금액을 고친 줄 → 고친 금액 (양수) */
+  amounts?: ReadonlyMap<Id, Won>;
   /** 수입을 넣을 통장 (월급통장) */
   incomeAccountId: Id | null;
   /** 이번에 뺀 줄 */
@@ -1158,9 +1167,9 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       const old = expenseById.get(r.id);
       if (old && bankKind(r) !== 'income') {
         const categoryId = resolveBankCategory(r, categories);
-        const next: BankUpdate = { id: r.id, date: r.date, amount: Math.abs(r.amount), categoryId, subcategory: r.minor.trim(), memo: bankMemo(r) };
+        // 엑셀 금액은 줄 id 에 들어 있어서 같은 id 면 금액도 같아요 — 다르면 사람이 고친 금액이라 그대로 둬요
+        const next: BankUpdate = { id: r.id, date: r.date, amount: old.amount, categoryId, subcategory: r.minor.trim(), memo: bankMemo(r) };
         if (
-          old.amount !== next.amount ||
           (old.categoryId ?? null) !== next.categoryId ||
           (old.subcategory ?? '') !== next.subcategory ||
           old.memo !== next.memo ||
@@ -1213,11 +1222,17 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
           : skipped.has(r.id)
             ? 'remembered'
             : null;
+    const fixedAmount = kind === 'expense' ? input.amounts?.get(r.id) : undefined;
+    const edited = fixedAmount !== undefined && fixedAmount > 0 && fixedAmount !== Math.abs(r.amount);
+    const link = kind === 'expense' ? input.trips?.get(r.id) : undefined;
+    const tripId = link ? link.tripId : claim ? (input.claims?.get(r.id) ?? null) : null;
+    const catName = categoryId ? categories.find((c) => c.id === categoryId)?.name : null;
     rows.push({
       row: r,
       kind,
       status: st,
-      amount: Math.abs(r.amount),
+      amount: edited ? fixedAmount : Math.abs(r.amount),
+      ...(edited ? { bankAmount: Math.abs(r.amount) } : {}),
       categoryId,
       choice,
       accountId,
@@ -1225,7 +1240,8 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
       excludedBy,
       ...(excludedBy === 'rule' && rule ? { rule } : {}),
       claim,
-      tripId: claim ? (input.claims?.get(r.id) ?? null) : null,
+      tripId,
+      tripItem: tripId ? (link?.item ?? tripItemForCategory(catName ?? r.major)) : null,
       ...(state.match ? { match: state.match } : state.amountDiff ? { match: state.amountDiff } : {}),
       review,
     });
