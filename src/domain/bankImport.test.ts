@@ -467,8 +467,6 @@ describe('빼기 · 다시 넣기 · 늘 빼는 것 · 지난번에 뺀 것', ()
     expect(plan.excludedCount).toEqual({ manual: 1, remembered: 0, rule: 0 });
     const back = buildBankPlan(planInput(rows, data, { excluded: new Set() }));
     expect(back.toRecord.map((p) => p.row.id)).toContain(id);
-    // 지우기는 기억하지 않고 미리보기에서만 사라져요
-    expect(buildBankPlan(planInput(rows, data, { removed: new Set([id]) })).rows.some((p) => p.row.id === id)).toBe(false);
   });
 
   it('같은 내용(가맹점) · 같은 분류를 한 번에 빼요', () => {

@@ -211,15 +211,6 @@
   line-height: 28px;
   font-weight: 700;
 }
-.bulk {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-.bulkTrip {
-  max-width: 180px;
-}
 .group {
   display: flex;
   flex-direction: column;
@@ -250,14 +241,14 @@
   flex-direction: column;
 }
 
-/* 폰: 고르기 · 내용 · 금액 / 고칠 칸들 (두 줄). 넓은 화면: 고칠 칸이 오른쪽에 한 줄 */
+/* 폰: 내용 · 금액 / 고칠 칸들 (두 줄). 넓은 화면: 고칠 칸이 오른쪽에 한 줄 */
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'sel main amount'
-    'edit edit edit'
-    'more more more';
+    'main amount'
+    'edit edit'
+    'more more';
   gap: var(--space-2);
   align-items: center;
   padding: var(--space-2) 0;
@@ -272,12 +263,6 @@
 }
 .rowOut .content {
   text-decoration: line-through;
-}
-.cSel {
-  grid-area: sel;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
 }
 .cMain {
   grid-area: main;
@@ -336,10 +321,10 @@
 }
 @media (min-width: 1024px) {
   .row {
-    grid-template-columns: auto minmax(0, 1fr) 110px auto;
+    grid-template-columns: minmax(0, 1fr) 110px auto;
     grid-template-areas:
-      'sel main amount edit'
-      'more more more more';
+      'main amount edit'
+      'more more more';
   }
   .cAmount {
     text-align: right;
