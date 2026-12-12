@@ -6,6 +6,7 @@ import type { Expense, Id, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Avatar, Button, Card, Chip, ChipGroup, EmptyState, Money, useToast } from '@/ui';
 import { useSettleActions } from '../_components/SettlementCard';
+import { CLAIM_PICK_CAP, pickFromBottom } from './claimPick';
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { BankFilePickLink } from '../history/_import/BankFilePickLink';
 import styles from './claimsHome.module.css';
@@ -90,6 +91,14 @@ export function ClaimsHome() {
     });
   const chosen = pending.filter((c) => picked.has(c.expense.id));
   const chosenTotal = chosen.reduce((s, c) => s + c.amount, 0);
+  /** 전체 · 달 고르기: 밑(오래된 것)부터 한 번에 70만원까지 */
+  const pickBottomUp = (list: PendingClaim[], from: ReadonlySet<Id>, fromTotal: number) => {
+    const next = pickFromBottom(list, from, fromTotal);
+    if (next.size === from.size && list.some((c) => !from.has(c.expense.id))) {
+      toast.show(`한 번에 ${formatWon(CLAIM_PICK_CAP)}까지만 골라요. 더 큰 건은 한 건씩 골라 주세요`);
+    }
+    setPicked(next);
+  };
   const chosenPeople = groupByPerson(chosen).sort((a, b) => b.amount - a.amount);
 
   const receive = (list: PendingClaim[], key?: string) => {
@@ -157,9 +166,22 @@ export function ClaimsHome() {
 
       <section className={styles.list} aria-label="청구할 것">
         <div className={styles.listHead}>
-          <h2 className={styles.head}>
-            청구할 것 <span className={styles.count}>{pending.length}건</span>
-          </h2>
+          <div className={styles.headRow}>
+            <h2 className={styles.head}>
+              청구할 것 <span className={styles.count}>{pending.length}건</span>
+            </h2>
+            {visible.length > 0 ? (
+              picked.size > 0 ? (
+                <button type="button" className={styles.pickAll} onClick={() => setPicked(new Set())}>
+                  고르기 풀기
+                </button>
+              ) : (
+                <button type="button" className={styles.pickAll} onClick={() => pickBottomUp(visible, new Set(), 0)}>
+                  전체 고르기
+                </button>
+              )
+            ) : null}
+          </div>
           {payers.length > 1 ? (
             <ChipGroup label="낸 사람">
               <Chip selected={person === null} onClick={() => setPerson(null)}>
@@ -185,7 +207,9 @@ export function ClaimsHome() {
                     <input
                       type="checkbox"
                       checked={allOn}
-                      onChange={(e) => pickMany(g.claims.map((c) => c.expense.id), e.target.checked)}
+                      onChange={(e) =>
+                        e.target.checked ? pickBottomUp(g.claims, picked, chosenTotal) : pickMany(g.claims.map((c) => c.expense.id), false)
+                      }
                       aria-label={`${monthText(g.month)} 모두 고르기`}
                     />
                     {monthText(g.month)}
@@ -272,6 +296,7 @@ export function ClaimsHome() {
                 <strong>
                   {chosen.length}건 · {formatWon(chosenTotal)}
                 </strong>
+                <span className={styles.barNote}>오래된 것부터 · 한 번에 {formatWon(CLAIM_PICK_CAP)}까지</span>
                 <span data-testid="claims-pay-to">
                   {chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}
                 </span>

@@ -58,8 +58,8 @@
   align-items: center;
   min-height: 44px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   font-weight: 700;
   color: var(--text);
   position: relative;
@@ -250,4 +250,26 @@
   .bar {
     left: var(--sidebar-width);
   }
+}
+.headRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pickAll {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary-subtle);
+  color: var(--primary-subtle-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.barNote {
+  font-size: 12px;
+  color: var(--text-muted);
 }
