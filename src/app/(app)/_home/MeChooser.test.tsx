@@ -151,22 +151,20 @@ describe("'나' 찾기", () => {
     expect(box.ledger!.notice).toBeNull();
   });
 
-  it('이름으로 못 이으면 첫 사람(기쁜)을 나로 짐작하지 않고 모두 합친 화면 + 고르기, 고르면 내 통장이 이어져요', async () => {
+  it('이름으로 못 이으면 첫 사람(기쁜)을 나로 짐작하지 않고 고르기를 보여 주고, 고르면 내 통장이 이어져요', async () => {
     const s = await setup(imported('민구'));
     // 기쁜만 자동으로 이어지고, 민구는 이름이 달라(가나다) 남아요
     expect(box.ledger!.myLivingAccountId).toBeNull();
     expect(box.ledger!.meChoices).toEqual(['민구']);
     const chooser = await screen.findByRole('region', { name: '누가 나인지 골라 주세요' });
-    // 모두 합친 화면: 사람 고르기 · '(나)' 없이 모두 합친 항목별 생활비
-    expect(screen.queryByText(/\(나\)/)).toBeNull();
-    expect(screen.getByRole('region', { name: '항목별 생활비' })).toBeTruthy();
+    // 고르기 전에도 청구 화면은 보여요
+    expect(screen.getByRole('region', { name: '청구할 것' })).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(chooser).getByRole('button', { name: '민구' }));
     });
     await waitFor(() => expect(box.ledger!.myLivingAccountId).toBe('demo-acc-living-junho'));
     expect(box.ledger!.meChoices).toEqual([]);
     expect(screen.queryByRole('region', { name: '누가 나인지 골라 주세요' })).toBeNull();
-    expect(screen.getByRole('radio', { name: '민구 (나)' })).toBeTruthy();
     const stored = await s.stored();
     expect(stored.accounts.filter((a) => a.ownerName === '민구').map((a) => a.ownerEmail)).toEqual([ME.email, ME.email]); // 월급통장은 '함께'라 주인이 없어요 (2026-11)
   });

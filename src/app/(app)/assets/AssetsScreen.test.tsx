@@ -52,9 +52,8 @@ describe('자산 화면', () => {
     const invest = screen.getByRole('region', { name: '투자' });
     expect(invest.textContent).toContain('예시 주식');
     expect(invest.textContent).toContain('+10.7%');
-    const tabs = screen.getByRole('radiogroup', { name: '자산 종류' });
-    fireEvent.click(within(tabs).getByRole('radio', { name: '통장 잔액' }));
-    expect(nav.router.replace).toHaveBeenCalledWith('/assets?tab=accounts', { scroll: false });
+    // 통장 잔액 탭은 없어요 (PLAN 0장, 2026-12-12)
+    expect(screen.queryByRole('radiogroup', { name: '자산 종류' })).toBeNull();
   });
 
   it('엑셀을 올린 적이 없으면 올리기 안내가 보여요', async () => {
@@ -63,13 +62,9 @@ describe('자산 화면', () => {
     expect(screen.getByRole('link', { name: '엑셀 내역 올리기' }).getAttribute('href')).toBe('/history?import=banksalad');
   });
 
-  it('통장 잔액 탭: 잔액 합계 · 통장 카드, 통장 하나(&id=)는 탭 없이 상세', async () => {
+  it('옛 통장 잔액 주소(?tab=accounts)도 자산 현황을 보여 줘요 (통장은 관리하지 않아요)', async () => {
     await open('tab=accounts');
-    expect(screen.getByRole('region', { name: '통장 잔액 합계' })).toBeTruthy();
-    expect(screen.getByRole('radiogroup', { name: '자산 종류' })).toBeTruthy();
-    cleanup();
-    await open('tab=accounts&id=demo-acc-event');
-    expect(screen.queryByRole('radiogroup', { name: '자산 종류' })).toBeNull();
-    expect(screen.getByRole('link', { name: '통장 목록' }).getAttribute('href')).toBe('/assets?tab=accounts');
+    expect(await screen.findByText('아직 자산 기록이 없어요')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '통장 잔액 합계' })).toBeNull();
   });
 });

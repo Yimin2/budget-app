@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function startDemo(page: Page) {
   await page.goto('/start');
   await page.getByRole('button', { name: '체험해 보기' }).click();
-  await expect(page.getByTestId('home-source')).toBeVisible();
+  await expect(page.getByRole('region', { name: '청구할 것' })).toBeVisible();
 }
 
 const SCREENS: { path: string; heading: string }[] = [
@@ -24,14 +24,11 @@ test('체험 모드로 시작하면 홈이 열려요', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('홈 대시보드: 숫자 칸 · 챙길 것 · 돈 흐름 · 자산이 보이고 옆으로 넘치지 않아요', async ({ page }) => {
+test('홈 = 이벤트 청구: 돌려받을 돈 · 청구할 것이 보이고 옆으로 넘치지 않아요', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await startDemo(page);
-  // 폰은 돈 흐름 · 12개월 · 자산을 접어 둬요. 접혀 있으면 펼쳐서 봐요
-  const more = page.getByText('돈 흐름 · 12개월 · 자산 · 대출 보기');
-  if (await more.isVisible()) await more.click();
-  for (const name of ['이번 달 쓴 돈 (둘이)', '이번 달 남을 돈 (예상)', '순자산', '항목별 생활비 · 민지', '챙길 것', '이번 달 돈 흐름', '12개월 들어온 돈 · 나간 돈', '자산 · 대출']) {
+  for (const name of ['돌려받을 돈', '청구할 것']) {
     await expect(page.getByRole('region', { name }), name).toBeVisible();
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

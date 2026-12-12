@@ -16,7 +16,7 @@ afterEach(cleanup);
 async function renderEvents() {
   const h = makeHarness();
   render(<EventsView />, { wrapper: h.Wrapper });
-  await screen.findByTestId('events-status');
+  await screen.findByRole('region', { name: /^연간 일정/ });
   return h;
 }
 
@@ -75,24 +75,3 @@ describe('매년 돌아오는 일 (머리의 [+ 추가 ▾] → 기록에서 찾
   });
 });
 
-describe('큰 지출 빼기 링크', () => {
-  it('기록이 없으면 링크가 없고, 평소보다 훨씬 큰 지출이 생기면 평소 쓰는 돈 카드에 /plan/usual 링크가 보여요', async () => {
-    const h = await renderEvents();
-    const usual = screen.getByRole('region', { name: '평소 쓰는 돈' });
-    expect(within(usual).queryByTestId('usual-exceptions-link')).toBeNull();
-    await act(async () => {
-      for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) {
-        await h.probe.ledger!.addExpense({ date: `${m}-05`, amount: 50_000, accountId: 'demo-acc-event', categoryId: null, memo: '선물' });
-      }
-      await h.probe.ledger!.addExpense({ date: '2026-10-12', amount: 1_000_000, accountId: 'demo-acc-event', categoryId: null, memo: '친구 결혼식' });
-    });
-    // 링크는 [자세히] 안에 접혀 있어요 (기본 화면은 설명 · 안내 · 표만)
-    const more = await within(usual).findByRole('button', { name: '평소 쓰는 돈 자세히' });
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    expect(within(usual).queryByTestId('usual-exceptions-link')).toBeNull();
-    fireEvent.click(more);
-    const link = within(usual).getByTestId('usual-exceptions-link');
-    expect(link.getAttribute('href')).toBe('/plan/usual');
-    expect(screen.queryByRole('region', { name: '해 보기' })).toBeNull();
-  });
-});

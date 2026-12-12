@@ -42,30 +42,17 @@ describe('내역 화면', () => {
     await open();
     expect(screen.getByRole('heading', { level: 1, name: '내역' })).toBeTruthy();
     const tabs = screen.getByRole('radiogroup', { name: '내역 종류' });
-    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['지출', '이체', '통계']);
+    // 이체 탭은 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12)
+    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['지출', '통계']);
     expect(within(tabs).getByRole('radio', { name: '지출' }).getAttribute('aria-checked')).toBe('true');
     expect(await screen.findByRole('region', { name: '2026년 11월 지출 목록' })).toBeTruthy();
-    fireEvent.click(within(tabs).getByRole('radio', { name: '이체' }));
-    expect(nav.router.replace).toHaveBeenCalledWith('/history?tab=transfers', { scroll: false });
   });
 
-  it('통계는 내역의 네 번째 탭이에요 (누르면 /history/stats)', async () => {
+  it('통계는 내역의 두 번째 탭이에요 (누르면 /history/stats)', async () => {
     await open();
     const tabs = screen.getByRole('radiogroup', { name: '내역 종류' });
     fireEvent.click(within(tabs).getByRole('radio', { name: '통계' }));
     expect(nav.router.push).toHaveBeenCalledWith('/history/stats');
-  });
-
-  it('이체 탭: 수입 · 이체 기록을 달마다 보여 주고 눌러서 자세히 봐요', async () => {
-    const h = await open('tab=transfers');
-    expect(screen.getByRole('radio', { name: '이체' }).getAttribute('aria-checked')).toBe('true');
-    const transfers = current(h).ledger.data!.transfers.filter((t) => !t.deleted);
-    expect(transfers.length).toBeGreaterThan(0);
-    const rows = document.querySelectorAll('.lrow');
-    expect(rows.length).toBe(Math.min(transfers.length, 40));
-    fireEvent.click(rows[0] as HTMLElement);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '이체 기록' })).toBeTruthy();
   });
 
   it('옛 통장 잔액 주소(?tab=accounts)는 자산 화면으로 보내요', () => {

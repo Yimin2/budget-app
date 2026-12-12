@@ -37,8 +37,8 @@ describe('설정 묶음 접기', () => {
   it('폰: 첫 묶음만 펼쳐 있고, 제목을 누르면 그 자리에서 펼쳐요', async () => {
     fakeMatchMedia(true);
     await startDemo(renderApp(<SettingsPage />));
-    expect(toggle(/가계부와 통장/).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('heading', { level: 2, name: '통장' })).toBeTruthy();
+    expect(toggle(/^가계부 정보/).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('heading', { level: 2, name: '가계부 정보' })).toBeTruthy();
     const record = toggle(/기록 도우미/);
     expect(record.getAttribute('aria-expanded')).toBe('false');
     expect(record.textContent).toContain('카테고리 · 엑셀 올리기 · 파일에서 가져오기');
@@ -46,8 +46,8 @@ describe('설정 묶음 접기', () => {
     fireEvent.click(record);
     expect(toggle(/기록 도우미/).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('heading', { level: 2, name: '카테고리' })).toBeTruthy();
-    fireEvent.click(toggle(/가계부와 통장/));
-    expect(screen.queryByRole('heading', { level: 2, name: '통장' })).toBeNull();
+    fireEvent.click(toggle(/^가계부 정보/));
+    expect(screen.queryByRole('heading', { level: 2, name: '가계부' })).toBeNull();
   });
 
   it('폰: 주소의 #칸 이 접힌 묶음 안이면 그 묶음을 펼쳐요', async () => {
@@ -64,6 +64,6 @@ describe('설정 묶음 접기', () => {
     fakeMatchMedia(false);
     await startDemo(renderApp(<SettingsPage />));
     expect(screen.queryByRole('button', { name: /기록 도우미/ })).toBeNull();
-    for (const title of ['통장', '카테고리', '테마']) expect(screen.getByRole('heading', { level: 2, name: title })).toBeTruthy();
+    for (const title of ['가계부 정보', '카테고리', '테마']) expect(screen.getByRole('heading', { level: 2, name: title })).toBeTruthy();
   });
 });

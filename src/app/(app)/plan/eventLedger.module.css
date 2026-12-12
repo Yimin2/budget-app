@@ -1,0 +1,96 @@
+/* 이벤트 화면: 달별 이벤트 지출 · 앞으로 나갈 돈 (PLAN 0장, 2026-12-12). 토큰만 써요. */
+.muted {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.months,
+.rows,
+.upcoming {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.months > li + li,
+.upcoming > li + li {
+  border-top: 1px solid var(--border);
+}
+.monthHead {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--space-3) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.sum {
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rows {
+  padding-bottom: var(--space-2);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.memo {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+.amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.more {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+}
+.upcoming > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+}
+.upHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 700;
+}
