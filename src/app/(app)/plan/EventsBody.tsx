@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { Id, PlannedEvent } from '@/domain';
 import type { ReadyLedger } from '../_components';
 import type { EventPreset } from './EventDialog';
-import { EventMonthsCard, UpcomingCard } from './EventLedgerCards';
+import { EventMonthsCard, EventSummary } from './EventLedgerCards';
 import { NoEventAccount } from './NoEventAccount';
 import { eventCategories, sectionEvents, spentByEvent } from './selectors';
 import { ScheduleCard, type SchedulePanel } from './ScheduleCard';
@@ -68,13 +68,13 @@ export function EventsBody({
     />
   );
 
-  // PLAN 0장 (2026-12-12): 통장 잔액 · 모자라는 달 · 정산 막대 없이 — 달별 이벤트 지출 → 앞으로 나갈 돈 → 일정(매년 일정 · 여행)
+  // PLAN 0장 (2026-12-12): 통장 잔액 · 모자라는 달 · 정산 막대 없이 — 한눈에(세 칸) → 연간 일정(매년 일정 · 여행) → 달별 이벤트 지출
   return (
     <div className={styles.grid}>
       {hasEventAccount ? null : <NoEventAccount ledger={ledger} />}
-      <EventMonthsCard data={data} />
-      <UpcomingCard data={data} today={today} />
+      <EventSummary data={data} today={today} />
       {schedule}
+      <EventMonthsCard data={data} />
     </div>
   );
 }

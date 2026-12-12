@@ -69,4 +69,24 @@ describe('홈 — 이벤트 청구', () => {
     fireEvent.click(screen.getByRole('button', { name: '청구 기록' }));
     expect(await screen.findByRole('dialog', { name: '이벤트 청구 기록' })).toBeTruthy();
   });
+
+  it('청구는 달마다 묶이고, 여러 줄을 고르면 누구에게 얼마 줄지 보여 준 뒤 한 번에 받았어요', async () => {
+    const h = await renderHome();
+    const payer = await addClaim(h, '가짜 풍선', 10_000);
+    await addClaim(h, '가짜 초', 5_000);
+    const list = screen.getByRole('region', { name: '청구할 것' });
+    const month = within(list).getAllByTestId('claim-month').find((m) => m.textContent?.includes('2026년 11월'))!;
+    expect(within(month).getByText('가짜 풍선')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('checkbox', { name: '가짜 풍선 고르기' }));
+    fireEvent.click(within(list).getByRole('checkbox', { name: '가짜 초 고르기' }));
+    const bar = screen.getByRole('region', { name: '고른 청구' });
+    expect(bar.textContent).toContain(`2건 · ${formatWon(15_000)}`);
+    expect(within(bar).getByTestId('claims-pay-to').textContent).toBe(`${payer}에게 ${formatWon(15_000)}`);
+    await act(async () => {
+      fireEvent.click(within(bar).getByRole('button', { name: '고른 2건 받았어요' }));
+    });
+    await waitFor(() => expect(within(list).queryByText('가짜 풍선')).toBeNull());
+    expect(within(list).queryByText('가짜 초')).toBeNull();
+    expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
+  });
 });

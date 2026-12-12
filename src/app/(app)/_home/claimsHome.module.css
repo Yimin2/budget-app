@@ -15,8 +15,26 @@
 }
 .people li {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
   font-size: 15px;
+}
+.personName {
+  flex: 1;
+  min-width: 0;
+}
+.heroLabel {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.heroTotal {
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .amount {
   font-weight: 700;
@@ -78,10 +96,45 @@
 }
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'pick main amt'
+    'pick main btn';
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
+}
+.row > .pick {
+  grid-area: pick;
+}
+.row > .main {
+  grid-area: main;
+}
+.row > .amount,
+.row > .amountDone {
+  grid-area: amt;
+  justify-self: end;
+}
+.receive {
+  grid-area: btn;
+  justify-self: end;
+}
+.doneRow {
+  grid-template-areas:
+    'main amt'
+    'main btn';
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (min-width: 768px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'pick main amt btn';
+  }
+  .doneRow {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'main amt btn';
+  }
 }
 .row + .row {
   border-top: 1px solid var(--border);
@@ -111,4 +164,90 @@
   font-weight: 700;
   color: var(--primary);
   cursor: pointer;
+}
+.listHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.month {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.monthHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-2) 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.check input,
+.pick {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+/* 고른 청구: 누구에게 얼마 + [고른 N건 받았어요] (예전 정산 막대와 같은 자리) */
+.barSpace {
+  height: 120px;
+}
+.bar {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--dock-height) + var(--space-4) + var(--space-2) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-sticky);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.barInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.barText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+}
+.barActions {
+  display: flex;
+  gap: var(--space-2);
+}
+@media (min-width: 768px) {
+  .barSpace {
+    height: 72px;
+  }
+  .bar {
+    left: var(--rail-width);
+    right: 0;
+    bottom: 0;
+    border-radius: 0;
+    border-width: 1px 0 0;
+  }
+  .barInner {
+    box-sizing: border-box;
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-3) var(--space-6) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (min-width: 1280px) {
+  .bar {
+    left: var(--sidebar-width);
+  }
 }

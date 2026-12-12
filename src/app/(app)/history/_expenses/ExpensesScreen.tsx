@@ -358,7 +358,6 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
               <span />
               <span>카테고리</span>
               <span>내용</span>
-              <span>통장</span>
               <span>쓴 사람</span>
               <span>금액</span>
             </div>
@@ -385,7 +384,6 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                         <ExpenseRow
                           expense={e}
                           category={e.categoryId ? categoriesById.get(e.categoryId) : undefined}
-                          account={accountsById.get(e.accountId)}
                           spender={spenders.get(e.id) ?? fallbackSpender(e.author, ledger.displayName(e.author))}
                           spenderAlt={(memberIndex.get(spenders.get(e.id)?.key ?? e.author.toLowerCase()) ?? 0) % 2 === 1}
                           badges={badgesOf(e)}
@@ -457,7 +455,6 @@ function FilterGroup({
 interface RowProps {
   expense: Expense;
   category: Category | undefined;
-  account: Account | undefined;
   /** 실제로 쓴 사람 (기록한 사람이 다르면 '○○가 기록') */
   spender: ExpenseSpender;
   spenderAlt: boolean;
@@ -488,15 +485,15 @@ function fallbackSpender(author: string, name: string): ExpenseSpender {
 /** 청구 상태 배지만 바뀔 때 제자리에 놓이듯 나타나요 */
 const CLAIM_KINDS = new Set<ExpenseBadge['kind']>(['claim-pending', 'claim-settled', 'claim-reservoir']);
 
-function ExpenseRow({ expense, category, account, spender, spenderAlt, badges, onOpen }: RowProps) {
+function ExpenseRow({ expense, category, spender, spenderAlt, badges, onOpen }: RowProps) {
   const claimKind = badges.find((b) => CLAIM_KINDS.has(b.kind))?.kind ?? null;
   const claimChanged = useChanged(claimKind);
   const memo = expense.memo.trim();
   // 뱅크샐러드처럼 '대분류 › 소분류'
   const catName = category ? (expense.subcategory ? `${category.name} › ${expense.subcategory}` : category.name) : null;
-  const accName = account ? account.name : '지운 통장';
   const title = memo || catName || '지출';
-  const sub = [spender.name, memo ? catName : null, accName].filter(Boolean).join(' · ');
+  // 통장 이름은 보여 주지 않아요 — 통장은 앱에서 관리하지 않아요 (PLAN 0장, 2026-12-12)
+  const sub = [spender.name, memo ? catName : null].filter(Boolean).join(' · ');
   const recorded = spender.recordedByOther && spender.recorderName ? `${withSubject(spender.recorderName)} 기록` : null;
   const badgeList: ReactNode =
     badges.length > 0 ? (
@@ -532,9 +529,6 @@ function ExpenseRow({ expense, category, account, spender, spenderAlt, badges, o
       <span className={styles.cMemo}>
         {memo ? <span className={styles.ellipsis}>{memo}</span> : <span className="muted" aria-hidden>-</span>}
         {badgeList}
-      </span>
-      <span className={styles.cAcc}>
-        <span className={styles.ellipsis}>{accName}</span>
       </span>
       <span className={styles.cWho}>
         <Avatar name={spender.name} size="sm" alt={spenderAlt} />
