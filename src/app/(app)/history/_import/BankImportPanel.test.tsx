@@ -99,9 +99,12 @@ describe('엑셀 내역 올리기', () => {
     fireEvent.click(within(rules).getByRole('checkbox', { name: '앞으로도 늘 빼기' }));
     expect(within(panel).getByTestId('bank-excluded-count').textContent).toBe('뺀 것 2건');
 
-    // 여행 숙박은 고르기 → 선택한 줄을 이벤트 청구로
-    fireEvent.click(within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 고르기' }));
-    fireEvent.click(within(panel).getByRole('button', { name: '선택한 줄을 이벤트 청구로' }));
+    // 여러 줄 고르는 칸 · 지우기(X)는 없어요 — 줄마다 이벤트 청구 · 빼기만
+    expect(within(rowOf(panel, '가짜호텔')).queryByRole('checkbox', { name: '가짜호텔 고르기' })).toBeNull();
+    expect(within(rowOf(panel, '가짜호텔')).queryByRole('button', { name: '가짜호텔 지우기' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: '선택한 줄을 이벤트 청구로' })).toBeNull();
+    // 여행 숙박은 줄에서 바로 이벤트 청구
+    fireEvent.click(within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 이벤트 청구' }));
     expect((within(rowOf(panel, '가짜호텔')).getByRole('checkbox', { name: '가짜호텔 이벤트 청구' }) as HTMLInputElement).checked).toBe(true);
     // 식비는 줄에서 바로 개인 돈
     fireEvent.click(within(rowOf(panel, '가짜식당')).getByRole('checkbox', { name: '가짜식당 이벤트 청구' }));

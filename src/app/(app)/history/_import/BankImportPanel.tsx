@@ -90,10 +90,7 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
   const [claims, setClaims] = useState<Map<Id, Id | null>>(new Map());
   const [excluded, setExcluded] = useState<Set<Id>>(new Set());
   const [reincluded, setReincluded] = useState<Set<Id>>(new Set());
-  const [removed, setRemoved] = useState<Set<Id>>(new Set());
   const [rules, setRules] = useState<RuleState[]>(() => (prefs?.rules ?? []).map((rule) => ({ rule, remember: true })));
-  const [selected, setSelected] = useState<Set<Id>>(new Set());
-  const [bulkTrip, setBulkTrip] = useState('');
   const [page, setPage] = useState(0);
   const [showRemembered, setShowRemembered] = useState(false);
   const [saveAssets, setSaveAssets] = useState(true);
@@ -135,12 +132,11 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
             incomeAccountId,
             excluded,
             reincluded,
-            removed,
             rules: activeRules,
             skipped: prefs?.skipped ?? [],
           })
         : null,
-    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, unclaimed, claims, incomeAccountId, excluded, reincluded, removed, activeRules, prefs],
+    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, unclaimed, claims, incomeAccountId, excluded, reincluded, activeRules, prefs],
   );
 
   const allRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
@@ -171,8 +167,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
     setClaims(new Map());
     setExcluded(new Set());
     setReincluded(new Set());
-    setRemoved(new Set());
-    setSelected(new Set());
     setPage(0);
     setShowRemembered(false);
     setSaveError(null);
@@ -246,21 +240,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
   const removeRule = (rule: BankRule) => setRules((list) => list.filter((r) => !sameBankRule(r.rule, rule)));
   const rememberRule = (rule: BankRule, remember: boolean) =>
     setRules((list) => list.map((r) => (sameBankRule(r.rule, rule) ? { ...r, remember } : r)));
-
-  function claimSelected() {
-    const ids = [...selected].filter((id) => plan?.rows.some((p) => p.row.id === id && p.kind === 'expense'));
-    setClaims((m) => {
-      const next = new Map(m);
-      for (const id of ids) next.set(id, bulkTrip || null);
-      return next;
-    });
-    setSelected(new Set());
-  }
-
-  function excludeSelected() {
-    setExcluded((s) => new Set([...s, ...selected]));
-    setSelected(new Set());
-  }
 
   /* ---------- 기록하기 ---------- */
 
@@ -394,7 +373,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
   const assetCounts = parsed
     ? (['자산', '부채', '투자'] as const).map((g) => `${g} ${parsed.assets.filter((a) => a.group === g).length}개`).join(' · ')
     : '';
-  const allOnPage = pageRows.length > 0 && pageRows.every((p) => selected.has(p.row.id));
 
   return (
     <div className={styles.panel} role="group" aria-labelledby={`${uid}-title`}>
@@ -642,39 +620,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
               <p className={styles.muted}>{plan.fixes.length > 0 ? '새로 올릴 줄은 없어요. 고른 고정비 금액만 고쳐요.' : '올릴 줄이 없어요. 기간이나 묶음을 바꿔 보세요.'}</p>
             ) : (
               <>
-                <div className={styles.bulk}>
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      checked={allOnPage}
-                      onChange={(e) =>
-                        setSelected((s) => {
-                          const next = new Set(s);
-                          for (const p of pageRows) {
-                            if (e.target.checked) next.add(p.row.id);
-                            else next.delete(p.row.id);
-                          }
-                          return next;
-                        })
-                      }
-                    />
-                    이 쪽 모두 고르기
-                  </label>
-                  {selected.size > 0 ? (
-                    <>
-                      <span className={styles.count}>{bankCount(selected.size)} 골랐어요</span>
-                      {accounts.event && trips.length > 0 ? (
-                        <Select value={bulkTrip} onChange={setBulkTrip} options={tripOptions} aria-label="청구에 묶을 여행" className={styles.bulkTrip} />
-                      ) : null}
-                      <Button variant="outline" onClick={claimSelected} disabled={!accounts.event}>
-                        선택한 줄을 이벤트 청구로
-                      </Button>
-                      <Button variant="ghost" onClick={excludeSelected}>
-                        선택한 줄 빼기
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
                 {pageMonths.map((m) => {
                   const sum = plan.byMonth.find((b) => b.month === m);
                   return (
@@ -693,13 +638,10 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
                             <PreviewRow
                               key={p.row.id}
                               p={p}
-                              selected={selected.has(p.row.id)}
-                              onSelect={(on) => setSelected((s) => toggled(s, p.row.id, on))}
                               tripOptions={tripOptions}
                               canClaim={!!accounts.event}
                               onClaim={(on, tripId) => setClaim(p.row.id, on, tripId)}
                               onExclude={(on) => exclude(p.row.id, on)}
-                              onRemove={() => setRemoved((s) => toggled(s, p.row.id, true))}
                               onRule={addRule}
                             />
                           ))}
@@ -794,19 +736,16 @@ function OverlapRow({ o, label, disabled, onToggle }: { o: BankOverlap; label: s
 
 interface PreviewRowProps {
   p: BankPlanRow;
-  selected: boolean;
-  onSelect: (on: boolean) => void;
   tripOptions: { value: string; label: string }[];
   canClaim: boolean;
   onClaim: (on: boolean, tripId: Id | null) => void;
   onExclude: (on: boolean) => void;
-  onRemove: () => void;
   onRule: (rule: BankRule) => void;
 }
 
-/** 미리보기 한 줄: 고르기 · 날짜 · 내용 · 금액 · 분류 · 이벤트 청구 · 빼기 · 지우기 */
+/** 미리보기 한 줄: 날짜 · 내용 · 금액 · 분류 · 이벤트 청구 · 빼기 */
 function PreviewRow({
-  p, selected, onSelect, tripOptions, canClaim, onClaim, onExclude, onRemove, onRule,
+  p, tripOptions, canClaim, onClaim, onExclude, onRule,
 }: PreviewRowProps) {
   const r = p.row;
   const name = r.content || '(내용 없음)';
@@ -814,7 +753,6 @@ function PreviewRow({
   const [more, setMore] = useState(false);
   return (
     <li className={cx(styles.row, out && styles.rowOut)} data-testid="bank-row">
-      <input type="checkbox" className={styles.cSel} checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`${name} 고르기`} />
       <div className={styles.cMain}>
         <span className={styles.content}>
           {name}
@@ -862,7 +800,6 @@ function PreviewRow({
             빼기
           </Button>
           <Button variant="ghost" plain icon="more-horizontal" iconOnly aria-label={`${name} 더 빼기`} aria-expanded={more} onClick={() => setMore((v) => !v)} />
-          <Button variant="ghost" plain iconOnly icon="x" aria-label={`${name} 지우기`} onClick={onRemove} />
         </div>
       )}
       {more && !out ? (

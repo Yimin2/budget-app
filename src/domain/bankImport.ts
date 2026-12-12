@@ -1055,8 +1055,6 @@ export interface BankPlanInput {
   excluded?: ReadonlySet<Id>;
   /** 지난번에 뺐거나 규칙에 걸렸지만 다시 넣은 줄 */
   reincluded?: ReadonlySet<Id>;
-  /** 미리보기에서 지운 줄 (기억하지 않아요) */
-  removed?: ReadonlySet<Id>;
   /** 늘 빼는 규칙 + 이번에만 쓰는 규칙 */
   rules: readonly BankRule[];
   /** 지난번에 뺀 줄 (전체 id 또는 짧은 id) */
@@ -1187,7 +1185,6 @@ export function buildBankPlan(input: BankPlanInput): BankPlan {
         continue;
       }
     }
-    if (input.removed?.has(r.id)) continue;
     const kind = bankKind(r) === 'income' ? 'income' : 'expense';
     const merchantKey = bankMerchantKey(r.content);
     const categoryId = kind === 'income' ? null : resolveBankCategory(r, categories);
