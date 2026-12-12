@@ -38,8 +38,9 @@ describe('설정 화면', () => {
     expect(screen.getByText('설정을 불러오는 중이에요')).toBeTruthy();
     expect(screen.getByText('예산을 불러오는 중이에요')).toBeTruthy();
     await startDemo(h);
-    // 설정: 가계부 · 통장 · 멤버 · 기록 도우미 · 테마 · 계정
-    for (const title of ['가계부와 통장', '가계부', '통장', '멤버 · 공유', '함께 쓰는 사람', '기록 도우미', '카테고리', '파일에서 가져오기', '테마', '계정 · 가계부 바꾸기', '정보']) {
+    // 설정: 가계부 · 멤버 · 기록 도우미 · 테마 · 계정 (통장은 앱에서 관리하지 않아요, PLAN 0장)
+    expect(screen.queryByRole('heading', { level: 2, name: '통장' })).toBeNull();
+    for (const title of ['가계부 정보', '가계부', '멤버 · 공유', '함께 쓰는 사람', '기록 도우미', '카테고리', '파일에서 가져오기', '테마', '계정 · 가계부 바꾸기', '정보']) {
       expect(screen.getByRole('heading', { level: 2, name: title })).toBeTruthy();
     }
     // 자주 쓰는 지출은 홈에서 저절로 추천해요 (설정의 등록 카드 없음)
@@ -52,36 +53,9 @@ describe('설정 화면', () => {
     }
     // 설정 화면의 예산 카드는 예산 화면에만 있어요
 
-    // 월급통장은 하나만 (2026-11): 두 사람 월급 500만이 들어와 모두 배분으로 나가요 → 경고 없음. 월급통장은 '함께'
-    pickOwner('함께');
-    expect(within(accountCard('민지 수입통장')).getByTestId('income-sent').textContent).toBe('매달 배분으로 보내는 돈 500만');
-    expect(screen.queryByRole('heading', { level: 3, name: '준호 수입통장' })).toBeNull();
-    expect(screen.queryByText(/수입보다/)).toBeNull();
     expect(screen.getByRole('radiogroup', { name: '화면 테마' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '로그아웃' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '체험 데이터 처음으로 되돌리기' })).toBeTruthy();
-  });
-
-  it('매달 배분 금액 바꾸기 · 이름 바꾸기', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-
-    // 매달 배분: 이벤트 적립 30만 → 35만 (이벤트통장 카드 들어오는 돈 줄에서 그 자리 고치기)
-    pickOwner('함께');
-    const editor = openIncoming('이벤트통장', /수입통장에서/);
-    fireEvent.change(within(editor).getByLabelText('금액'), { target: { value: '350000' } });
-    expect(within(editor).getByText(/새 금액을 적용해요/)).toBeTruthy();
-    fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(document.getElementById(editor.id)).toBeNull());
-    const eventRules = current(h).ledger.data!.rules.filter((r) => !r.deleted && r.toAccountId === 'demo-acc-event');
-    expect(eventRules.map((r) => r.amount)).toContain(350_000);
-
-    // 이름 바꾸기
-    const ledgerCard = card('가계부');
-    fireEvent.change(within(ledgerCard).getByLabelText('이름'), { target: { value: '우리 집' } });
-    fireEvent.click(within(ledgerCard).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(current(h).ledger.data!.settings.name).toBe('우리 집'));
-    expect(current(h).session.activeLedger?.name).toBe('우리 집');
   });
 
   it('고정 지출 이번 달까지만 · 카테고리 아이콘 바꾸기', async () => {
@@ -106,86 +80,6 @@ describe('설정 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(current(h).ledger.data!.categories.find((c) => c.id === 'demo-cat-cafe')?.icon).toBe('sparkles');
-  });
-
-  it('월급통장에서 보내는 돈이 수입보다 많으면 그 통장 이름으로 경고해요', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-    pickOwner('함께');
-    const editor = openIncoming('저수지통장', /수입통장에서/);
-    fireEvent.change(within(editor).getByLabelText('금액'), { target: { value: '800000' } });
-    fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(document.getElementById(editor.id)).toBeNull());
-    expect(await within(accountCard('민지 수입통장')).findByText('민지 수입통장에서 보내는 돈이 수입보다 200,000원 많아요')).toBeTruthy();
-    expect(current(h).ledger.data).not.toBeNull();
-  });
-
-  it('월급통장은 하나만: 다른 사람 수입통장 추가 단추가 없고, 각자 월급 받는 통장은 따로 보여요', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-    const accounts = card('통장');
-    expect(within(accounts).queryByRole('button', { name: '다른 사람 수입통장 추가' })).toBeNull();
-    const sources = within(accounts).getByRole('list', { name: '각자 월급 받는 통장' });
-    expect(within(sources).getByText('준호 월급 통장')).toBeTruthy();
-    expect(current(h).ledger.incomeAccounts.map((a) => a.name)).toEqual(['민지 수입통장']);
-  });
-
-  it('통장 주인: 함께 쓰는 사람을 고르면 이름과 이메일이 함께 채워져요', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-    fireEvent.click(within(card('통장')).getByRole('button', { name: '통장 추가' }));
-    const dialog = screen.getByRole('dialog', { name: '통장 추가' });
-    fireEvent.change(within(dialog).getByLabelText(/^이름/), { target: { value: '여행 적금' } });
-    const owner = within(dialog).getByRole('combobox', { name: /^주인/ }) as HTMLSelectElement;
-    expect(owner.value).toBe('');
-    fireEvent.change(owner, { target: { value: 'junho@demo' } });
-    expect(within(dialog).queryByRole('group', { name: '주인 직접 입력' })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const added = current(h).ledger.data!.accounts.find((a) => a.name === '여행 적금');
-    expect(added).toMatchObject({ ownerName: '준호', ownerEmail: 'junho@demo' });
-    // 목록에도 이름과 이메일이 함께 보여요
-    expect(within(card('통장')).getByText('준호 · junho@demo')).toBeTruthy();
-  });
-
-  it('통장 줄은 이름 · 주인 · 계좌만, 통장 종류는 고치기 창의 [자세히] 뒤에 숨어 있어요', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-    const accounts = card('통장');
-    // '보낼 곳' 같은 안쪽 말은 보이지 않아요
-    expect(within(accounts).queryByText(/보낼 곳/)).toBeNull();
-    const row = within(accounts).getAllByRole('button', { name: /이벤트통장/ })[0]!;
-    expect(within(row).queryByText('이벤트')).toBeNull();
-    fireEvent.click(row);
-    const dialog = await screen.findByRole('dialog', { name: '통장 고치기' });
-    expect(within(dialog).queryByRole('combobox', { name: /^통장 종류/ })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: '통장 종류 자세히' }));
-    const role = within(dialog).getByRole('combobox', { name: /^통장 종류/ }) as HTMLSelectElement;
-    expect(role.value).toBe('event');
-    // 새 통장은 종류를 골라야 해서 처음부터 보여요
-    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(within(card('통장')).getByRole('button', { name: '통장 추가' }));
-    expect(within(screen.getByRole('dialog', { name: '통장 추가' })).getByRole('combobox', { name: /^통장 종류/ })).toBeTruthy();
-  });
-
-  it('통장 고치기: 시작 잔액 대신 지금 잔액을 바로 고치면 차이만큼 오늘 날짜 잔액 조정이 남아요', async () => {
-    const h = renderApp(<Pages />);
-    await startDemo(h);
-    const before = current(h).ledger.balances['demo-acc-event']!;
-    fireEvent.click(within(card('통장')).getAllByRole('button', { name: /이벤트통장/ })[0]!);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByLabelText(/^시작 잔액/)).toBeNull();
-    expect(within(dialog).queryByLabelText(/^기준일/)).toBeNull();
-    const input = within(dialog).getByLabelText(/^지금 잔액/) as HTMLInputElement;
-    expect(input.value.replace(/,/g, '')).toBe(String(before));
-    fireEvent.change(input, { target: { value: String(before + 50_000) } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(current(h).ledger.balances['demo-acc-event']).toBe(before + 50_000));
-    const acc = current(h).ledger.data!.accounts.find((a) => a.id === 'demo-acc-event')!;
-    // 시작 잔액은 그대로, 잔액 조정 기록으로 맞춰요
-    expect(current(h).ledger.data!.transfers.some((t) => t.kind === 'adjustment' && !t.deleted)).toBe(true);
-    expect(acc.openingBalance).not.toBe(before + 50_000);
   });
 
   it('고정 지출: 용돈 탭 · 종류 없이 고정비 하나로 (용돈 행을 만들지 않아요)', async () => {

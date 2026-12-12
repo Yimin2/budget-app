@@ -13,11 +13,11 @@ import { SendCard } from './SendCard';
 import { AssetsCard, LeftoverTile, NetWorthTile, SpentTile, TodoCard, TrendCard } from './Dashboard';
 import { MoneyFlowCard } from './MoneyFlowCard';
 import { BankFilePickLink } from '../history/_import/BankFilePickLink';
+import { ClaimsHome } from './ClaimsHome';
 
 /**
- * 홈 '/' 대시보드: 일상 지출의 원본은 뱅크샐러드라 (PLAN 0장) 홈은 한눈에 보기만 해요.
- * 뱅크샐러드를 마지막으로 올린 날 · 누구 생활비 → 항목별 생활비(+ 이벤트 한 줄, 가운데) → 숫자 세 칸(이번 달 쓴 돈 · 남을 돈 예상 · 순자산) →
- * 오늘 보낼 돈 · 챙길 것 → 돈 흐름 · 12개월 · 자산 · 대출. 최근 지출은 내역 탭에서 봐요
+ * 홈 '/' = 이벤트 청구 (PLAN 0장, 2026-12-12): 머리(가계부 이름) + ClaimsHome.
+ * 예전 대시보드(HomeBody: 생활비 항목 · 숫자 칸 · 돈 흐름)는 쓰지 않아요 — 다음 정리 PR 에서 지워요
  */
 export function HomeView() {
   const ledger = useLedger();
@@ -51,7 +51,7 @@ export function HomeView() {
           ) : undefined
         }
       />
-      {fallback ?? <HomeBody />}
+      {fallback ?? <ClaimsHome />}
     </div>
   );
 }

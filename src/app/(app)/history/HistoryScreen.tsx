@@ -11,12 +11,13 @@ export type HistoryTab = 'expenses' | 'transfers';
 
 const TABS: { value: HistoryTab; label: string }[] = [
   { value: 'expenses', label: '지출' },
-  { value: 'transfers', label: '이체' },
 ];
+/** 이체 탭은 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12). ?tab=transfers 는 지출로 열어요 */
 
 /** ?tab= 값 → 탭 (모르는 값이면 지출) */
 export function parseHistoryTab(value: string | null | undefined): HistoryTab {
   return TABS.some((t) => t.value === value) ? (value as HistoryTab) : 'expenses';
+
 }
 
 /** 내역 탭 주소: 지출은 '/history', 나머지는 '/history?tab=…' */

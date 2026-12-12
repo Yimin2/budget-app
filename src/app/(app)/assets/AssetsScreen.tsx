@@ -36,18 +36,10 @@ export function assetsHref(tab: AssetsTab): string {
  * 통장 잔액은 가계부가 계산한 통장별 잔액이에요 (?tab=accounts, &id=<통장 id> 면 통장 하나)
  */
 export function AssetsScreen() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const tab = parseAssetsTab(params?.get('tab'));
-  const accountId = params?.get('id') || null;
-  const switcher = (
-    <SegmentedControl ariaLabel="자산 종류" block options={TABS} value={tab} onChange={(t) => router.replace(assetsHref(t), { scroll: false })} />
-  );
-  if (tab === 'accounts') return <AccountsScreen switcher={accountId ? undefined : switcher} />;
+  // 통장 잔액 탭(?tab=accounts)은 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12) — 자산은 뱅크샐러드 자산현황만
   return (
     <>
       <PageHeader title="자산" subtitle="가진 돈과 빌린 돈이 어떻게 바뀌는지 봐요" />
-      {switcher}
       <RequireLedger skeleton={<PageSkeleton withHeader={false} cards={3} label="자산을 불러오는 중이에요" />}>
         {(ledger) => <Overview ledger={ledger} />}
       </RequireLedger>

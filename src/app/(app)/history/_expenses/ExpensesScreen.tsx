@@ -271,12 +271,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
 
       {filtersOpen ? (
         <Card as="section" padding="sm" id={panelId} className={styles.filters} aria-label="필터">
-          <FilterGroup
-            label="통장"
-            value={filter.accountId}
-            onChange={(v) => setFilter({ ...filter, accountId: v })}
-            options={accountOptions.map((a) => ({ value: a.id, label: ownerLabel(a) ? `${a.name} · ${ownerLabel(a)}` : a.name }))}
-          />
+          {/* 통장 필터는 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12) */}
           <FilterGroup
             label="카테고리"
             value={filter.categoryId}
@@ -329,30 +324,8 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
             <Money amount={totals.total} className={styles.totalValue} />
             <span className={styles.count}>{totals.count}건</span>
           </div>
-          <div
-            className={styles.splitBar}
-            role="img"
-            aria-label={totals.total > 0 ? splitAria(totals, splitKeys) : '지출 없음'}
-          >
-            {splitKeys
-              .filter((k) => totals[k] > 0)
-              .map((k) => (
-                <span key={k} className={styles[`s_${k}`]} style={{ width: `${(totals[k] / totals.total) * 100}%` }} />
-              ))}
-          </div>
         </div>
-        <ul className={styles.legend}>
-          {splitKeys.map((k) => (
-            <li key={k}>
-              <span className={cx(styles.swatch, styles[`s_${k}`])} aria-hidden />
-              <span className={styles.legendName}>{SPLIT_LABEL[k]}</span>
-              <span className={styles.legendPct}>
-                {totals.total > 0 ? `${Math.round((totals[k] / totals.total) * 100)}%` : '0%'}
-              </span>
-              <Money amount={totals[k]} className={styles.legendAmt} />
-            </li>
-          ))}
-        </ul>
+        {/* 생활비 · 용돈 · 이벤트 나눔 막대는 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12) */}
       </Card>
 
       <Card padding="none" className={styles.listCard} aria-label={`${label} 지출 목록`} role="region">

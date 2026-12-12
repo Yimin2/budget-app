@@ -59,7 +59,7 @@ function openMore(dialog: HTMLElement) {
 }
 
 describe('지출 화면', () => {
-  it('이달 합계(생활비/이벤트/고정비)와 날짜별 목록', async () => {
+  it('이달 합계와 날짜별 목록 (생활비 · 용돈 · 이벤트 나눔 막대는 없어요)', async () => {
     const h = await open();
     const data = current(h).ledger.data!;
     const nov = data.expenses.filter((e) => !e.deleted && e.date.startsWith('2026-11'));
@@ -67,8 +67,7 @@ describe('지출 화면', () => {
     const summary = screen.getByRole('region', { name: '2026년 11월 지출 합계' });
     expect(within(summary).getByText(`${total.toLocaleString('en-US')}원`)).toBeTruthy();
     expect(within(summary).getByText(`${nov.length}건`)).toBeTruthy();
-    for (const label of ['생활비', '이벤트', '고정비']) expect(within(summary).getByText(label)).toBeTruthy();
-    expect(within(summary).getByText('1,500,000원')).toBeTruthy(); // 고정비 (월세·통신비·보험·용돈 1,400,000 + TV 할부 16회차 100,000)
+    expect(within(summary).queryByRole('img')).toBeNull();
 
     // 오늘(11/20) 묶음이 맨 위, 오늘 표시
     const days = within(list()).getAllByRole('heading', { level: 3 });
@@ -232,7 +231,7 @@ describe('지출 화면', () => {
     expect(current(h).ledger.data!.expenses.find((e) => e.id === added.id)!.excluded).toBeUndefined();
   });
 
-  it('쓴 사람 필터 · 필터 지우기 · 조건에 맞는 지출이 없을 때', async () => {
+  it('쓴 사람 필터 (통장 필터는 없어요)', async () => {
     const h = await open();
     // 민지가 기록했지만 준호가 개인 돈으로 낸 청구 → 준호로 걸러져요
     await act(async () => {
@@ -252,12 +251,8 @@ describe('지출 화면', () => {
     expect(within(list()).getAllByText('준호가 낸 것').length).toBeGreaterThan(0);
     expect(screen.getByText('2026년 11월 지출 (필터 적용)')).toBeTruthy();
 
-    // 저수지통장 + 준호 → 없음
-    fireEvent.click(within(screen.getByRole('group', { name: '통장' })).getByRole('button', { name: '저수지통장' }));
-    expect(await screen.findByText('조건에 맞는 지출이 없어요')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '필터 지우기' }));
-    expect(screen.queryByText('조건에 맞는 지출이 없어요')).toBeNull();
-    expect(screen.getByRole('button', { name: '필터' }).getAttribute('aria-expanded')).toBe('true');
+    // 통장 필터는 없어요 (PLAN 0장, 2026-12-12)
+    expect(screen.queryByRole('group', { name: '통장' })).toBeNull();
   });
 
   it('누르면 고치고, 지우기는 한 번 더 확인해요', async () => {

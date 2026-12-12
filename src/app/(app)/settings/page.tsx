@@ -5,7 +5,6 @@ import { Icon, PageHeader, useMediaQuery } from '@/ui';
 import { HashTarget } from '../_components/HashTarget';
 import { PageSkeleton } from '../_components/PageSkeleton';
 import { RequireLedger } from '../_components/RequireLedger';
-import { AccountsCard } from './sections/AccountsCard';
 import { CategoriesCard } from './sections/CategoriesCard';
 import { ImportCard } from './sections/ImportCard';
 import { BankImportCard } from './sections/BankImportCard';
@@ -19,15 +18,15 @@ import { MembersCards } from './sections/MembersCard';
 export default function SettingsPage() {
   return (
     <>
-      <PageHeader title="설정" subtitle="통장 · 함께 쓰는 사람 · 기록 도우미 · 화면" />
+      <PageHeader title="설정" subtitle="함께 쓰는 사람 · 기록 도우미 · 화면" />
       <RequireLedger skeleton={<PageSkeleton withHeader={false} cards={4} label="설정을 불러오는 중이에요" />}>
         {(ledger) => (
           <div className="st-grid">
             <HashTarget />
             <div className="st-col">
-              <SettingsGroup id="sg-ledger" title="가계부와 통장" hint="가계부 이름 · 통장" startOpen>
+              {/* 통장은 앱에서 관리하지 않아요 (PLAN 0장, 2026-12-12) */}
+              <SettingsGroup id="sg-ledger" title="가계부 정보" hint="가계부 이름" startOpen>
                 <LedgerNameCard key={`name-${ledger.ref.id}`} ledger={ledger} />
-                <AccountsCard ledger={ledger} />
               </SettingsGroup>
               <SettingsGroup id="sg-members" title="멤버 · 공유" hint="함께 쓰는 사람 · 초대">
                 <MembersCards ledger={ledger} />
