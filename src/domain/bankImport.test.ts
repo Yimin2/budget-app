@@ -600,7 +600,7 @@ describe('뱅크샐러드가 원본 (PLAN 0장): 다시 올리면 고치고, 없
     id: r.id, memo: bankMemo(r), author: 'a@x', ...p,
   });
 
-  it('전에 올린 줄의 카테고리 · 내용이 바뀌었으면 엑셀 값으로 고쳐요 (그대로면 건너뛰기만)', () => {
+  it('전에 올린 줄의 금액 · 카테고리 · 내용이 바뀌었으면 엑셀 값으로 고쳐요 (그대로면 건너뛰기만)', () => {
     const rows = parse([
       { date: '2026-11-01', amount: -9000, major: '식비', content: '가짜식당' },
       { date: '2026-11-02', amount: -4500, major: '식비', content: '가짜카페', memo: '친구랑' },
@@ -612,48 +612,6 @@ describe('뱅크샐러드가 원본 (PLAN 0장): 다시 올리면 고치고, 없
     expect(plan.existing).toBe(2);
     expect(plan.toRecord).toEqual([]);
     expect(plan.updates).toEqual([{ id: moved.id, date: '2026-11-02', amount: 4500, categoryId: 'c-cafe', subcategory: '', memo: '가짜카페 · 친구랑' }]);
-  });
-
-  it('가계부에서 고친 금액은 다시 올려도 엑셀 금액으로 되돌리지 않아요 (엑셀 금액은 줄 id 에 들어 있어요)', () => {
-    const r = parse([{ date: '2026-11-01', amount: -9000, major: '식비', content: '가짜식당' }])[0]!;
-    const data = ledger({ expenses: [imported(r, { amount: 7000 })] });
-    expect(buildBankPlan(planInput([r], data)).updates).toEqual([]);
-  });
-
-  it('미리보기에서 금액을 고치면 고친 금액으로 기록하고 엑셀 금액을 알려 줘요 (같은 금액 · 0 은 무시)', () => {
-    const rows = parse([
-      { date: '2026-11-01', amount: -9000, content: '가짜식당' },
-      { date: '2026-11-02', amount: -4500, content: '가짜카페' },
-    ]);
-    const plan = buildBankPlan(
-      planInput(rows, ledger(), { amounts: new Map([[rows[0]!.id, 6000], [rows[1]!.id, 4500]]) }),
-    );
-    const a = plan.rows.find((p) => p.row.id === rows[0]!.id)!;
-    expect(a).toMatchObject({ amount: 6000, bankAmount: 9000 });
-    const b = plan.rows.find((p) => p.row.id === rows[1]!.id)!;
-    expect(b.amount).toBe(4500);
-    expect(b.bankAmount).toBeUndefined();
-    expect(plan.total).toBe(10_500);
-  });
-
-  it('청구가 아니어도 줄을 여행에 묶고, 항목을 안 고르면 분류로 짐작해요', () => {
-    const rows = parse([
-      { date: '2026-11-01', amount: -120000, major: '여행/숙박', content: '가짜호텔' },
-      { date: '2026-11-02', amount: -9000, major: '식비', content: '가짜식당' },
-      { date: '2026-11-03', amount: -3000, major: '식비', content: '가짜편의점' },
-    ]);
-    const plan = buildBankPlan(
-      planInput(rows, ledger(), {
-        trips: new Map([
-          [rows[0]!.id, { tripId: 't1', item: null }],
-          [rows[1]!.id, { tripId: 't1', item: 'tour' }],
-        ]),
-      }),
-    );
-    const by = (i: number) => plan.rows.find((p) => p.row.id === rows[i]!.id)!;
-    expect(by(0)).toMatchObject({ tripId: 't1', tripItem: 'stay', claim: false });
-    expect(by(1)).toMatchObject({ tripId: 't1', tripItem: 'tour' });
-    expect(by(2)).toMatchObject({ tripId: null, tripItem: null });
   });
 
   it('소분류도 뱅크샐러드대로: 소분류만 바뀌어도 고쳐요', () => {

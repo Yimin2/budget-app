@@ -5,13 +5,13 @@ import {
   BANK_UNKNOWN_FORMAT, MAX_BANK_FILE_BYTES, bankCount, bankGroup, bankGroupCounts, bankKind, bankKnownMerchants,
   bankMerchantKey, bankMonthCounts, bankRowIncluded, bankRuleLabel, bankUploadLine, buildBankPlan, defaultBankPeriod, formatDateKo, formatWon,
   inBankPeriod, lastBankUpload, linkableTrips, monthOf, nextBankPrefs, parseBanksalad, recordAccountsFor, sameBankRule,
-  TRIP_ITEMS, TRIP_ITEM_LABELS,
+  tripItemForCategory,
   type BankFilter, type BankMatch, type BankOverlap, type BankParseResult, type BankPeriod, type BankPeriodReason, type BankPlanRow, type BankRule, type Id,
-  type PersonRef, type TripItem, type YearMonth,
+  type PersonRef, type YearMonth,
   objectParticle,
 } from '@/domain';
 import { useSession } from '@/state';
-import { Badge, Button, Chip, ChipGroup, Field, Icon, MoneyInput, ProgressBar, SegmentedControl, Select, cx, useToast } from '@/ui';
+import { Badge, Button, Chip, ChipGroup, Field, Icon, ProgressBar, SegmentedControl, Select, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { readWorkbook } from './readWorkbook';
 import { BANK_FILE_ACCEPT } from './pendingFile';
@@ -88,10 +88,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
   const [periodReason, setPeriodReason] = useState<BankPeriodReason>('all');
   const [unclaimed, setUnclaimed] = useState<Set<Id>>(new Set());
   const [claims, setClaims] = useState<Map<Id, Id | null>>(new Map());
-  /** 줄마다 묶을 여행 · 항목 (청구가 아니어도 돼요) */
-  const [tripLinks, setTripLinks] = useState<Map<Id, { tripId: Id; item: TripItem | null }>>(new Map());
-  /** 금액을 고친 줄 → 고친 금액 */
-  const [amounts, setAmounts] = useState<Map<Id, number>>(new Map());
   const [excluded, setExcluded] = useState<Set<Id>>(new Set());
   const [reincluded, setReincluded] = useState<Set<Id>>(new Set());
   const [rules, setRules] = useState<RuleState[]>(() => (prefs?.rules ?? []).map((rule) => ({ rule, remember: true })));
@@ -133,8 +129,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
             accounts,
             unclaimed,
             claims,
-            trips: tripLinks,
-            amounts,
             incomeAccountId,
             excluded,
             reincluded,
@@ -142,25 +136,13 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
             skipped: prefs?.skipped ?? [],
           })
         : null,
-    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, unclaimed, claims, tripLinks, amounts, incomeAccountId, excluded, reincluded, activeRules, prefs],
+    [parsed, rows, author, data, filter, period, includeSimilar, keepBoth, mergeAmount, knownMerchants, accounts, unclaimed, claims, incomeAccountId, excluded, reincluded, activeRules, prefs],
   );
 
   const allRows = useMemo(() => (plan ? plan.rows.filter((p) => p.excludedBy === null || p.excludedBy === 'manual') : []), [plan]);
   const reviewRows = useMemo(() => allRows.filter((p) => p.excludedBy === null && p.review !== null), [allRows]);
   const onlyReview = (reviewOnly ?? true) && reviewRows.length > 0 && reviewRows.length < allRows.length;
   const mainRows = onlyReview ? reviewRows : allRows;
-  // 여행 기간에 쓴 줄을 한꺼번에 묶어요 (줄마다 고르지 않아도 돼요)
-  const tripBulk = useMemo(
-    () =>
-      trips
-        .map((trip) => {
-          const end = trip.endDate < trip.startDate ? trip.startDate : trip.endDate;
-          const inTrip = allRows.filter((p) => p.kind === 'expense' && p.excludedBy === null && p.row.date >= trip.startDate && p.row.date <= end);
-          return { trip, ids: inTrip.map((p) => p.row.id), linked: inTrip.filter((p) => p.tripId === trip.id).length };
-        })
-        .filter((t) => t.ids.length > 0),
-    [trips, allRows],
-  );
   const pages = Math.max(1, Math.ceil(mainRows.length / BANK_PAGE_SIZE));
   const curPage = Math.min(page, pages - 1);
   const pageRows = mainRows.slice(curPage * BANK_PAGE_SIZE, (curPage + 1) * BANK_PAGE_SIZE);
@@ -183,8 +165,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
     setReviewOnly(null);
     setUnclaimed(new Set());
     setClaims(new Map());
-    setTripLinks(new Map());
-    setAmounts(new Map());
     setExcluded(new Set());
     setReincluded(new Set());
     setPage(0);
@@ -244,40 +224,15 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
     setExcluded((s) => toggled(s, id, false));
     setReincluded((s) => toggled(s, id, true));
   };
-  const setClaim = (id: Id, on: boolean) => {
+  const setClaim = (id: Id, on: boolean, tripId: Id | null = null) => {
     setClaims((m) => {
       const next = new Map(m);
-      if (on) next.set(id, null);
+      if (on) next.set(id, tripId);
       else next.delete(id);
       return next;
     });
     setUnclaimed((s) => toggled(s, id, !on));
   };
-  const setTrip = (id: Id, tripId: Id | null, item: TripItem | null = null) =>
-    setTripLinks((m) => {
-      const next = new Map(m);
-      if (tripId) next.set(id, { tripId, item });
-      else next.delete(id);
-      return next;
-    });
-  const setAmount = (id: Id, amount: number | null) =>
-    setAmounts((m) => {
-      const next = new Map(m);
-      if (amount && amount > 0) next.set(id, amount);
-      else next.delete(id);
-      return next;
-    });
-  /** 여행 기간 안의 줄을 한꺼번에 묶거나(on) 풀어요(all 중 on 에 없는 것) */
-  const linkTrip = (tripId: Id, on: readonly Id[], all: readonly Id[]) =>
-    setTripLinks((m) => {
-      const next = new Map(m);
-      for (const id of all) {
-        if (on.includes(id)) {
-          if (next.get(id)?.tripId !== tripId) next.set(id, { tripId, item: null });
-        } else if (next.get(id)?.tripId === tripId) next.delete(id);
-      }
-      return next;
-    });
   const addRule = (rule: BankRule) => {
     if (rules.some((r) => sameBankRule(r.rule, rule))) return;
     setRules((list) => [...list, { rule, remember: false }]);
@@ -319,6 +274,7 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
       for (const c of plan.newCategories) await ledger.saveCategory(c);
       for (let i = 0; i < expenses.length; i += CHUNK) {
         const chunk = expenses.slice(i, i + CHUNK).map((p) => {
+          const cat = p.categoryId ? [...categories, ...plan.newCategories].find((c) => c.id === p.categoryId) : null;
           return {
             id: p.row.id,
             date: p.row.date,
@@ -328,8 +284,8 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
             subcategory: p.kind === 'expense' ? p.row.minor : undefined,
             memo: p.memo,
             paidBy: p.claim ? payer : null,
-            tripId: p.tripId,
-            tripItem: p.tripId ? p.tripItem : null,
+            tripId: p.claim ? p.tripId : null,
+            tripItem: p.claim && p.tripId ? tripItemForCategory(cat?.name) : null,
           };
         });
         const saved = await ledger.addExpenses(chunk);
@@ -664,22 +620,6 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
               <p className={styles.muted}>{plan.fixes.length > 0 ? '새로 올릴 줄은 없어요. 고른 고정비 금액만 고쳐요.' : '올릴 줄이 없어요. 기간이나 묶음을 바꿔 보세요.'}</p>
             ) : (
               <>
-                {tripBulk.length > 0 ? (
-                  <div className={styles.tripBulk} data-testid="bank-trip-bulk">
-                    {tripBulk.map(({ trip, ids, linked }) => (
-                      <Button
-                        key={trip.id}
-                        variant="outline"
-                        icon="plane"
-                        onClick={() => linkTrip(trip.id, linked === ids.length ? [] : ids, ids)}
-                      >
-                        {linked === ids.length
-                          ? `‘${trip.name}’ 묶음 풀기 (${bankCount(ids.length)})`
-                          : `‘${trip.name}’ 기간 ${bankCount(ids.length)} 여행에 묶기`}
-                      </Button>
-                    ))}
-                  </div>
-                ) : null}
                 {pageMonths.map((m) => {
                   const sum = plan.byMonth.find((b) => b.month === m);
                   return (
@@ -700,9 +640,7 @@ export function BankImportPanel({ ledger, onClose, file: handedFile = null }: Ba
                               p={p}
                               tripOptions={tripOptions}
                               canClaim={!!accounts.event}
-                              onClaim={(on) => setClaim(p.row.id, on)}
-                              onTrip={(tripId, item) => setTrip(p.row.id, tripId, item)}
-                              onAmount={(a) => setAmount(p.row.id, a)}
+                              onClaim={(on, tripId) => setClaim(p.row.id, on, tripId)}
                               onExclude={(on) => exclude(p.row.id, on)}
                               onRule={addRule}
                             />
@@ -800,23 +738,19 @@ interface PreviewRowProps {
   p: BankPlanRow;
   tripOptions: { value: string; label: string }[];
   canClaim: boolean;
-  onClaim: (on: boolean) => void;
-  onTrip: (tripId: Id | null, item: TripItem | null) => void;
-  onAmount: (amount: number | null) => void;
+  onClaim: (on: boolean, tripId: Id | null) => void;
   onExclude: (on: boolean) => void;
   onRule: (rule: BankRule) => void;
 }
 
 /** 미리보기 한 줄: 날짜 · 내용 · 금액 · 분류 · 이벤트 청구 · 빼기 */
 function PreviewRow({
-  p, tripOptions, canClaim, onClaim, onTrip, onAmount, onExclude, onRule,
+  p, tripOptions, canClaim, onClaim, onExclude, onRule,
 }: PreviewRowProps) {
   const r = p.row;
   const name = r.content || '(내용 없음)';
   const out = p.excludedBy === 'manual';
   const [more, setMore] = useState(false);
-  const [editAmount, setEditAmount] = useState(false);
-  const [draft, setDraft] = useState<number | null>(p.amount);
   return (
     <li className={cx(styles.row, out && styles.rowOut)} data-testid="bank-row">
       <div className={styles.cMain}>
@@ -833,48 +767,7 @@ function PreviewRow({
           {r.payment ? ` · ${r.payment}` : ''}
         </span>
       </div>
-      {p.kind === 'expense' && !out ? (
-        <span className={styles.cAmount}>
-          {editAmount ? (
-            <span className={styles.amountEdit}>
-              <MoneyInput value={draft} onChange={setDraft} aria-label={`${name} 금액`} autoFocus />
-              <Button
-                variant="outline"
-                onClick={() => {
-                  onAmount(draft);
-                  setEditAmount(false);
-                }}
-                disabled={!draft || draft <= 0}
-              >
-                확인
-              </Button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              className={styles.amountBtn}
-              aria-label={`${name} 금액 ${formatWon(p.amount)} 고치기`}
-              onClick={() => {
-                setDraft(p.amount);
-                setEditAmount(true);
-              }}
-            >
-              {formatWon(p.amount)}
-              <Icon name="edit" size={14} />
-            </button>
-          )}
-          {p.bankAmount !== undefined && !editAmount ? (
-            <span className={styles.amountWas}>
-              엑셀 {formatWon(p.bankAmount)}{' '}
-              <button type="button" className={styles.linkBtn} onClick={() => onAmount(null)} aria-label={`${name} 엑셀 금액으로 되돌리기`}>
-                되돌리기
-              </button>
-            </span>
-          ) : null}
-        </span>
-      ) : (
-        <span className={cx(styles.cAmount, p.kind === 'income' && styles.income)}>{formatWon(p.amount)}</span>
-      )}
+      <span className={cx(styles.cAmount, p.kind === 'income' && styles.income)}>{formatWon(p.amount)}</span>
       {out ? (
         <div className={styles.cEdit}>
           <Button variant="outline" onClick={() => onExclude(false)} aria-label={`${name} 다시 넣기`}>
@@ -887,22 +780,17 @@ function PreviewRow({
             <>
               {canClaim ? (
                 <label className={styles.check}>
-                  <input type="checkbox" checked={p.claim} onChange={(e) => onClaim(e.target.checked)} aria-label={`${name} 이벤트 청구`} />
+                  <input type="checkbox" checked={p.claim} onChange={(e) => onClaim(e.target.checked, null)} aria-label={`${name} 이벤트 청구`} />
                   이벤트 청구
                 </label>
               ) : null}
-              {p.claim ? <span className={styles.claimNote}>내 돈으로 냈어요 · 돌려받아요</span> : null}
-              {tripOptions.length > 1 ? (
-                <Select value={p.tripId ?? ''} onChange={(v) => onTrip(v || null, null)} options={tripOptions} aria-label={`${name} 여행`} className={styles.cCat} />
-              ) : null}
-              {p.tripId ? (
-                <Select
-                  value={p.tripItem ?? ''}
-                  onChange={(v) => onTrip(p.tripId, (v || null) as TripItem | null)}
-                  options={[{ value: '', label: '항목 없이' }, ...TRIP_ITEMS.map((k) => ({ value: k, label: TRIP_ITEM_LABELS[k] }))]}
-                  aria-label={`${name} 여행 항목`}
-                  className={styles.cCat}
-                />
+              {p.claim ? (
+                <>
+                  <span className={styles.claimNote}>내 돈으로 냈어요 · 돌려받아요</span>
+                  {tripOptions.length > 1 ? (
+                    <Select value={p.tripId ?? ''} onChange={(v) => onClaim(true, v || null)} options={tripOptions} aria-label={`${name} 여행`} className={styles.cCat} />
+                  ) : null}
+                </>
               ) : null}
             </>
           ) : (
