@@ -126,5 +126,13 @@ describe('홈 — 이벤트 청구', () => {
     await waitFor(() => expect(within(panel).getByRole('status').textContent).toContain('저수지에서 빌림'));
     const line = await screen.findByRole('region', { name: '저수지에 갚을 돈' });
     expect(Number(within(line).getByTestId('loan-balance').textContent!.replace(/\D/g, ''))).toBeGreaterThanOrEqual(50_000);
+
+    // 갚은 금액은 직접 적어요 (앱이 잔액으로 정하지 않아요)
+    fireEvent.click(within(line).getByRole('button', { name: '이번 달 갚았어요' }));
+    fireEvent.change(within(line).getByRole('textbox', { name: '이번 달 저수지에 갚은 금액' }), { target: { value: '20000' } });
+    await act(async () => {
+      fireEvent.click(within(line).getByRole('button', { name: '저장' }));
+    });
+    await waitFor(() => expect(within(line).getByRole('button', { name: /^이번 달 20,000원 갚은 기록 되돌리기$/ })).toBeTruthy());
   });
 });
