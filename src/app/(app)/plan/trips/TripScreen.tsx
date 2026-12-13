@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { findCategoryByName, TRAVEL_CATEGORY_NAMES, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, formatWon, tripItemLines, tripPeriodText, tripSpendState } from '@/domain';
+import { expenseTripItem, findCategoryByName, TRAVEL_CATEGORY_NAMES, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, formatWon, tripItemLines, tripPeriodText, tripSpendState } from '@/domain';
 import type { Expense, TripSpendState, TripStatus } from '@/domain';
 import { useLedger } from '@/state';
 import { Button, Card, EmptyState, Icon, PageHeader, ProgressBar, Skeleton, cx, isIconName } from '@/ui';
@@ -186,6 +186,8 @@ function TripDetail({
   const totalState = tripSpendState(s.spent, s.budget);
   const { pool, lines } = tripItemLines(s);
   const expenses = newestFirst(s.expenses);
+  /** 항목별에서 펼친 항목 (한 번에 하나): 그 항목에 쓴 돈을 최근 날짜부터 보여 줘요 */
+  const [openItem, setOpenItem] = useState<string | null>(null);
   const note = projectionNote(s, today);
 
   return (
@@ -250,8 +252,16 @@ function TripDetail({
               const tone = stateClass(it.state);
               const barMax = it.basis === 'own' ? it.budget! : it.basis === 'pool' && pool ? pool.budget : Math.max(it.spent, 1);
               const barValue = it.basis === 'pool' && pool ? pool.spent : it.spent;
+              const pays = expenses.filter((e) => expenseTripItem(e) === it.item);
+              const open = openItem === it.item && pays.length > 0;
+              const paysId = `${itemsId}-${it.item}`;
               return (
-                <li key={it.item} className={cx(styles.item, tone)}>
+                <li key={it.item} className={styles.itemWrap}>
+                  {/* 줄 어디를 눌러도 펼쳐져요 (키보드 · 화면 읽기는 오른쪽 [N건] 버튼) */}
+                  <div
+                    className={cx(styles.item, tone, pays.length > 0 && styles.itemPress)}
+                    onClick={pays.length > 0 ? () => setOpenItem(open ? null : it.item) : undefined}
+                  >
                   <span className={styles.itemIcon} aria-hidden>
                     <Icon name={isIconName(icon) ? icon : 'dots'} size={20} />
                   </span>
@@ -281,6 +291,22 @@ function TripDetail({
                     />
                     {text.detail ? <span className={styles.itemNums}>{text.detail}</span> : null}
                   </span>
+                  {pays.length > 0 ? (
+                    <button type="button" className={styles.itemToggle} aria-expanded={open} aria-controls={paysId} aria-label={`${label} 쓴 돈 ${pays.length}건 ${open ? '접기' : '보기'}`}>
+                      {pays.length}건
+                      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+                    </button>
+                  ) : null}
+                  </div>
+                  {open ? (
+                    <ul id={paysId} className={styles.itemPays} aria-label={`${label} 쓴 돈`}>
+                      {pays.map((e) => (
+                        <li key={e.id}>
+                          <TripPayRow ledger={ledger} expense={e} onEdit={onEditExpense} hideItem />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </li>
               );
             })}

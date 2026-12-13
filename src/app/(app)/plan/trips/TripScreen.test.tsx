@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeHarness } from '../testHarness';
 import { emptyLedger, expense as makeExpense } from '@/domain/_fixtures';
@@ -26,6 +26,29 @@ async function renderTrip(id: string | null) {
 }
 
 describe('여행 화면', () => {
+  it('항목별: 항목을 누르면 그 항목에 쓴 돈이 최근 날짜부터 펼쳐져요 (한 번에 하나)', async () => {
+    const h = await renderTrip('demo-trip-jeju');
+    await screen.findByRole('heading', { level: 1, name: '제주 여행' });
+    await act(async () => {
+      await h.probe.ledger!.addExpense({
+        date: '2026-11-25', amount: 20_000, accountId: 'demo-acc-event', categoryId: null, memo: '숙소 추가 요금', paidBy: null, tripId: 'demo-trip-jeju', tripItem: 'stay',
+      });
+    });
+    const toggle = screen.getByRole('button', { name: '숙박 쓴 돈 2건 보기' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    const list = screen.getByRole('list', { name: '숙박 쓴 돈' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('11/25');
+    expect(rows[0]!.textContent).toContain('숙소 추가 요금');
+    expect(rows[1]!.textContent).toContain('제주 숙소 예약금');
+    // 다른 항목을 펼치면 앞의 것은 접혀요
+    fireEvent.click(screen.getByRole('button', { name: '항공 쓴 돈 1건 보기' }));
+    expect(screen.queryByRole('list', { name: '숙박 쓴 돈' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: '항공 쓴 돈' })).getByText('제주 항공권')).toBeTruthy();
+  });
+
   it('여행 하나: 예산 · 쓴 돈 · 남은 돈, 항목 막대, 낸 돈 목록', async () => {
     await renderTrip('demo-trip-jeju');
     expect(await screen.findByRole('heading', { level: 1, name: '제주 여행' })).toBeTruthy();
@@ -52,7 +75,7 @@ describe('여행 화면', () => {
     expect(rows[1]!.textContent).not.toContain('통장');
 
     // 항목 줄 색 · 문구: 항공은 다 써서 warning, 숙박은 보통
-    const itemRow = (name: string) => screen.getByRole('progressbar', { name: `${name} 예산 사용` }).closest('li')!;
+    const itemRow = (name: string) => screen.getByRole('progressbar', { name: `${name} 예산 사용` }).closest('li')!.firstElementChild as HTMLElement;
     expect(itemRow('항공').textContent).toContain('다 썼어요');
     expect(itemRow('항공').textContent).toContain('30만 / 30만');
     expect(itemRow('항공').className).toMatch(/toneWarning/);
