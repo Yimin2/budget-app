@@ -21,9 +21,16 @@ async function renderEvents() {
 }
 
 describe('EventsView — 체험 가계부', () => {
-  it('통장 잔액 · 모자라는 달 없이 한눈에(이번 달 · 앞으로 12개월 · 다음 일정) → 연간 일정 → 달별 이벤트 지출 (PLAN 0장)', async () => {
+  it('통장 잔액 · 모자라는 달 없이 한눈에(이번 달 · 앞으로 12개월 · 다음 일정) → 연간 일정(쓴 돈 · 나갈 돈 달력) (PLAN 0장)', async () => {
     await renderEvents();
-    expect(screen.getByRole('region', { name: '달별 이벤트 지출' })).toBeTruthy();
+    // 쓴 돈 달력(지난 12개월)과 나갈 돈 달력(앞으로 12개월)이 나란히
+    expect(screen.getByRole('list', { name: '지난 12개월 쓴 돈' }).querySelectorAll(':scope > li')).toHaveLength(12);
+    expect(screen.getByRole('list', { name: '앞으로 12개월' })).toBeTruthy();
+    // 쓴 돈 칸을 누르면 그 달 이벤트 지출이 아래에 펼쳐져요
+    const pastList = screen.getByRole('list', { name: '지난 12개월 쓴 돈' });
+    const tiles = within(pastList).getAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled);
+    fireEvent.click(tiles[tiles.length - 1]!);
+    expect(screen.getAllByRole('list', { name: /쓴 돈$/ }).some((l) => l !== pastList && (l.textContent ?? '').length > 0)).toBe(true);
     const summary = screen.getByRole('region', { name: '이벤트 한눈에' });
     for (const label of ['이번 달 쓴 돈', '앞으로 12개월', '다음 일정']) expect(within(summary).getByText(label)).toBeTruthy();
     expect(summary.textContent).toContain('명절 부모님 용돈');

@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { addMonths, daysBetween, eventRecordStatus, formatMan, formatManShort, formatShortDate, formatWon, liveTransferIds, lunarRepeatLabel, monthOf, tripEndDate, tripPeriodText } from '@/domain';
+import { addMonths, daysBetween, eventLedgerMonths, eventRecordStatus, formatMan, formatManShort, formatShortDate, formatWon, liveTransferIds, lunarRepeatLabel, monthOf, tripEndDate, tripPeriodText } from '@/domain';
 import type { Category, EventRecordStatus, Expense, Id, ISODate, LedgerData, PlannedEvent, TripStatus, Won, YearMonth } from '@/domain';
 import { RECURRING_HINT_KEY, useLedger } from '@/state';
 import { Badge, Button, Card, Icon, cx } from '@/ui';
 import { AnnualCard } from './AnnualCard';
+import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { EmptyEvents } from './EmptyEvents';
 import type { EventPreset } from './EventDialog';
 import { CardHead, cardStyles } from './CardHead';
@@ -150,11 +151,35 @@ export function ScheduleCard(props: ScheduleCardProps) {
   const pastTrips = trips.filter((t) => t.phase === 'past').length;
   const empty = sections.total === 0;
   const thisMonth = monthOf(today);
-  // 일정 없는 달은 접어 둬요 (이번 달 · 모자라는 달은 늘 보여요)
-  const [showEmpty, setShowEmpty] = useState(false);
-  const isQuiet = (y: (typeof year)[number]) => y.group === null && y.month !== thisMonth && !((props.monthEnds?.get(y.month) ?? 0) < 0);
-  const quietCount = year.filter(isQuiet).length;
-  const shownYear = showEmpty ? year : year.filter((y) => !isQuiet(y));
+  // 왼쪽 달력: 지난 12개월(이번 달 포함) 이벤트 지출
+  const past = useMemo(() => {
+    const byMonth = new Map(eventLedgerMonths(data).map((m) => [m.month, m]));
+    return Array.from({ length: 12 }, (_, k) => {
+      const month = addMonths(thisMonth, k - 11);
+      return { month, spent: byMonth.get(month) ?? null };
+    });
+  }, [data, thisMonth]);
+  const pastTotal = past.reduce((s, p) => s + (p.spent?.total ?? 0), 0);
+  // 칸 색 진하기: 두 달력을 같은 잣대로 (가장 큰 달 = 3단계)
+  const maxMonth = Math.max(1, ...past.map((p) => p.spent?.total ?? 0), ...year.map((y) => y.group?.total ?? 0));
+  const heat = (v: Won) => (v <= 0 ? 0 : v >= maxMonth * 0.66 ? 3 : v >= maxMonth * 0.33 ? 2 : 1);
+  const [openPast, setOpenPast] = useState<ReadonlySet<string>>(() => new Set());
+  const togglePast = (m: string) =>
+    setOpenPast((prev) => {
+      const next = new Set(prev);
+      if (next.has(m)) next.delete(m);
+      else next.add(m);
+      return next;
+    });
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const tripName = (id: string | null | undefined) => (id ? data.trips.find((t) => t.id === id)?.name : undefined);
+  const eventName = (id: string | null | undefined) => (id ? data.events.find((t) => t.id === id)?.name : undefined);
+  const spentTag = (e: Expense) => {
+    const trip = tripName(e.tripId);
+    if (trip) return ` · 여행 ${trip}`;
+    const ev = eventName(e.eventId);
+    return ev ? ` · ${ev}` : '';
+  };
 
   useEffect(() => {
     if (focusReq > 0) panelRef.current?.focus();
@@ -206,72 +231,120 @@ export function ScheduleCard(props: ScheduleCardProps) {
           {sections.overdue.length > 0 ? <OverdueSection {...props} /> : null}
           <div className={styles.listArea}>
             <section aria-label="다가오는 일정" className={styles.upcoming}>
-              <ul id={`${ids}-groups`} className={styles.yearList} aria-label="앞으로 12개월">
-                {shownYear.map(({ month, group: g }, i) => {
-                  const headId = `${ids}-${month}`;
-                  const panelId = `${headId}-list`;
-                  const isOpen = g !== null && openMonths.has(month);
-                  const end = props.monthEnds?.get(month);
-                  const short = end !== undefined && end < 0;
-                  const names = g ? g.entries.map((e) => (e.kind === 'event' ? e.event.name : e.trip.trip.name)) : [];
-                  const summary = names.length === 0 ? '일정 없음' : names.length <= 2 ? names.join(' · ') : `${names.slice(0, 2).join(' · ')} 외 ${names.length - 2}건`;
-                  // 해가 바뀌는 곳에 '2027년' 머리 (달 이름은 '1월'처럼 짧게)
-                  const yearChanged = i === 0 || shownYear[i - 1]!.month.slice(0, 4) !== month.slice(0, 4);
-                  return (
-                    <li key={month} className={cx(styles.yearRow, !g && styles.yearEmpty, short && styles.yearShort)}>
-                      {yearChanged ? (
-                        <p className={styles.yearDivider} aria-hidden>
-                          {month.slice(0, 4)}년
-                        </p>
-                      ) : null}
-                      <button
-                        type="button"
-                        id={headId}
-                        className={styles.yearHead}
-                        aria-expanded={g ? isOpen : undefined}
-                        aria-controls={isOpen ? panelId : undefined}
-                        disabled={!g}
-                        onClick={() => toggleMonth(month)}
-                        // 이름은 줄마다 따로 읽어요: 달 · 건수 · 합계 · 달 말 잔액만
-                        aria-label={`${monthLabel(month, today)}${month === thisMonth ? ' 이번 달' : ''} · ${g ? `${g.entries.length}건 ${formatWon(g.total)}` : '일정 없음'}${end !== undefined ? ` · 달 말 ${formatWon(end)}` : ''}`}
-                      >
-                        <span className={cx(styles.yearMonth, month === thisMonth && styles.yearMonthThis)}>
-                          <strong>{Number(month.slice(5))}월</strong>
-                          {month === thisMonth ? <span className={styles.yearThis}>이번 달</span> : null}
-                        </span>
-                        <span className={styles.yearMain}>
-                          <span className={styles.yearNames}>{summary}</span>
-                          {end !== undefined ? (
-                            <span className={styles.yearEnd} data-testid={`month-end-${month}`}>
-                              {short ? <Icon name="alert-triangle" size={12} /> : null}
-                              달 말 {formatManShort(end)}
-                              {short ? ' · 모자라요' : ''}
+              {/* 왼쪽 쓴 돈(지난 12개월) · 오른쪽 나갈 돈(앞으로 12개월)을 12칸 달력으로 나란히 (2026-12-13).
+                  많이 쓰는 · 나가는 달일수록 진한 칸. 칸을 누르면 그 달 내역이 아래에 펼쳐져요 */}
+              <div className={styles.sideBySide}>
+                <div className={styles.side}>
+                  <p className={styles.sideHead}>
+                    <strong>쓴 돈</strong>
+                    <span className={styles.sideTotal}>{formatManShort(pastTotal)}</span>
+                  </p>
+                  <p className={styles.sideRange}>
+                    {monthLabel(past[0]!.month, today)} ~ 이번 달
+                  </p>
+                  <ul className={styles.tiles} aria-label="지난 12개월 쓴 돈">
+                    {past.map(({ month, spent: m }) => (
+                      <li key={month}>
+                        <button
+                          type="button"
+                          className={cx(styles.tile, styles[`lv${heat(m?.total ?? 0)}`], month === thisMonth && styles.tileThis)}
+                          aria-expanded={m ? openPast.has(month) : undefined}
+                          disabled={!m}
+                          onClick={() => togglePast(month)}
+                          aria-label={`${monthLabel(month, today)} 쓴 돈 · ${m ? `${m.expenses.length}건 ${formatWon(m.total)}` : '없음'}`}
+                        >
+                          <span className={styles.tileMonth}>{Number(month.slice(5))}월</span>
+                          <span className={styles.tileAmt}>{m ? formatManShort(m.total) : '-'}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className={styles.side}>
+                  <p className={styles.sideHead}>
+                    <strong>나갈 돈</strong>
+                    <span className={styles.sideTotal}>{formatManShort(total)}</span>
+                  </p>
+                  <p className={styles.sideRange}>
+                    이번 달 ~ {monthLabel(year[year.length - 1]!.month, today)}
+                  </p>
+                  <ul id={`${ids}-groups`} className={styles.tiles} aria-label="앞으로 12개월">
+                    {year.map(({ month, group: g }) => {
+                      const end = props.monthEnds?.get(month);
+                      return (
+                        <li key={month}>
+                          <button
+                            type="button"
+                            id={`${ids}-${month}`}
+                            className={cx(styles.tile, styles[`lv${heat(g?.total ?? 0)}`], month === thisMonth && styles.tileThis)}
+                            aria-expanded={g ? openMonths.has(month) : undefined}
+                            aria-controls={g && openMonths.has(month) ? `${ids}-${month}-list` : undefined}
+                            disabled={!g}
+                            onClick={() => toggleMonth(month)}
+                            // 이름은 줄마다 따로 읽어요: 달 · 건수 · 합계 · 달 말 잔액만
+                            aria-label={`${monthLabel(month, today)}${month === thisMonth ? ' 이번 달' : ''} · ${g ? `${g.entries.length}건 ${formatWon(g.total)}` : '일정 없음'}${end !== undefined ? ` · 달 말 ${formatWon(end)}` : ''}`}
+                          >
+                            <span className={styles.tileMonth}>{Number(month.slice(5))}월</span>
+                            <span className={styles.tileAmt}>{g ? formatManShort(g.total) : '-'}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+
+              {past
+                .filter(({ month, spent: m }) => m && openPast.has(month))
+                .map(({ month, spent: m }) => (
+                  <div key={`past-${month}`} className={styles.detail}>
+                    <p className={styles.detailHead}>
+                      <span>{monthLabel(month, today)} 쓴 돈</span>
+                      <span>
+                        {m!.expenses.length}건 · {formatWon(m!.total)}
+                      </span>
+                    </p>
+                    <ul className={styles.rows} aria-label={`${monthLabel(month, today)} 쓴 돈`}>
+                      {m!.expenses.map((e) => (
+                        <li key={e.id}>
+                          <button type="button" className={styles.spentRow} onClick={() => setEditingExpense(e)}>
+                            <span className={styles.spentMain}>
+                              <span className={styles.spentMemo}>{e.memo || '(내용 없음)'}</span>
+                              <span className={styles.spentMeta}>
+                                {formatShortDate(e.date)}
+                                {e.paidBy ? ` · ${e.paidBy}가 냄` : ''}
+                                {spentTag(e)}
+                              </span>
                             </span>
-                          ) : null}
-                        </span>
-                        <span className={styles.yearTotal}>{g ? formatManShort(g.total) : ''}</span>
-                        {g ? <Icon name="chevron-down" size={16} className={cx(styles.yearChevron, isOpen && styles.yearChevronOpen)} /> : <span aria-hidden />}
-                      </button>
-                      {isOpen && g ? (
-                        <ul id={panelId} className={cx(styles.rows, styles.yearRows)} aria-label={monthLabel(month, today)}>
-                          {g.entries.map((e) =>
-                            e.kind === 'event' ? (
-                              <EventRow key={e.event.id} event={e.event} variant="upcoming" {...props} />
-                            ) : (
-                              <TripEntryRow key={`trip:${e.trip.trip.id}`} status={e.trip} data={data} displayName={props.displayName} />
-                            ),
-                          )}
-                        </ul>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-              {quietCount > 0 ? (
-                <Button variant="ghost" aria-expanded={showEmpty} aria-controls={`${ids}-groups`} onClick={() => setShowEmpty((v) => !v)}>
-                  {showEmpty ? '일정 없는 달 접기' : `일정 없는 달 ${quietCount}개 보기`}
-                </Button>
-              ) : null}
+                            <span className={styles.spentAmt}>{formatWon(e.amount)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              {year
+                .filter(({ month, group: g }) => g && openMonths.has(month))
+                .map(({ month, group: g }) => (
+                  <div key={`up-${month}`} className={styles.detail}>
+                    <p className={styles.detailHead}>
+                      <span>{monthLabel(month, today)} 나갈 돈</span>
+                      <span>
+                        {g!.entries.length}건 · {formatWon(g!.total)}
+                      </span>
+                    </p>
+                    <ul id={`${ids}-${month}-list`} className={styles.rows} aria-label={monthLabel(month, today)}>
+                      {g!.entries.map((e) =>
+                        e.kind === 'event' ? (
+                          <EventRow key={e.event.id} event={e.event} variant="upcoming" {...props} />
+                        ) : (
+                          <TripEntryRow key={`trip:${e.trip.trip.id}`} status={e.trip} data={data} displayName={props.displayName} />
+                        ),
+                      )}
+                    </ul>
+                  </div>
+                ))}
+              {editingExpense ? <ExpenseDialog expense={editingExpense} onClose={() => setEditingExpense(null)} /> : null}
             </section>
             {sections.past.length > 0 ? <PastSection {...props} /> : null}
             {pastTrips > 0 ? (
