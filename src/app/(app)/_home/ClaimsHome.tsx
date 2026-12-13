@@ -11,6 +11,7 @@ import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { BankFilePickLink } from '../history/_import/BankFilePickLink';
 import styles from './claimsHome.module.css';
 import { MeChooser } from './MeChooser';
+import { ReservoirLine } from './ReservoirLine';
 
 function monthText(m: YearMonth): string {
   return `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
@@ -48,7 +49,7 @@ type Tab = 'open' | 'paid';
 /**
  * 홈 '/' = 이벤트 청구 (PLAN 0장, 2026-12-13 시안). 앱의 중심이에요.
  * 맨 위: 이벤트통장에서 줄 돈 합계 + 사람 카드 → 사람 카드를 누르면 정산 칸(넓은 화면은 오른쪽, 폰은 카드 아래)이 열리고
- * 그 사람 청구를 오래된 것부터 한 번에 70만원까지 골라 둬요 → [금액 복사] → 은행 앱에서 보내고 [보냈어요].
+ * 그 사람 청구를 오래된 것부터 한 번에 70만원까지 골라 둬요 → [은행 앱에서 보내고 [보냈어요].
  * 아래: [미지급 · 지급 완료] 두 칸. 미지급은 달별 표(고르기 · 전체 고르기), 지급 완료는 보낸 날 · 사람별 묶음([통째로 취소] · 줄마다 [취소]).
  * 이벤트통장 잔액은 앱이 계산하지 않아요. 보냈는지는 우리가 보고 체크해요
  */
@@ -172,13 +173,40 @@ export function ClaimsHome() {
       text,
     );
   };
-  const copyAmount = async () => {
-    try {
-      await navigator.clipboard.writeText(String(chosenTotal));
-      toast.show(`${formatWon(chosenTotal)}을 복사했어요. 은행 앱에 붙여 넣어 보내세요`);
-    } catch {
-      toast.show(`복사하지 못했어요. ${formatWon(chosenTotal)}을 직접 적어 주세요`);
-    }
+  // 저수지에서 빌려 지급: 이벤트통장 청구는 빌린 이체 + 돌려준 이체, 저수지통장의 이벤트 청구는 이벤트통장으로 옮겨 빌려 지급,
+  // 저수지통장의 이벤트 아닌 청구는 빌린 돈이 아니라 그냥 지급해요
+  const settlement = ledger.settlement;
+  const hasReservoir = !!settlement?.reservoirAccountId;
+  const eventChosen = chosen.filter((c) => c.accountId === settlement?.eventAccountId).reduce((s, c) => s + c.amount, 0);
+  const short = settlement && eventChosen > settlement.available ? eventChosen - settlement.available : 0;
+  const borrowPay = () => {
+    const list = chosen;
+    if (list.length === 0 || !settlement) return;
+    const reservoirLoanIds = new Set(settlement.reservoirLoan.flatMap((g) => g.claims.map((c) => c.expense.id)));
+    const fromEvent = list.filter((c) => c.accountId === settlement.eventAccountId).map((c) => c.expense.id);
+    const moveIn = list.filter((c) => reservoirLoanIds.has(c.expense.id)).map((c) => c.expense.id);
+    const plain = list.filter((c) => !fromEvent.includes(c.expense.id) && !moveIn.includes(c.expense.id)).map((c) => c.expense.id);
+    const who = groupByPerson(list)
+      .map((g) => `${g.name}에게 ${formatWon(g.amount)}`)
+      .join(' · ');
+    const text = `${who} 보냈어요 (저수지에서 빌림)`;
+    void run(
+      'borrow',
+      async () => {
+        if (fromEvent.length > 0) await ledger.borrowAndSettleClaims(fromEvent);
+        if (moveIn.length > 0) await ledger.borrowReservoirClaims(moveIn);
+        if (plain.length > 0) await ledger.settleClaims(plain, ledger.today);
+        setPicked(new Set());
+        setSettling(null);
+        setSent({ text });
+      },
+      async () => {
+        if (moveIn.length > 0) await ledger.undoReservoirClaims(moveIn, 'borrowed');
+        const rest = [...fromEvent, ...plain];
+        if (rest.length > 0) await ledger.unsettleClaims(rest);
+      },
+      text,
+    );
   };
   const unsettle = (items: Expense[], message: string) =>
     void run(
@@ -247,15 +275,26 @@ export function ClaimsHome() {
               );
             })}
           </ul>
+          {short > 0 && settlement ? (
+            <p className={styles.short} data-testid="settle-short">
+              이벤트통장에 {formatWon(settlement.available)}뿐이라 {formatWon(short)}이 모자라요
+            </p>
+          ) : null}
           <div className={styles.panelActions}>
-            <Button variant="outline" disabled={chosen.length === 0} onClick={() => void copyAmount()}>
-              {chosenTotal.toLocaleString('ko-KR')} 복사
-            </Button>
+            {hasReservoir ? (
+              <Button variant="outline" loading={busy === 'borrow'} disabled={chosen.length === 0 || !!busy} onClick={borrowPay}>
+                저수지에서 빌려 지급
+              </Button>
+            ) : null}
             <Button icon="check" loading={busy === 'send'} disabled={chosen.length === 0 || !!busy} onClick={send}>
               보냈어요
             </Button>
           </div>
-          <p className={styles.small}>금액을 복사해 은행 앱에서 보내고 [보냈어요]를 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요</p>
+          <p className={styles.small}>
+            {hasReservoir
+              ? '이벤트통장 돈으로 보냈으면 [보냈어요], 저수지 돈으로 보냈으면 [저수지에서 빌려 지급]을 눌러요. 빌린 돈은 \'저수지에 갚을 돈\'에 쌓여요'
+              : '은행 앱에서 보내고 [보냈어요]를 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요'}
+          </p>
         </>
       ) : sent ? null : (
         <p className={styles.panelEmpty}>사람 카드를 누르거나 표에서 청구를 고르면 여기서 정산해요</p>
@@ -319,6 +358,7 @@ export function ClaimsHome() {
               })}
             </ul>
           ) : null}
+          <ReservoirLine />
         </div>
 
         <div className={styles.side}>{panel}</div>

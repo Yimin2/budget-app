@@ -110,4 +110,19 @@ describe('홈 — 이벤트 청구', () => {
     fireEvent.click(within(list).getByRole('button', { name: '고르기 풀기' }));
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
   });
+
+  it('[저수지에서 빌려 지급]: 지급 완료로 넘어가고 저수지에 갚을 돈 줄에 쌓여요', async () => {
+    const h = await renderHome();
+    expect(h.probe.ledger!.settlement?.reservoirAccountId).toBeTruthy();
+    const payer = await addClaim(h, '가짜 축의금', 50_000);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${payer}에게 .+ 정산하기$`) }));
+    const panel = screen.getByRole('region', { name: '정산' });
+    expect(within(panel).queryByRole('button', { name: /복사$/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '저수지에서 빌려 지급' }));
+    });
+    await waitFor(() => expect(within(panel).getByRole('status').textContent).toContain('저수지에서 빌림'));
+    const line = await screen.findByRole('region', { name: '저수지에 갚을 돈' });
+    expect(Number(within(line).getByTestId('loan-balance').textContent!.replace(/\D/g, ''))).toBeGreaterThanOrEqual(50_000);
+  });
 });
