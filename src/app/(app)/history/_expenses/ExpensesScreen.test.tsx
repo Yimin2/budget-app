@@ -96,7 +96,8 @@ describe('지출 화면', () => {
     fireEvent.change(within(dialog).getByLabelText(/금액/), { target: { value: '18000' } });
     const more = within(dialog).queryByRole('button', { name: /더 보기 \(/ });
     if (more) fireEvent.click(more);
-    fireEvent.click(within(dialog).getByRole('button', { name: '경조/선물' }));
+    // 새 청구 기록에는 카테고리 칸이 없어요 (카테고리는 엑셀이 정해요)
+    expect(within(dialog).queryByRole('group', { name: /^카테고리/ })).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '반찬' } });
     fireEvent.change(within(dialog).getByLabelText(/누가 냈나요/), { target: { value: '준호' } });
     // 이벤트통장 잔액(750,000) − 다른 청구(324,000)가 넉넉해 오늘 돌려줘요
@@ -108,7 +109,7 @@ describe('지출 화면', () => {
     expect(added).toMatchObject({ accountId: 'demo-acc-event', paidBy: '준호', claimDue: '2026-11-20', date: '2026-11-20' });
     // 실제로 쓴 사람은 낸 사람(준호), 기록한 사람이 다르면 'OO가 기록', 아직 안 돌려준 청구는 '돌려줄 돈'
     const row = within(list()).getAllByText('반찬')[0]!.closest('li') as HTMLElement;
-    expect(within(row).getByText(/^준호 · 경조\/선물/)).toBeTruthy();
+    expect(within(row).getAllByText(/^준호$/).length).toBeGreaterThan(0);
     const recorder = current(h).ledger.displayName(added.author);
     expect(recorder).not.toBe('준호');
     expect(within(row).getAllByText(new RegExp(`${recorder}[이가] 기록`)).length).toBeGreaterThan(0);

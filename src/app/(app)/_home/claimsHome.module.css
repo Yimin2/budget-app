@@ -44,8 +44,11 @@
     position: sticky;
     top: var(--space-6);
   }
+}
+/* 줄 돈 카드와 사람 카드를 나란히 놓는 건 넓은 화면부터 (그보다 좁으면 카드가 너무 좁아 버튼이 밀려요) */
+@media (min-width: 1360px) {
   .top {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+    grid-template-columns: minmax(320px, 1.2fr) minmax(0, 2fr);
   }
 }
 
@@ -71,14 +74,21 @@
   font-variant-numeric: tabular-nums;
 }
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  /* 두 버튼은 늘 한 줄에 반씩 (좁은 카드에서 아래로 밀리지 않게) */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin: var(--space-3) 0;
+}
+.actions > * {
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
 }
 .uploadBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
