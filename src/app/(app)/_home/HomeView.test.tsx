@@ -118,6 +118,8 @@ describe('홈 — 이벤트 청구', () => {
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${payer}에게 .+ 정산하기$`) }));
     const panel = screen.getByRole('region', { name: '정산' });
     expect(within(panel).queryByRole('button', { name: /복사$/ })).toBeNull();
+    // 통장 잔액은 앱이 모르니 '얼마 모자라요' 안내도 없어요
+    expect(panel.textContent).not.toContain('모자라');
     await act(async () => {
       fireEvent.click(within(panel).getByRole('button', { name: '저수지에서 빌려 지급' }));
     });

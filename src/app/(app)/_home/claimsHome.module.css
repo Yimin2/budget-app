@@ -510,12 +510,3 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.short {
-  margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--warning-subtle, #fff7e6);
-  color: var(--warning-text, #b45309);
-  font-size: 13px;
-  font-weight: 700;
-}
