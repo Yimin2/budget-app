@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 홈 = 이벤트 청구 (PLAN 0장, 2026-12-12): 돌려받을 돈 · 청구할 것([받았어요]) · 받은 청구([취소]) · [청구 기록] */
+/** 홈 = 이벤트 청구 (PLAN 0장, 2026-12-13 시안): 줄 돈 · 사람 카드 → 정산 칸 → [보냈어요] · 미지급 / 지급 완료 · [청구 기록] */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatWon } from '@/domain';
@@ -34,11 +34,12 @@ async function addClaim(h: ReturnType<typeof makeHarness>, memo: string, amount:
 }
 
 describe('홈 — 이벤트 청구', () => {
-  it('돌려받을 돈 합계와 청구할 것 목록을 보여 주고, 생활비 항목 · 숫자 칸은 없어요', async () => {
+  it('줄 돈 합계 · 사람 카드 · 미지급 목록을 보여 주고, 생활비 항목은 없어요', async () => {
     const h = await renderHome();
     const payer = await addClaim(h, '가짜 케이크', 35_000);
-    const summary = screen.getByRole('region', { name: '돌려받을 돈' });
-    await waitFor(() => expect(within(summary).getByRole('list', { name: '사람마다 돌려받을 돈' }).textContent).toContain(payer));
+    const summary = screen.getByRole('region', { name: '이벤트통장에서 줄 돈' });
+    expect(summary.textContent).toContain('미지급');
+    await waitFor(() => expect(screen.getByRole('list', { name: '사람마다 줄 돈' }).textContent).toContain(payer));
     const list = screen.getByRole('region', { name: '청구할 것' });
     const row = within(list).getAllByTestId('claim-row').find((r) => r.textContent?.includes('가짜 케이크'))!;
     expect(row.textContent).toContain(formatWon(35_000));
@@ -47,21 +48,29 @@ describe('홈 — 이벤트 청구', () => {
     expect(screen.getByTestId('claims-upload-line').textContent).toContain('#청구');
   });
 
-  it('[받았어요]를 누르면 받은 청구로 옮기고, [취소]로 되돌려요', async () => {
+  it('사람 카드를 누르면 정산 칸이 열리고, [보냈어요] → 지급 완료로 옮기고 [취소]로 되돌려요', async () => {
     const h = await renderHome();
-    await addClaim(h, '가짜 꽃다발', 20_000);
+    const payer = await addClaim(h, '가짜 꽃다발', 20_000);
+    const card = await screen.findByRole('button', { name: new RegExp(`^${payer}에게 .+ 정산하기$`) });
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    const panel = screen.getByRole('region', { name: '정산' });
+    expect(within(panel).getByRole('heading', { name: `${payer}에게 보낼 돈` })).toBeTruthy();
+    expect(within(panel).getByRole('checkbox', { name: '가짜 꽃다발 넣기' })).toHaveProperty('checked', true);
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '보냈어요' }));
+    });
     const list = screen.getByRole('region', { name: '청구할 것' });
-    await act(async () => {
-      fireEvent.click(within(list).getByRole('button', { name: `가짜 꽃다발 ${formatWon(20_000)} 받았어요` }));
-    });
     await waitFor(() => expect(within(list).queryByText('가짜 꽃다발')).toBeNull());
+    expect(within(panel).getByRole('status').textContent).toContain('보냈어요');
 
-    const done = screen.getByRole('region', { name: '받은 청구' });
-    fireEvent.click(within(done).getByRole('button', { name: /받은 청구 \d+건 보기/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^지급 완료/ }));
+    const paid = screen.getByRole('region', { name: '지급 완료' });
     await act(async () => {
-      fireEvent.click(within(done).getByRole('button', { name: '가짜 꽃다발 받은 것 취소' }));
+      fireEvent.click(within(paid).getByRole('button', { name: '가짜 꽃다발 보낸 것 취소' }));
     });
-    await waitFor(() => expect(within(list).getByText('가짜 꽃다발')).toBeTruthy());
+    fireEvent.click(screen.getByRole('radio', { name: /^미지급/ }));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '청구할 것' })).getByText('가짜 꽃다발')).toBeTruthy());
   });
 
   it('[청구 기록]은 그 자리에서 이벤트 청구 기록 창을 열어요', async () => {
@@ -70,20 +79,19 @@ describe('홈 — 이벤트 청구', () => {
     expect(await screen.findByRole('dialog', { name: '이벤트 청구 기록' })).toBeTruthy();
   });
 
-  it('청구는 달마다 묶이고, 여러 줄을 고르면 누구에게 얼마 줄지 보여 준 뒤 한 번에 받았어요', async () => {
+  it('청구는 달마다 묶이고, 표에서 여러 줄을 고르면 정산 칸에 합계가 모여 한 번에 보내요', async () => {
     const h = await renderHome();
-    const payer = await addClaim(h, '가짜 풍선', 10_000);
+    await addClaim(h, '가짜 풍선', 10_000);
     await addClaim(h, '가짜 초', 5_000);
     const list = screen.getByRole('region', { name: '청구할 것' });
     const month = within(list).getAllByTestId('claim-month').find((m) => m.textContent?.includes('2026년 11월'))!;
     expect(within(month).getByText('가짜 풍선')).toBeTruthy();
     fireEvent.click(within(list).getByRole('checkbox', { name: '가짜 풍선 고르기' }));
     fireEvent.click(within(list).getByRole('checkbox', { name: '가짜 초 고르기' }));
-    const bar = screen.getByRole('region', { name: '고른 청구' });
-    expect(bar.textContent).toContain(`2건 · ${formatWon(15_000)}`);
-    expect(within(bar).getByTestId('claims-pay-to').textContent).toBe(`${payer}에게 ${formatWon(15_000)}`);
+    const panel = screen.getByRole('region', { name: '정산' });
+    expect(within(panel).getByTestId('settle-total').textContent).toBe(formatWon(15_000));
     await act(async () => {
-      fireEvent.click(within(bar).getByRole('button', { name: '고른 2건 받았어요' }));
+      fireEvent.click(within(panel).getByRole('button', { name: '보냈어요' }));
     });
     await waitFor(() => expect(within(list).queryByText('가짜 풍선')).toBeNull());
     expect(within(list).queryByText('가짜 초')).toBeNull();
@@ -96,11 +104,9 @@ describe('홈 — 이벤트 청구', () => {
     await addClaim(h, '가짜 작은 선물', 40_000);
     const list = screen.getByRole('region', { name: '청구할 것' });
     fireEvent.click(within(list).getByRole('button', { name: '전체 고르기' }));
-    const bar = screen.getByRole('region', { name: '고른 청구' });
-    const n = Number(/(\d+)건 · /.exec(bar.textContent ?? '')![1]);
-    const sum = Number(/건 · ([\d,]+)원/.exec(bar.textContent ?? '')![1]!.replace(/,/g, ''));
-    expect(n).toBeGreaterThan(0);
-    expect(sum).toBeLessThanOrEqual(700_000);
+    const total = Number(within(screen.getByRole('region', { name: '정산' })).getByTestId('settle-total').textContent!.replace(/[^0-9]/g, ''));
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(700_000);
     fireEvent.click(within(list).getByRole('button', { name: '고르기 풀기' }));
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
   });

@@ -24,11 +24,11 @@ test('체험 모드로 시작하면 홈이 열려요', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('홈 = 이벤트 청구: 돌려받을 돈 · 청구할 것이 보이고 옆으로 넘치지 않아요', async ({ page }) => {
+test('홈 = 이벤트 청구: 줄 돈 · 청구할 것이 보이고 옆으로 넘치지 않아요', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await startDemo(page);
-  for (const name of ['돌려받을 돈', '청구할 것']) {
+  for (const name of ['이벤트통장에서 줄 돈', '청구할 것']) {
     await expect(page.getByRole('region', { name }), name).toBeVisible();
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
