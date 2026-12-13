@@ -68,7 +68,7 @@ function SettleDayField({ ledger }: { ledger: ReadyLedger }) {
     ...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `매달 ${i + 1}일` })),
   ];
   return (
-    <Field label="정산일" hint="개인 돈으로 낸 지출을 함께 쓰는 통장에서 돌려주는 날이에요. 이벤트통장 잔액이 넉넉하면 바로 돌려줘요.">
+    <Field label="정산일" hint="개인 돈으로 낸 지출을 돌려주는 날이에요.">
       <Select
         value={current === null ? '' : String(current)}
         disabled={busy === 'settle'}

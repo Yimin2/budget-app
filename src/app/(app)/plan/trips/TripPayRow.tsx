@@ -6,37 +6,27 @@ import { Badge } from '@/ui';
 import type { ReadyLedger } from '../../_components';
 import styles from './trips.module.css';
 
-/** 여행에 낸 돈 한 줄. 누르면 지출 고치기 창 (낸 돈 목록 · 날짜별 펼친 칸이 함께 써요) */
+/** 여행에 낸 돈 한 줄 (통장은 앱에서 관리하지 않아 보여 주지 않아요). 누르면 지출 고치기 창 (낸 돈 목록 · 날짜별 펼친 칸이 함께 써요) */
 export function TripPayRow({ ledger, expense: e, onEdit }: { ledger: ReadyLedger; expense: Expense; onEdit: (e: Expense) => void }) {
   const { data, today } = ledger;
-  const eventAccountId = ledger.accountByRole('event')?.id ?? null;
-  const accountName = data.accounts.find((a) => a.id === e.accountId)?.name ?? '지운 통장';
   const categoryName = e.categoryId ? data.categories.find((c) => c.id === e.categoryId)?.name : undefined;
   const title = e.memo.trim() || categoryName || '지출';
   const claim = isClaimExpense(e);
   const settled = claim && isClaimSettled(data, e.id);
-  const elsewhere = e.accountId !== eventAccountId;
   return (
     <button type="button" className={styles.payRow} onClick={() => onEdit(e)}>
       <span className={styles.payDate}>{formatShortDate(e.date)}</span>
       <span className={styles.payMain}>
         <span className={styles.payTitle}>{title}</span>
         <span className={styles.payMeta}>
-          {TRIP_ITEM_LABELS[expenseTripItem(e)]} · {accountName}
+          {TRIP_ITEM_LABELS[expenseTripItem(e)]}
           {e.date > today ? ' · 미리 기록' : ''}
         </span>
-        {claim || elsewhere ? (
+        {claim ? (
           <span className={styles.badges}>
-            {claim ? (
-              <Badge size="sm" tone={settled ? 'success' : 'warning'}>
-                {settled ? `${e.paidBy} 돌려받음` : `${e.paidBy} 돌려받기 전`}
-              </Badge>
-            ) : null}
-            {elsewhere ? (
-              <Badge size="sm" tone="neutral" dot={false}>
-                다른 통장
-              </Badge>
-            ) : null}
+            <Badge size="sm" tone={settled ? 'success' : 'warning'}>
+              {settled ? `${e.paidBy} 돌려받음` : `${e.paidBy} 돌려받기 전`}
+            </Badge>
           </span>
         ) : null}
       </span>

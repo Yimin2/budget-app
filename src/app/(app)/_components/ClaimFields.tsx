@@ -68,7 +68,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
         <span>
           <strong>개인 돈으로 냈어요</strong>
           <span id={`${uid}-hint`} className={styles.checkHint}>
-            {settled ? '이미 돌려줬어요' : '이벤트통장 지출로 적고, 정산일에 이벤트통장에서 돌려받아요'}
+            {settled ? '이미 돌려줬어요' : '정산일에 돌려받아요'}
           </span>
         </span>
       </label>
@@ -98,7 +98,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
           {due === null ? (
             <p className={styles.notice}>
               <Icon name="info" size={20} />
-              <span>개인 돈으로 낸 지출은 이벤트통장에서 돌려줘요. 이벤트통장이 없어 돌려줄 날을 정하지 못했어요.</span>
+              <span>돌려줄 날을 정하지 못했어요.</span>
             </p>
           ) : null}
         </>
