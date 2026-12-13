@@ -6,6 +6,7 @@ import type { ReadyLedger } from '../_components';
 import type { EventPreset } from './EventDialog';
 import { EventSummary } from './EventLedgerCards';
 import { NoEventAccount } from './NoEventAccount';
+import { TripsCard } from './TripsCard';
 import { eventCategories, sectionEvents, spentByEvent } from './selectors';
 import { ScheduleCard, type SchedulePanel } from './ScheduleCard';
 import styles from './EventsBody.module.css';
@@ -24,6 +25,8 @@ export interface EventsBodyProps {
   recurring: number;
   onOpenPanel: (p: Exclude<SchedulePanel, null>) => void;
   onClosePanel: () => void;
+  /** 여행 칸의 [+ 여행 추가] */
+  onAddTrip: () => void;
 }
 
 export function EventsBody({
@@ -38,6 +41,7 @@ export function EventsBody({
   recurring,
   onOpenPanel,
   onClosePanel,
+  onAddTrip,
 }: EventsBodyProps) {
   const { data, today } = ledger;
   const projection = ledger.eventProjection;
@@ -68,12 +72,13 @@ export function EventsBody({
     />
   );
 
-  // PLAN 0장 (2026-12-12): 통장 잔액 · 모자라는 달 · 정산 막대 없이 — 한눈에(세 칸) → 연간 일정(왼쪽 쓴 돈 · 오른쪽 나갈 돈 12칸 달력, 매년 일정 · 여행)
+  // PLAN 0장 (2026-12-12): 통장 잔액 · 모자라는 달 · 정산 막대 없이 — 한눈에(네 칸) → 연간 일정(왼쪽 쓴 돈 · 오른쪽 나갈 돈 12칸 달력) → 여행(카드 한 줄, 누르면 아래로 펼침)
   return (
     <div className={styles.grid}>
       {hasEventAccount ? null : <NoEventAccount ledger={ledger} />}
-      <EventSummary data={data} today={today} />
+      <EventSummary data={data} today={today} trips={ledger.trips} />
       {schedule}
+      <TripsCard ledger={ledger} onAddTrip={onAddTrip} />
     </div>
   );
 }

@@ -79,7 +79,8 @@ describe('일정 카드', () => {
     expect(within(card).getByRole('heading', { level: 2 }).textContent).toMatch(/^연간 일정 · \d+건 .+만$/);
     expect(within(card).queryByRole('button', { name: '추가' })).toBeNull();
     expect(card.contains(add)).toBe(false);
-    expect(screen.getAllByRole('button', { name: /추가/ })).toHaveLength(1);
+    // 여행 칸의 [+ 여행 추가] 카드 말고는 추가 버튼이 머리 하나뿐이에요
+    expect(screen.getAllByRole('button', { name: /추가/ }).filter((b) => b.textContent?.trim() !== '여행 추가')).toHaveLength(1);
     expect(within(card).queryByRole('button', { name: '매년 일정 한 번에 등록' })).toBeNull();
     expect(within(card).queryByRole('button', { name: /^기록에서 찾기/ })).toBeNull();
     expect(add.getAttribute('aria-haspopup')).toBe('menu');
