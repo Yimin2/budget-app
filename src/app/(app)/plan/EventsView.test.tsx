@@ -56,6 +56,20 @@ describe('EventsView — 체험 가계부', () => {
     expect(screen.getByRole('region', { name: '이벤트 한눈에' }).textContent).toContain('다음 여행');
   });
 
+  it('여행 칸에 최근 다녀온 여행(120일 안)도 뒤에 보이고, 오래된 여행은 여행 화면으로', async () => {
+    const h = await renderEvents();
+    await act(async () => {
+      await h.probe.ledger!.addTrip({ name: '가짜 부산 여행', startDate: '2026-10-02', endDate: '2026-10-04', budget: 300_000 });
+      await h.probe.ledger!.addTrip({ name: '가짜 강릉 여행', startDate: '2025-05-02', endDate: '2025-05-03', budget: 200_000 });
+    });
+    const box = screen.getByRole('region', { name: '여행' });
+    const list = within(box).getByRole('list', { name: '다가오는 · 최근 여행' });
+    const names = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '');
+    expect(names.findIndex((n) => n.startsWith('제주 여행'))).toBeLessThan(names.findIndex((n) => n.startsWith('가짜 부산 여행 다녀왔어요')));
+    expect(names.some((n) => n.startsWith('가짜 강릉'))).toBe(false);
+    expect(within(box).getByRole('link', { name: /지난 여행 1개 더/ })).toBeTruthy();
+  });
+
   it('다가오는 일정은 달별로, 반복 · 작성자 · 카테고리를 함께 보여요', async () => {
     await renderEvents();
     // 일정 7건 1,900,000원 + 제주 여행 남은 예산 450,000원을 날짜순으로 한 목록에
