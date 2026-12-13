@@ -5,7 +5,6 @@ import { directionParticle, hasBatchim, mergeCountsText, objectParticle, planCat
 import type { AccountRole, Category } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, ConfirmDialog, Dialog, EmptyState, Field, Icon, ListRow, Select, TextInput, cx, focusFirstInvalid, isIconName, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
-import { ROLE_TEXT, categoryRoleOptions } from '../helpers';
 import { useRunner } from '../useRunner';
 import { IconPicker } from './IconPicker';
 
@@ -80,12 +79,8 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
   const [working, setWorking] = useState<'hide' | 'merge' | null>(null);
   const tidyBase = useId().replace(/:/g, '');
   const hiddenListId = `${tidyBase}-hidden`;
-  const accounts = ledger.activeAccounts;
   const editing = draft?.id ? ledger.data.categories.find((c) => c.id === draft.id) : undefined;
 
-  function roleText(role: AccountRole): string {
-    return ledger.accountByRole(role)?.name ?? `${ROLE_TEXT[role]} (통장 없음)`;
-  }
 
   function openEdit(c: Category) {
     setNameError(undefined);
@@ -419,7 +414,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
   return (
     <Card id="st-categories" title="카테고리" aside={<span className="muted">{categories.length}개{hidden.length > 0 ? ` · 숨김 ${hidden.length}개` : ''}</span>}>
       <p className="st-desc">
-        지출을 기록할 때 카테고리를 고르면 정해 둔 통장이 자동으로 골라져요. 손잡이를 끌어 정한 순서를 기록 · 내역 · 생활비 항목이 모두 따라요.
+        손잡이를 끌어 정한 순서를 기록 · 내역 · 생활비 항목이 모두 따라요.
       </p>
       <p id={hintId} className="st-cat-hint">
         순서 바꾸기: 손잡이를 끌어 놓아요. 키보드는 손잡이에서 스페이스로 집고 위아래 화살표로 옮긴 뒤 스페이스로 놓아요
@@ -481,7 +476,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
                 <ListRow
                   icon={c.icon}
                   title={c.name}
-                  subtitle={unusedIds.has(c.id) ? `${roleText(c.defaultAccountRole)} · 3개월 동안 안 썼어요` : roleText(c.defaultAccountRole)}
+                  subtitle={unusedIds.has(c.id) ? '3개월 동안 안 썼어요' : undefined}
                   onClick={() => (drag || keyDrag ? undefined : openEdit(c))}
                 />
                 <button
@@ -525,7 +520,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
               <ul className="list st-cats-hidden">
                 {hidden.map((c) => (
                   <li key={c.id} className="st-cat-row">
-                    <ListRow icon={c.icon} title={c.name} subtitle={`${roleText(c.defaultAccountRole)} · 숨김`} chevron={false} />
+                    <ListRow icon={c.icon} title={c.name} subtitle="숨김" chevron={false} />
                     <Button variant="outline" icon="eye" onClick={() => void setHidden([c], false)} disabled={!!working} aria-label={`${c.name} 다시 보기`}>
                       다시 보기
                     </Button>
@@ -566,13 +561,6 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
               <TextInput value={draft.name} readOnly />
             </Field>
             <IconPicker value={draft.icon} onChange={(icon) => setDraft({ ...draft, icon })} />
-            <Field label="기본 통장" hint="이 카테고리로 기록하면 이 통장에서 나가요. 기록할 때 바꿀 수 있어요.">
-              <Select
-                value={draft.role}
-                onChange={(v) => setDraft({ ...draft, role: v as AccountRole })}
-                options={categoryRoleOptions(accounts, draft.role)}
-              />
-            </Field>
             {editing ? (
               <div className="st-danger">
                 <Button

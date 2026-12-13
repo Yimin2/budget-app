@@ -11,13 +11,11 @@ import {
   Badge, Banner, Button, Chip, ChipGroup, DateInput, Dialog, Field, Icon, isIconName, MoneyInput, Select, TextInput, useToast, focusFirstInvalid,
 } from '@/ui';
 import { ClaimFields, claimToastSuffix } from '../../_components/ClaimFields';
-import { SpenderField } from '../../_components/SpenderField';
 import { CategoryPicker } from '../../_components/CategoryPicker';
 import { spenderKeyForAccount } from '@/domain';
 import { accountForCategory, errorText, expenseTitle, isISODate, linkableEvents } from './selectors';
 import styles from './expenses.module.css';
-import { AccountPicker } from '../../_components/AccountPicker';
-import { RecordAccountField, recordChoices } from '../../_components/RecordAccountField';
+import { recordChoices } from '../../_components/RecordAccountField';
 import { useRecordChoice } from '../../_components/useRecordChoice';
 
 export interface ExpenseDialogProps {
@@ -55,14 +53,13 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   const data = ledger.data;
   const editing = !!expense;
   // 누가 썼나요? (PLAN 4-14): 새 기록은 나, 고치는 지출은 그 통장 주인 → 기록한 사람
-  const [pickedSpender, setSpender] = useState<string | null>(null);
   const defaultSpender = expense
     ? (spenderKeyForAccount(ledger.spenders, expense.accountId) ??
       ledger.spenders.find((s) => s.email && s.email.toLowerCase() === expense.author.toLowerCase())?.key ??
       ledger.mySpenderKey ??
       null)
     : (spenderKeyForAccount(ledger.spenders, initial?.accountId) ?? ledger.mySpenderKey ?? null);
-  const spender = pickedSpender ?? defaultSpender;
+  const spender = defaultSpender;
   const spenderLiving = (key: string | null) =>
     (key ? ledger.spenders.find((s) => s.key === key)?.livingAccountId : null) ??
     ledger.myLivingAccountId ??
@@ -77,12 +74,6 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
     if (cur && !list.some((c) => c.id === cur.id)) list.push(cur);
     return list;
   }, [ledger.activeCategories, data, expense]);
-  const accounts = useMemo(() => {
-    const list = [...ledger.activeAccounts];
-    const cur = expense ? data?.accounts.find((a) => a.id === expense.accountId) : undefined;
-    if (cur && !list.some((a) => a.id === cur.id)) list.push(cur);
-    return list;
-  }, [ledger.activeAccounts, data, expense]);
   const events = useMemo(() => (data ? linkableEvents(data, expense?.eventId ?? null) : []), [data, expense]);
   const trips = useMemo(
     () => (data ? linkableTrips(data, ledger.today, expense?.tripId ?? initial?.tripId ?? null) : []),
@@ -106,7 +97,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
       accountForCategory(categories.find((c) => c.id === startCategory), ledger.activeAccounts, livingId) ??
       '',
   );
-  const [accountTouched, setAccountTouched] = useState(editing || !!initial?.accountId);
+  const [accountTouched] = useState(editing || !!initial?.accountId);
   const formRef = useRef<HTMLFormElement>(null);
   const [memo, setMemo] = useState(expense?.memo ?? '');
   const [subcategory, setSubcategory] = useState(expense?.subcategory ?? '');
@@ -135,7 +126,17 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   });
   const choicePath =
     !editing && recordChoices(rc.accounts, true).length > 0 && !(initial?.accountId && recordChoiceOf(rc.accounts, initial.accountId) === null);
-  const accountId = choicePath ? (rc.accountId ?? '') : pickedAccountId;
+  // 통장은 앱에서 고르지 않아요 (PLAN 0장): 새 기록은 이벤트통장, 고치는 지출은 그 통장 그대로.
+  // 개인 돈으로 냈다고 바꾸면 청구할 수 있는 이벤트통장으로 옮겨요 (예전 청구는 그 통장 그대로)
+  const eventAccountForRecord = ledger.accountByRole('event')?.id ?? null;
+  const baseAccountId = choicePath ? (eventAccountForRecord ?? rc.accountId ?? '') : pickedAccountId;
+  const moveToEvent =
+    !!eventAccountForRecord &&
+    !!data &&
+    paidBy !== null &&
+    !claimSettled &&
+    !canClaimOnAccount(data, baseAccountId, expense?.paidBy?.trim() ? expense.accountId : null);
+  const accountId = moveToEvent ? eventAccountForRecord! : baseAccountId;
   // 이미 돌려준 청구는 그대로. 청구할 수 없는 통장이면 저장하지 않고 통장을 다시 고르게 해요 (조용히 청구를 빼지 않게)
   const effectivePaidBy = claimSettled ? (expense?.paidBy ?? null) : paidBy !== null ? paidBy.trim() : null;
   const keepClaimAccount = expense?.paidBy?.trim() ? expense.accountId : null;
@@ -158,7 +159,6 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
     const list = knownSubcategories(data?.expenses ?? [], categoryId);
     return subcategory && !list.includes(subcategory) ? [subcategory, ...list] : list;
   }, [data, categoryId, subcategory]);
-  const autoAccount = !accountTouched && !!accountId;
 
   function pickCategory(id: Id | null) {
     if (id !== categoryId) setSubcategory('');
@@ -166,16 +166,6 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
     if (tripId && !tripItemTouched) setTripItem(tripItemForCategory(categories.find((c) => c.id === id)?.name));
     if (accountTouched) return;
     const next = accountForCategory(categories.find((c) => c.id === id), ledger.activeAccounts, livingId);
-    if (next) setAccountId(next);
-  }
-
-  /** 사람을 바꾸면 (통장을 직접 고르지 않았으면) 그 사람의 생활비 통장으로. 이벤트통장 카테고리는 그대로 */
-  function pickSpender(key: string) {
-    setSpender(key);
-    // 직접 고른 통장이라도 누군가의 생활비 통장이면 고른 사람의 생활비 통장으로 옮겨요
-    const onLivingAccount = !!spenderKeyForAccount(ledger.spenders, accountId);
-    if ((accountTouched && !onLivingAccount) || tripId) return;
-    const next = accountForCategory(categories.find((c) => c.id === categoryId), ledger.activeAccounts, spenderLiving(key));
     if (next) setAccountId(next);
   }
 
@@ -449,37 +439,15 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   );
   const detailFields = (
     <>
-      {editing ? <SpenderField value={spender} onChange={(key) => pickSpender(key)} disabled={!!saving} /> : null}
-
-      <div className={choicePath ? undefined : styles.formGrid}>
-        {choicePath ? null : (
-        <Field
-          label="통장 · 어디서 나갔나요"
-          error={errors.account}
-          required
-          hint={autoAccount ? (selectedCategory ? `${selectedCategory.name} 카테고리에 맞춰 골랐어요` : '생활비 통장으로 골라 뒀어요') : undefined}
-        >
-          <AccountPicker
-            value={accountId}
-            onChange={(v) => {
-              setAccountId(v);
-              setAccountTouched(true);
-              if (errors.account) setErrors((x) => ({ ...x, account: undefined }));
-            }}
-            accounts={accounts}
-          />
-        </Field>
-        )}
-        <Field label="날짜" error={errors.date} required>
-          <DateInput
-            value={date}
-            onChange={(v) => {
-              setDate(v);
-              if (errors.date) setErrors((x) => ({ ...x, date: undefined }));
-            }}
-          />
-        </Field>
-      </div>
+      <Field label="날짜" error={errors.date} required>
+        <DateInput
+          value={date}
+          onChange={(v) => {
+            setDate(v);
+            if (errors.date) setErrors((x) => ({ ...x, date: undefined }));
+          }}
+        />
+      </Field>
 
       <Field label="내용" optional>
         <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 점심, 운동화" maxLength={100} enterKeyHint="done" />
@@ -530,7 +498,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
           <span>
             <strong>예외 (평소 지출 아님)</strong>
             <span className={styles.checkHint}>
-              한 번뿐인 큰 지출이면 켜 주세요. 이벤트 예측의 ‘평소 쓰는 돈’에서 빠지고, 잔액에는 그대로 들어가요
+              한 번뿐인 큰 지출이면 켜 주세요. 이벤트 예측의 ‘평소 쓰는 돈’에서 빠져요
             </span>
           </span>
         </label>
@@ -607,22 +575,6 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
               disabled={!!saving}
             />
           </Field>
-        ) : null}
-
-        {choicePath && paidBy === null ? (
-          <RecordAccountField
-            value={rc.choice}
-            onChange={(c) => {
-              rc.pick(c);
-              if (errors.account) setErrors((x) => ({ ...x, account: undefined }));
-            }}
-            accounts={rc.accounts}
-            lockedToEvent={paidBy !== null}
-            showReservoir
-            hint={rc.hint}
-            error={errors.account}
-            disabled={!!saving}
-          />
         ) : null}
 
         {detailFields}

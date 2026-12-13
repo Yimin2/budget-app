@@ -48,7 +48,8 @@ describe('여행 화면', () => {
     expect(rows[0]!.textContent).toContain('제주 항공권');
     expect(rows[0]!.textContent).toContain('민지 돌려받기 전');
     expect(rows[1]!.textContent).toContain('제주 숙소 예약금');
-    expect(rows[1]!.textContent).toContain('숙박 · 이벤트통장');
+    expect(rows[1]!.textContent).toContain('숙박');
+    expect(rows[1]!.textContent).not.toContain('통장');
 
     // 항목 줄 색 · 문구: 항공은 다 써서 warning, 숙박은 보통
     const itemRow = (name: string) => screen.getByRole('progressbar', { name: `${name} 예산 사용` }).closest('li')!;

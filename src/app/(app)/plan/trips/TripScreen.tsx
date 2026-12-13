@@ -227,12 +227,6 @@ function TripDetail({
             {note}
           </p>
         ) : null}
-        {s.spentElsewhere > 0 ? (
-          <p className={styles.note}>
-            <Icon name="info" size={16} />
-            이벤트통장이 아닌 통장에서 낸 {formatWon(s.spentElsewhere)}도 이 여행에 함께 셌어요
-          </p>
-        ) : null}
         {s.itemBudgetTotal > s.budget ? (
           <p className={styles.note}>
             <Icon name="alert-circle" size={16} />
