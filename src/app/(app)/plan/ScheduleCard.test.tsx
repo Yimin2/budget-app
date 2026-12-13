@@ -86,28 +86,22 @@ describe('일정 카드', () => {
     expect(add.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('연간 일정: 이번 달부터 12개월을 달마다 한 줄로, 처음엔 이번 달만 펼쳐 두고 나머지는 눌러서 펼쳐요', async () => {
+  it('연간 일정: 왼쪽 쓴 돈 · 오른쪽 나갈 돈 12칸 달력, 처음엔 이번 달만 펼쳐 두고 칸을 눌러 펼쳐요', async () => {
     const { card } = await renderCard({ open: false });
     const upcoming = within(card).getByRole('region', { name: '다가오는 일정' });
     const year = within(upcoming).getByRole('list', { name: '앞으로 12개월' });
-    // 일정 없는 달은 접어 두고 (이번 달 · 모자라는 달은 늘 보여요), 버튼으로 펼치면 달마다 한 줄 (12개월 + 그 뒤 일정이 있는 달)
-    const shown = year.querySelectorAll(':scope > li').length;
-    expect(shown).toBeLessThan(12);
-    const more = within(upcoming).getByRole('button', { name: /^일정 없는 달 \d+개 보기$/ });
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(more);
+    const past = within(upcoming).getByRole('list', { name: '지난 12개월 쓴 돈' });
+    // 일정 없는 달도 칸으로 모두 보여요 (12개월 + 그 뒤 일정이 있는 달)
     expect(year.querySelectorAll(':scope > li').length).toBeGreaterThanOrEqual(12);
-    expect(within(year).getAllByText('일정 없음').length).toBeGreaterThan(0);
-    fireEvent.click(within(upcoming).getByRole('button', { name: '일정 없는 달 접기' }));
-    expect(year.querySelectorAll(':scope > li').length).toBe(shown);
-    // 해가 바뀌는 곳에 '2027년' 머리
-    expect(year.textContent).toContain('2027년');
-    // 다른 달은 접혀 있어요: 결혼기념일은 한 줄 요약으로만 보이다가, 그 달을 누르면 일정 줄이 펼쳐져요
-    expect(within(upcoming).queryByRole('list', { name: '2027년 1월' })).toBeNull();
+    expect(past.querySelectorAll(':scope > li')).toHaveLength(12);
+    // 범위에 해가 바뀌는 곳까지 적어요
+    expect(upcoming.textContent).toContain('2027년');
+    // 다른 달은 접혀 있어요: 결혼기념일은 그 달 칸을 누르면 일정 줄이 펼쳐져요
     expect(within(upcoming).queryByRole('button', { name: /결혼기념일/ })).toBeNull();
-    const farRow = [...year.querySelectorAll(':scope > li')].find((li) => li.textContent?.includes('결혼기념일'))!;
-    const far = farRow.querySelector('button')!;
-    expect(far.getAttribute('aria-expanded')).toBe('false');
+    const closed = within(year)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-expanded') === 'false');
+    const far = closed[closed.length - 1]!;
     fireEvent.click(far);
     expect(far.getAttribute('aria-expanded')).toBe('true');
     expect(within(upcoming).getByRole('button', { name: /결혼기념일/ })).toBeTruthy();
