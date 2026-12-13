@@ -18,6 +18,8 @@ import {
 import styles from './expenses.module.css';
 import { ownerLabel } from '../../settings/helpers';
 import { BankImportPanel } from '../_import/BankImportPanel';
+import { BulkBar } from './BulkBar';
+import { isLockedClaim } from './bulkEdit';
 import { clearPendingBankFile, peekPendingBankFile, pickXlsx } from '../_import/pendingFile';
 
 type DialogState = { mode: 'add' } | { mode: 'edit'; expense: Expense } | null;
@@ -192,6 +194,22 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
   const visibleIds = useMemo(() => groups.flatMap((g) => g.items.map((e) => e.id)), [groups]);
   const filterCount = activeFilterCount(filter);
 
+  // 여러 건 고르기: 달 · 필터가 바뀌면 풀어요. 이미 보낸 청구는 고를 수 없어요
+  const [pick, setPick] = useState<{ key: string; ids: Set<Id> }>({ key: pageKey, ids: new Set() });
+  const pickedIds = useMemo(() => (pick.key === pageKey ? pick.ids : new Set<Id>()), [pick, pageKey]);
+  const selected = useMemo(() => list.filter((e) => pickedIds.has(e.id)), [list, pickedIds]);
+  const isLocked = (e: Expense) => isLockedClaim(data, e);
+  function togglePick(ids: Id[], on: boolean) {
+    const next = new Set(pickedIds);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    setPick({ key: pageKey, ids: next });
+  }
+  const clearPick = () => setPick({ key: pageKey, ids: new Set() });
+  const spenderOf = (e: Expense) => spenders.get(e.id)?.name ?? ledger.displayName(e.author);
+
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a] as const)), [data.accounts]);
   const categoriesById = useMemo(() => new Map(data.categories.map((c) => [c.id, c] as const)), [data.categories]);
   const memberIndex = useMemo(
@@ -328,6 +346,8 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
         {/* 생활비 · 용돈 · 이벤트 나눔 막대는 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12) */}
       </Card>
 
+      {selected.length > 0 ? <BulkBar ledger={ledger} selected={selected} spenderName={spenderOf} onClear={clearPick} /> : null}
+
       <Card padding="none" className={styles.listCard} aria-label={`${label} 지출 목록`} role="region">
         {groups.length === 0 ? (
           <div className={styles.empty}>
@@ -363,9 +383,19 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
             </div>
             {groups.map((g) => {
               const headId = `${panelId}-${g.date}`;
+              const pickable = g.items.filter((e) => !isLocked(e)).map((e) => e.id);
+              const dayAll = pickable.length > 0 && pickable.every((id) => pickedIds.has(id));
               return (
                 <section key={g.date} className={styles.day} aria-labelledby={headId}>
                   <div className={styles.dayHead}>
+                    <input
+                      type="checkbox"
+                      className={styles.pick}
+                      aria-label={`${formatDateKo(g.date)} 모두 고르기`}
+                      checked={dayAll}
+                      disabled={pickable.length === 0}
+                      onChange={(ev) => togglePick(pickable, ev.target.checked)}
+                    />
                     <h3 id={headId}>
                       {formatDateKo(g.date)}
                       {g.date === today ? (
@@ -381,6 +411,16 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                   </div>
                   <PresenceRows className={styles.rows} items={g.items}>
                     {(e) => (
+                      <div className={cx(styles.pickRow, pickedIds.has(e.id) && styles.picked)}>
+                        <input
+                          type="checkbox"
+                          className={styles.pick}
+                          aria-label={`${e.memo.trim() || formatWon(e.amount)} 고르기`}
+                          checked={pickedIds.has(e.id)}
+                          disabled={isLocked(e)}
+                          title={isLocked(e) ? '이미 보낸 청구는 고를 수 없어요' : undefined}
+                          onChange={(ev) => togglePick([e.id], ev.target.checked)}
+                        />
                         <ExpenseRow
                           expense={e}
                           category={e.categoryId ? categoriesById.get(e.categoryId) : undefined}
@@ -389,6 +429,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                           badges={badgesOf(e)}
                           onOpen={() => setDialog({ mode: 'edit', expense: e })}
                         />
+                      </div>
                     )}
                   </PresenceRows>
                 </section>

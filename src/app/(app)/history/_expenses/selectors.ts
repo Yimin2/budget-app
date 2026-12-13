@@ -98,7 +98,7 @@ export function spenderFilterOptions(data: LedgerData, spenders: Iterable<Expens
 
 /* ───────── 줄 배지 ───────── */
 
-export type ExpenseBadgeKind = 'claim-pending' | 'claim-settled' | 'claim-reservoir' | 'excluded' | 'auto' | 'event';
+export type ExpenseBadgeKind = 'claim-pending' | 'claim-settled' | 'claim-reservoir' | 'excluded' | 'auto' | 'event' | 'trip';
 
 export interface ExpenseBadge {
   kind: ExpenseBadgeKind;
@@ -119,6 +119,7 @@ export function expenseBadges(data: LedgerData, expense: Expense): ExpenseBadge[
 export function expenseBadgeReader(data: LedgerData): (expense: Expense) => ExpenseBadge[] {
   const live = new Map(data.transfers.filter((t) => !t.deleted && t.status === 'done').map((t) => [t.id, t] as const));
   const reservoirIds = new Set(data.accounts.filter((a) => a.role === 'reservoir').map((a) => a.id));
+  const tripNames = new Map(data.trips.map((t) => [t.id, t.name] as const));
   return (expense) => {
     const out: ExpenseBadge[] = [];
     if (isClaimExpense(expense)) {
@@ -132,6 +133,7 @@ export function expenseBadgeReader(data: LedgerData): (expense: Expense) => Expe
     if (expense.excluded) out.push({ kind: 'excluded', label: '예외', tone: 'neutral' });
     if (isAutoFixedRecord(expense)) out.push({ kind: 'auto', label: '자동', tone: 'neutral' });
     if (expense.eventId) out.push({ kind: 'event', label: '일정', tone: 'neutral' });
+    if (expense.tripId) out.push({ kind: 'trip', label: `✈ ${tripNames.get(expense.tripId) ?? '여행'}`, tone: 'info' });
     return out;
   };
 }
