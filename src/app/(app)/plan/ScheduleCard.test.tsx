@@ -92,8 +92,8 @@ describe('일정 카드', () => {
     const upcoming = within(card).getByRole('region', { name: '다가오는 일정' });
     const year = within(upcoming).getByRole('list', { name: '앞으로 12개월' });
     const past = within(upcoming).getByRole('list', { name: '지난 12개월 쓴 돈' });
-    // 일정 없는 달도 칸으로 모두 보여요 (12개월 + 그 뒤 일정이 있는 달)
-    expect(year.querySelectorAll(':scope > li').length).toBeGreaterThanOrEqual(12);
+    // 일정 없는 달도 칸으로 모두 보여요 (12칸, 그 뒤는 [›]로)
+    expect(year.querySelectorAll(':scope > li')).toHaveLength(12);
     expect(past.querySelectorAll(':scope > li')).toHaveLength(12);
     // 범위에 해가 바뀌는 곳까지 적어요
     expect(upcoming.textContent).toContain('2027년');
@@ -106,6 +106,26 @@ describe('일정 카드', () => {
     fireEvent.click(far);
     expect(far.getAttribute('aria-expanded')).toBe('true');
     expect(within(upcoming).getByRole('button', { name: /결혼기념일/ })).toBeTruthy();
+  });
+
+  it('두 달력은 12개월씩 따로 넘겨요: 쓴 돈은 지난해로, 나갈 돈은 다음 해로, [지금으로]로 돌아와요', async () => {
+    const { h, card } = await renderCard({ open: false });
+    await act(async () => {
+      await h.probe.ledger!.addExpense({ date: '2025-03-08', amount: 77_000, accountId: 'demo-acc-event', categoryId: null, memo: '가짜 돌잔치' });
+    });
+    const upcoming = within(card).getByRole('region', { name: '다가오는 일정' });
+    expect(within(upcoming).getByRole('button', { name: '쓴 돈 다음 12개월' })).toHaveProperty('disabled', true);
+    fireEvent.click(within(upcoming).getByRole('button', { name: '쓴 돈 이전 12개월' }));
+    const older = within(upcoming).getByRole('list', { name: /부터 12개월 쓴 돈$/ });
+    const march = within(older).getByRole('button', { name: /^2025년 3월 쓴 돈 · 1건/ });
+    fireEvent.click(march);
+    expect(within(upcoming).getByText('가짜 돌잔치')).toBeTruthy();
+    fireEvent.click(within(upcoming).getAllByRole('button', { name: '지금으로' })[0]!);
+    expect(within(upcoming).getByRole('list', { name: '지난 12개월 쓴 돈' })).toBeTruthy();
+
+    expect(within(upcoming).getByRole('button', { name: '나갈 돈 이전 12개월' })).toHaveProperty('disabled', true);
+    fireEvent.click(within(upcoming).getByRole('button', { name: '나갈 돈 다음 12개월' }));
+    expect(within(upcoming).getByRole('list', { name: /^\d{4}년 \d+월부터 12개월$/ })).toBeTruthy();
   });
 });
 

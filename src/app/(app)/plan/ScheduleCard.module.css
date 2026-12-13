@@ -561,3 +561,19 @@
     border-left: 1px solid var(--border);
   }
 }
+
+/* 달력 12개월씩 넘기기 */
+.yearNav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-1);
+}
+.yearNav .sideRange {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 0;
+}
