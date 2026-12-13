@@ -125,17 +125,18 @@ export function ScheduleCard(props: ScheduleCardProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => scheduleGroups(sections, trips, today), [sections, trips, today]);
   // 연간 일정 (2026-11): 이번 달부터 12개월을 달마다 한 줄로. 누르면 그 달 일정이 펼쳐져요 (처음엔 이번 달만 펼쳐 둬요 — 짧게)
+  // 두 달력은 12개월씩 따로 넘겨요: 왼쪽은 지난해로(0 = 이번 달까지), 오른쪽은 다음 해로(0 = 이번 달부터)
+  const [pastPage, setPastPage] = useState(0);
+  const [futurePage, setFuturePage] = useState(0);
   const year = useMemo(() => {
-    const out: { month: YearMonth; group: EntryGroup | null }[] = [];
     const byMonth = new Map(groups.map((g) => [g.month, g]));
-    for (let k = 0; k < 12; k++) {
-      const month = addMonths(monthOf(today), k);
-      out.push({ month, group: byMonth.get(month) ?? null });
-    }
-    // 12개월 뒤 일정도 빼지 않아요
-    for (const g of groups) if (!out.some((x) => x.month === g.month)) out.push({ month: g.month, group: g });
-    return out;
-  }, [groups, today]);
+    return Array.from({ length: 12 }, (_, k) => {
+      const month = addMonths(monthOf(today), futurePage * 12 + k);
+      return { month, group: byMonth.get(month) ?? null };
+    });
+  }, [groups, today, futurePage]);
+  const lastGroupMonth = groups[groups.length - 1]?.month;
+  const hasLater = !!lastGroupMonth && lastGroupMonth > year[11]!.month;
   const [openMonths, setOpenMonths] = useState<ReadonlySet<string>>(
     () => new Set(Array.from({ length: SHOWN_MONTHS }, (_, k) => addMonths(monthOf(today), k))),
   );
@@ -151,14 +152,18 @@ export function ScheduleCard(props: ScheduleCardProps) {
   const pastTrips = trips.filter((t) => t.phase === 'past').length;
   const empty = sections.total === 0;
   const thisMonth = monthOf(today);
-  // 왼쪽 달력: 지난 12개월(이번 달 포함) 이벤트 지출
+  // 왼쪽 달력: 지난 12개월(이번 달 포함) 이벤트 지출. [‹]로 그 전 12개월
+  const spentMonths = useMemo(() => eventLedgerMonths(data), [data]);
   const past = useMemo(() => {
-    const byMonth = new Map(eventLedgerMonths(data).map((m) => [m.month, m]));
+    const byMonth = new Map(spentMonths.map((m) => [m.month, m]));
     return Array.from({ length: 12 }, (_, k) => {
-      const month = addMonths(thisMonth, k - 11);
+      const month = addMonths(thisMonth, k - 11 - pastPage * 12);
       return { month, spent: byMonth.get(month) ?? null };
     });
-  }, [data, thisMonth]);
+  }, [spentMonths, thisMonth, pastPage]);
+  const firstSpentMonth = spentMonths[spentMonths.length - 1]?.month;
+  const hasEarlier = !!firstSpentMonth && firstSpentMonth < past[0]!.month;
+  const windowTotal = year.reduce((s, y) => s + (y.group?.total ?? 0), 0);
   const pastTotal = past.reduce((s, p) => s + (p.spent?.total ?? 0), 0);
   // 칸 색 진하기: 두 달력을 같은 잣대로 (가장 큰 달 = 3단계)
   const maxMonth = Math.max(1, ...past.map((p) => p.spent?.total ?? 0), ...year.map((y) => y.group?.total ?? 0));
@@ -239,10 +244,16 @@ export function ScheduleCard(props: ScheduleCardProps) {
                     <strong>쓴 돈</strong>
                     <span className={styles.sideTotal}>{formatManShort(pastTotal)}</span>
                   </p>
-                  <p className={styles.sideRange}>
-                    {monthLabel(past[0]!.month, today)} ~ 이번 달
-                  </p>
-                  <ul className={styles.tiles} aria-label="지난 12개월 쓴 돈">
+                  <YearNav
+                    label={`${ymText(past[0]!.month)} ~ ${pastPage === 0 ? '이번 달' : ymText(past[11]!.month)}`}
+                    what="쓴 돈"
+                    canPrev={hasEarlier}
+                    canNext={pastPage > 0}
+                    onPrev={() => setPastPage((p) => p + 1)}
+                    onNext={() => setPastPage((p) => Math.max(0, p - 1))}
+                    onReset={pastPage > 0 ? () => setPastPage(0) : undefined}
+                  />
+                  <ul className={styles.tiles} aria-label={pastPage === 0 ? '지난 12개월 쓴 돈' : `${ymText(past[0]!.month)}부터 12개월 쓴 돈`}>
                     {past.map(({ month, spent: m }) => (
                       <li key={month}>
                         <button
@@ -263,12 +274,18 @@ export function ScheduleCard(props: ScheduleCardProps) {
                 <div className={styles.side}>
                   <p className={styles.sideHead}>
                     <strong>나갈 돈</strong>
-                    <span className={styles.sideTotal}>{formatManShort(total)}</span>
+                    <span className={styles.sideTotal}>{formatManShort(windowTotal)}</span>
                   </p>
-                  <p className={styles.sideRange}>
-                    이번 달 ~ {monthLabel(year[year.length - 1]!.month, today)}
-                  </p>
-                  <ul id={`${ids}-groups`} className={styles.tiles} aria-label="앞으로 12개월">
+                  <YearNav
+                    label={`${futurePage === 0 ? '이번 달' : ymText(year[0]!.month)} ~ ${ymText(year[11]!.month)}`}
+                    what="나갈 돈"
+                    canPrev={futurePage > 0}
+                    canNext={hasLater || futurePage < 1}
+                    onPrev={() => setFuturePage((p) => Math.max(0, p - 1))}
+                    onNext={() => setFuturePage((p) => p + 1)}
+                    onReset={futurePage > 0 ? () => setFuturePage(0) : undefined}
+                  />
+                  <ul id={`${ids}-groups`} className={styles.tiles} aria-label={futurePage === 0 ? '앞으로 12개월' : `${ymText(year[0]!.month)}부터 12개월`}>
                     {year.map(({ month, group: g }) => {
                       const end = props.monthEnds?.get(month);
                       return (
@@ -357,6 +374,39 @@ export function ScheduleCard(props: ScheduleCardProps) {
         </>
       )}
     </Card>
+  );
+}
+
+/** '2025년 12월' */
+function ymText(m: YearMonth): string {
+  return `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
+}
+
+/** 달력 위 '‹ 2025년 1월 ~ 12월 ›' — 12개월씩 넘겨요 */
+function YearNav({
+  label, what, canPrev, canNext, onPrev, onNext, onReset,
+}: {
+  label: string;
+  what: string;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onReset?: () => void;
+}) {
+  return (
+    <div className={styles.yearNav}>
+      <Button variant="ghost" plain iconOnly icon="chevron-left" aria-label={`${what} 이전 12개월`} disabled={!canPrev} onClick={onPrev} />
+      <span className={styles.sideRange} aria-live="polite">
+        {label}
+      </span>
+      <Button variant="ghost" plain iconOnly icon="chevron-right" aria-label={`${what} 다음 12개월`} disabled={!canNext} onClick={onNext} />
+      {onReset ? (
+        <Button variant="ghost" plain onClick={onReset}>
+          지금으로
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
