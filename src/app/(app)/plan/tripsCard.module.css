@@ -63,6 +63,14 @@
   border-color: var(--primary);
   background: var(--surface);
 }
+/* 다녀온 여행: 흐리게 (D-day 대신 '다녀왔어요') */
+.tripPast:not(.tripOn) {
+  opacity: 0.72;
+}
+.tripPast .dday {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
 .trip:focus-visible,
 .add:focus-visible {
   outline: 2px solid var(--primary);

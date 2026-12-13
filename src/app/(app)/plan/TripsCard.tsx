@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import {
+  daysBetween,
   formatManShort,
   formatShortDate,
   formatWon,
   isClaimSettled,
   TRIP_ITEM_LABELS,
   tripDailySpending,
+  tripEndDate,
   tripPeriodText,
   type TripStatus,
 } from '@/domain';
@@ -18,6 +20,10 @@ import type { ReadyLedger } from '../_components';
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { tripHref } from './trips/selectors';
 import styles from './tripsCard.module.css';
+
+/** 최근 여행: 끝난 지 이 날수 안이면 보여요 */
+const RECENT_DAYS = 120;
+const RECENT_MAX = 2;
 
 /** 'D-69' · '여행 중' · '다녀왔어요' */
 function dday(s: TripStatus): string {
@@ -30,16 +36,21 @@ function dday(s: TripStatus): string {
  * 이벤트 화면 여행 칸 (2026-12-13 시안): 달력 아래 가로 한 줄.
  * 다가오는 · 여행 중인 여행 카드(D-day · 쓴 돈 / 예산 막대 · 남은 돈 · 미지급 청구) + [+ 여행 추가].
  * 카드를 누르면 여행 칸 아래로 펼쳐요: 왼쪽 지출(청구 상태) · [+ 여행 지출 기록], 오른쪽 항목별 예산 · 날마다 쓴 돈.
- * 지난 여행은 여행 화면에서 봐요
+ * 최근 다녀온 여행(120일 안, 없으면 가장 최근 하나 · 최대 2개)은 뒤에 흐리게. 그보다 지난 여행은 여행 화면에서 봐요
  */
 export function TripsCard({ ledger, onAddTrip }: { ledger: ReadyLedger; onAddTrip: () => void }) {
   const titleId = useId();
   const { data } = ledger;
   const trips = ledger.trips;
-  const active = useMemo(
-    () => trips.filter((t) => t.phase !== 'past').sort((a, b) => (a.trip.startDate < b.trip.startDate ? -1 : 1)),
-    [trips],
-  );
+  // 다가오는 · 여행 중인 여행 + 최근 다녀온 여행 (끝난 지 RECENT_DAYS 안, 없으면 가장 최근 하나 · 최대 RECENT_MAX개)
+  const active = useMemo(() => {
+    const coming = trips.filter((t) => t.phase !== 'past').sort((a, b) => (a.trip.startDate < b.trip.startDate ? -1 : 1));
+    const past = trips
+      .filter((t) => t.phase === 'past')
+      .sort((a, b) => (tripEndDate(a.trip) > tripEndDate(b.trip) ? -1 : 1));
+    const recent = past.filter((t) => daysBetween(tripEndDate(t.trip), ledger.today) <= RECENT_DAYS);
+    return [...coming, ...(recent.length > 0 ? recent : past).slice(0, RECENT_MAX)];
+  }, [trips, ledger.today]);
   const pastCount = trips.length - active.length;
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -66,13 +77,13 @@ export function TripsCard({ ledger, onAddTrip }: { ledger: ReadyLedger; onAddTri
         </h2>
         {trips.length > 0 ? (
           <Link href="/plan/trips" className={styles.more}>
-            {pastCount > 0 ? `지난 여행 ${pastCount} · ` : ''}여행 화면에서 모두 보기
+            {pastCount > 0 ? `지난 여행 ${pastCount}개 더 · ` : ''}여행 화면에서 모두 보기
             <Icon name="chevron-right" size={16} />
           </Link>
         ) : null}
       </div>
 
-      <ul className={styles.cards} aria-label="다가오는 여행">
+      <ul className={styles.cards} aria-label="다가오는 · 최근 여행">
         {active.map((s) => {
           const on = s.trip.id === openId;
           const pend = pendingByTrip.get(s.trip.id);
@@ -81,7 +92,7 @@ export function TripsCard({ ledger, onAddTrip }: { ledger: ReadyLedger; onAddTri
             <li key={s.trip.id}>
               <button
                 type="button"
-                className={cx(styles.trip, on && styles.tripOn)}
+                className={cx(styles.trip, on && styles.tripOn, s.phase === 'past' && styles.tripPast)}
                 aria-expanded={on}
                 onClick={() => setOpenId(on ? null : s.trip.id)}
                 aria-label={`${s.trip.name} ${dday(s)}, 쓴 돈 ${formatWon(s.spent)} / 예산 ${formatWon(s.budget)}`}

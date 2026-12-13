@@ -177,8 +177,7 @@ export function ClaimsHome() {
   // 저수지통장의 이벤트 아닌 청구는 빌린 돈이 아니라 그냥 지급해요
   const settlement = ledger.settlement;
   const hasReservoir = !!settlement?.reservoirAccountId;
-  const eventChosen = chosen.filter((c) => c.accountId === settlement?.eventAccountId).reduce((s, c) => s + c.amount, 0);
-  const short = settlement && eventChosen > settlement.available ? eventChosen - settlement.available : 0;
+  // 통장 잔액은 앱이 모르니(PLAN 0장) '얼마 모자라요' 같은 잔액 안내는 하지 않아요. 어느 돈으로 보냈는지는 사람이 골라요
   const borrowPay = () => {
     const list = chosen;
     if (list.length === 0 || !settlement) return;
@@ -275,11 +274,6 @@ export function ClaimsHome() {
               );
             })}
           </ul>
-          {short > 0 && settlement ? (
-            <p className={styles.short} data-testid="settle-short">
-              이벤트통장에 {formatWon(settlement.available)}뿐이라 {formatWon(short)}이 모자라요
-            </p>
-          ) : null}
           <div className={styles.panelActions}>
             {hasReservoir ? (
               <Button variant="outline" loading={busy === 'borrow'} disabled={chosen.length === 0 || !!busy} onClick={borrowPay}>
