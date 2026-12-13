@@ -582,20 +582,23 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
 
         {editing ? null : claimField}
 
-        <fieldset className={styles.fieldset}>
-          <legend className="label">
-            카테고리 <span className="opt-text">(선택)</span>
-          </legend>
-          <CategoryPicker
-            value={categoryId}
-            onChange={pickCategory}
-            accountId={accountId || null}
-            extra={expense?.categoryId ? (data?.categories.find((c) => c.id === expense.categoryId) ?? null) : null}
-            disabled={!!saving}
-          />
-        </fieldset>
+        {/* 새 청구 기록에는 카테고리 칸이 없어요 (2026-12-13 — 카테고리는 엑셀이 정해요). 고칠 때 · 개인 돈이 아닌 지출에만 보여요 */}
+        {editing || paidBy === null ? (
+          <fieldset className={styles.fieldset}>
+            <legend className="label">
+              카테고리 <span className="opt-text">(선택)</span>
+            </legend>
+            <CategoryPicker
+              value={categoryId}
+              onChange={pickCategory}
+              accountId={accountId || null}
+              extra={expense?.categoryId ? (data?.categories.find((c) => c.id === expense.categoryId) ?? null) : null}
+              disabled={!!saving}
+            />
+          </fieldset>
+        ) : null}
 
-        {subOptions.length > 0 ? (
+        {(editing || paidBy === null) && subOptions.length > 0 ? (
           <Field label="소분류" optional hint="뱅크샐러드 소분류예요. 엑셀에서 들어온 소분류 중에서 골라요.">
             <Select
               value={subcategory}

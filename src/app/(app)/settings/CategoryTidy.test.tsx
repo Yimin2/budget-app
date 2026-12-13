@@ -75,6 +75,8 @@ describe('카테고리 숨기기', () => {
     );
     await startDemo(h);
     const dialog = await screen.findByRole('dialog', { name: '이벤트 청구 기록' });
+    // 카테고리 칸은 개인 돈이 아닌 지출에만 보여요
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /개인 돈으로 냈어요/ }));
     const all = () => [
       ...within(dialog).getAllByRole('group', { name: /^카테고리/ }).flatMap((g) => within(g).queryAllByRole('button').map((b) => b.textContent)),
     ];
