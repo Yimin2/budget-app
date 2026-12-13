@@ -40,6 +40,22 @@ describe('EventsView — 체험 가계부', () => {
     expect(screen.queryByRole('heading', { name: '달별 내역' })).toBeNull();
   });
 
+  it('여행 칸: 달력 아래 여행 카드(D-day · 쓴 돈 / 예산 · 미지급 청구), 누르면 지출 · 항목별 · 날마다가 펼쳐져요', async () => {
+    await renderEvents();
+    const box = screen.getByRole('region', { name: '여행' });
+    const card = within(box).getByRole('button', { name: /^제주 여행 D-\d+, 쓴 돈 / });
+    expect(card.textContent).toContain('남은');
+    expect(card.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-expanded')).toBe('true');
+    const detail = within(box).getByRole('region', { name: '제주 여행 자세히' });
+    expect(within(detail).getByRole('list', { name: '제주 여행 지출' })).toBeTruthy();
+    expect(within(detail).getByRole('list', { name: '날마다 쓴 돈' })).toBeTruthy();
+    expect(within(detail).getByRole('link', { name: '여행 화면에서 고치기' }).getAttribute('href')).toBe('/plan/trips?id=demo-trip-jeju');
+    // 요약 칸에 다음 여행
+    expect(screen.getByRole('region', { name: '이벤트 한눈에' }).textContent).toContain('다음 여행');
+  });
+
   it('다가오는 일정은 달별로, 반복 · 작성자 · 카테고리를 함께 보여요', async () => {
     await renderEvents();
     // 일정 7건 1,900,000원 + 제주 여행 남은 예산 450,000원을 날짜순으로 한 목록에

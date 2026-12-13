@@ -172,6 +172,7 @@ export function EventsView() {
             recurring={recurring}
             onOpenPanel={openPanel}
             onClosePanel={closePanel}
+            onAddTrip={() => setOverlay({ kind: 'addTrip' })}
           />
         )}
       </RequireLedger>

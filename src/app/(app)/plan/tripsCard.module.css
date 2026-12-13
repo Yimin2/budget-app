@@ -1,0 +1,237 @@
+/* 이벤트 화면 여행 칸 (2026-12-13 시안): 달력 아래 가로 한 줄 카드, 누르면 아래로 펼쳐요. 토큰만 써요. */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+}
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.small {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+@media (min-width: 768px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.trip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4);
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tripOn {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.trip:focus-visible,
+.add:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.tripHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tripName {
+  font-size: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dday {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--primary-subtle);
+  color: var(--primary-subtle-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+.bar {
+  margin: var(--space-2) 0 var(--space-1);
+}
+.row2 {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.overText {
+  color: var(--warning-text);
+}
+.warn {
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+  border: 2px dashed var(--border-button);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* 펼친 여행 */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 1024px) {
+  .detail {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+.detailMain,
+.detailSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.detailHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 15px;
+}
+.expRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.expRows > li + li {
+  border-top: 1px solid var(--border);
+}
+.expRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.expMain,
+.expEnd {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.expEnd {
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.claimPending {
+  font-size: 12px;
+  color: var(--warning-text);
+}
+.claimPaid {
+  font-size: 12px;
+  color: var(--success-text);
+}
+.detailActions {
+  display: flex;
+  gap: var(--space-2);
+}
+.label {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.items,
+.days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.days {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+}
+.item,
+.day {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.day {
+  align-items: center;
+}
+.itemOver strong {
+  color: var(--warning-text);
+}

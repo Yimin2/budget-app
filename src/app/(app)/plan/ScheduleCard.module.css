@@ -552,3 +552,12 @@
     font-size: 14px;
   }
 }
+@media (min-width: 1024px) {
+  .tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .side + .side {
+    padding-left: var(--space-6);
+    border-left: 1px solid var(--border);
+  }
+}
