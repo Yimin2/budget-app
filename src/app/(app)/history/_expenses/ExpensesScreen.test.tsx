@@ -338,3 +338,29 @@ describe('지출 화면', () => {
     expect(within(list()).getAllByRole('listitem').length).toBe(before + 200);
   });
 });
+
+describe('여러 건 고르기', () => {
+  it('두 건을 골라 한 번에 이벤트 청구로 바꾸고, 되돌릴 수 있어요', async () => {
+    const h = await open();
+    const boxes = within(list())
+      .getAllByRole('checkbox')
+      .filter((b) => !/모두 고르기$/.test(b.getAttribute('aria-label') ?? '') && !(b as HTMLInputElement).disabled);
+    const ids = boxes.slice(0, 2).map((b) => b.closest('div')!.querySelector<HTMLElement>('[data-expense-id]')!.dataset.expenseId!);
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+    const bar = screen.getByRole('region', { name: '고른 지출' });
+    expect(within(bar).getByRole('status').textContent).toMatch(/^2건 골랐어요/);
+    fireEvent.click(within(bar).getByRole('button', { name: '이벤트 청구로' }));
+    fireEvent.click(within(bar).getByRole('button', { name: '2건 청구로 바꾸기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '고른 지출' })).toBeNull());
+    const data = current(h).ledger.data!;
+    const event = data.accounts.find((a) => a.role === 'event')!.id;
+    for (const id of ids) {
+      const e = data.expenses.find((x) => x.id === id)!;
+      expect(e.paidBy).toBeTruthy();
+      expect(e.accountId).toBe(event);
+    }
+    fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(current(h).ledger.data!.expenses.find((x) => x.id === ids[0])!.paidBy ?? null).toBeNull());
+  });
+});
