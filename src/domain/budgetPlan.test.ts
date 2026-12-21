@@ -69,4 +69,25 @@ describe('한 달 예산표', () => {
     expect(firstBudgetMonth('2026-12-23', '2026-12', 21)).toBe('2027-01');
     expect(firstBudgetMonth('2026-12-23', '2027-02', 21)).toBe('2027-02');
   });
+
+  it('월급 · 남는 돈 칸이 비어 있어도: 같은 날 월급에 묶고, 저수지 묶음이 남는 돈을 받아요', () => {
+    const data = emptyLedger({
+      budgetGroups: [group('월급', 'in', 21), group('생활비', 'out', 21, 1), group('용돈', 'out', 25, 2), group('저수지', 'out', 25, 3)],
+      budgetLines: [
+        line('k', '월급', '기쁜', 3_000_000, { payDay: 21 }),
+        line('m', '월급', '민구', 2_000_000, { payDay: 25 }),
+        line('식비', '생활비', '함께', 1_000_000),
+        line('용돈', '용돈', '민구', 500_000),
+        line('적립', '저수지', '함께', 2_150_000),
+      ],
+    });
+    const plan = budgetMonthPlan(data, '2026-12');
+    expect(plan.remainder?.id).toBe('저수지');
+    expect(plan.outTotal).toBe(1_500_000);
+    const days = transferDays(data, '2026-12');
+    expect(days.map((d) => [d.key, d.total, d.remainder?.amount])).toEqual([
+      ['pay:기쁜', 1_000_000, 2_000_000],
+      ['pay:민구', 500_000, 1_500_000],
+    ]);
+  });
 });
