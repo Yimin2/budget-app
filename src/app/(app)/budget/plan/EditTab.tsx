@@ -16,15 +16,15 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
   const people = [...new Set([...(ledger.claimPayers ?? []), BUDGET_TOGETHER])];
   return (
     <div className={styles.groups}>
-      {[...plan.incomes, ...plan.outs].map((g) => (
+      {groupOrder(plan).map((g) => (
         <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} />
       ))}
       {adding ? (
-        <Card className={styles.card}>
+        <Card className={`${styles.card} ${styles.groupsFoot}`}>
           <GroupForm ledger={ledger} onDone={() => setAdding(false)} />
         </Card>
       ) : (
-        <div>
+        <div className={styles.groupsFoot}>
           <Button variant="outline" icon="plus" onClick={() => setAdding(true)}>
             묶음 추가
           </Button>
@@ -32,6 +32,14 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
       )}
     </div>
   );
+}
+
+const isWide = (v: BudgetGroupView) => v.lines.some((l) => l.line.section === 'fixed') && v.lines.some((l) => l.line.section === 'spend');
+
+/** 넓게 쓰는 묶음(고정비 · 쓸 돈이 같이 있는 생활비 등)을 먼저, 그다음 보내는 묶음, 들어오는 돈은 맨 끝 */
+function groupOrder(plan: BudgetPlanView): BudgetGroupView[] {
+  const all = [...plan.outs, ...plan.incomes];
+  return [...all.filter(isWide), ...all.filter((v) => !isWide(v))];
 }
 
 function groupDayText(g: BudgetGroup): string {
@@ -43,10 +51,10 @@ function GroupCard({ ledger, month, view, people }: { ledger: ReadyLedger; month
   const [editingGroup, setEditingGroup] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const titleId = `plan-group-${group.id}`;
-  const hasBoth = view.lines.some((l) => l.line.section === 'fixed') && view.lines.some((l) => l.line.section === 'spend');
+  const hasBoth = isWide(view);
   const fixedWho = view.byWho.filter((w) => w.fixed > 0);
   return (
-    <Card as="section" className={styles.card} aria-labelledby={titleId}>
+    <Card as="section" className={hasBoth ? `${styles.card} ${styles.wide}` : styles.card} aria-labelledby={titleId}>
       {editingGroup ? (
         <GroupForm ledger={ledger} group={group} onDone={() => setEditingGroup(false)} />
       ) : (
