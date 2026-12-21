@@ -14,17 +14,27 @@ const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: YearMonth; plan: BudgetPlanView }) {
   const [adding, setAdding] = useState(false);
   const people = [...new Set([...(ledger.claimPayers ?? []), BUDGET_TOGETHER])];
+  const all = [...plan.outs, ...plan.incomes];
+  const wide = all.filter(isWide);
+  const rest = all.filter((v) => !isWide(v));
   return (
     <div className={styles.groups}>
-      {groupOrder(plan).map((g) => (
+      {wide.map((g) => (
         <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} />
       ))}
+      {rest.length > 0 ? (
+        <div className={styles.halves}>
+          {rest.map((g) => (
+            <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} />
+          ))}
+        </div>
+      ) : null}
       {adding ? (
-        <Card className={`${styles.card} ${styles.groupsFoot}`}>
+        <Card className={styles.card}>
           <GroupForm ledger={ledger} onDone={() => setAdding(false)} />
         </Card>
       ) : (
-        <div className={styles.groupsFoot}>
+        <div>
           <Button variant="outline" icon="plus" onClick={() => setAdding(true)}>
             묶음 추가
           </Button>
@@ -35,12 +45,6 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
 }
 
 const isWide = (v: BudgetGroupView) => v.lines.some((l) => l.line.section === 'fixed') && v.lines.some((l) => l.line.section === 'spend');
-
-/** 넓게 쓰는 묶음(고정비 · 쓸 돈이 같이 있는 생활비 등)을 먼저, 그다음 보내는 묶음, 들어오는 돈은 맨 끝 */
-function groupOrder(plan: BudgetPlanView): BudgetGroupView[] {
-  const all = [...plan.outs, ...plan.incomes];
-  return [...all.filter(isWide), ...all.filter((v) => !isWide(v))];
-}
 
 function groupDayText(g: BudgetGroup): string {
   return g.kind === 'in' ? `${g.day}일 들어와요` : `${g.day}일 이체`;
@@ -54,7 +58,7 @@ function GroupCard({ ledger, month, view, people }: { ledger: ReadyLedger; month
   const hasBoth = isWide(view);
   const fixedWho = view.byWho.filter((w) => w.fixed > 0);
   return (
-    <Card as="section" className={hasBoth ? `${styles.card} ${styles.wide}` : styles.card} aria-labelledby={titleId}>
+    <Card as="section" className={styles.card} aria-labelledby={titleId}>
       {editingGroup ? (
         <GroupForm ledger={ledger} group={group} onDone={() => setEditingGroup(false)} />
       ) : (

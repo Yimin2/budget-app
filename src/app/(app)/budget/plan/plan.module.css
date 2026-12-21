@@ -80,19 +80,21 @@
   align-items: start;
 }
 .groups {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
-  align-items: start;
 }
-/* PC: 고정비 · 쓸 돈이 같이 있는 큰 묶음(생활비)만 한 줄을 다 쓰고, 나머지는 두 칸씩 */
+/* 넓은 묶음 아래 나머지 묶음: PC에서는 두 줄로 나눠 위에서부터 빈칸 없이 채워요 */
+.halves > * {
+  margin-bottom: var(--space-4);
+}
 @media (min-width: 960px) {
-  .groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .halves {
+    column-count: 2;
+    column-gap: var(--space-4);
   }
-  .wide,
-  .groupsFoot {
-    grid-column: 1 / -1;
+  .halves > * {
+    break-inside: avoid;
   }
 }
 .card {
