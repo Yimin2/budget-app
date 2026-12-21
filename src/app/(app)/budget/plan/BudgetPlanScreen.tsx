@@ -2,14 +2,55 @@
 
 import { useMemo, useState } from 'react';
 import { addMonths, budgetMonthPlan, formatMan, formatMonthKo, monthOf, transferDays } from '@/domain';
+import type { BudgetPlanView } from '@/domain';
 import type { YearMonth } from '@/domain/types';
 import { Button, EmptyState, Icon, SegmentedControl, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { EditTab } from './EditTab';
+import { pctText } from './labels';
 import { SendTab } from './SendTab';
 import styles from './plan.module.css';
 
 type Tab = 'send' | 'edit';
+
+
+/** 월급을 나눈 비율: 묶음마다 막대 한 칸 (주황 지출 · 초록 저축) + 지출 · 저축 합 */
+function RatioCard({ plan }: { plan: BudgetPlanView }) {
+  const shares = plan.shares.filter((s) => s.amount > 0).sort((a, b) => Number(a.saving) - Number(b.saving));
+  const spendPct = (plan.spendTotal / plan.incomeTotal) * 100;
+  // 지출 + 저축이 월급 전부면 반올림해도 합이 100%가 되게 저축 = 100 − 지출
+  const whole = plan.spendTotal + plan.saveTotal === plan.incomeTotal;
+  const savePct = whole ? 100 - Math.round(spendPct) : (plan.saveTotal / plan.incomeTotal) * 100;
+  return (
+    <section className={styles.ratio} aria-labelledby="plan-ratio">
+      <h2 id="plan-ratio" className="card-title">
+        월급을 이렇게 나눠요
+      </h2>
+      <div className={styles.ratioBar} role="img" aria-label={shares.map((s) => `${s.group.name} ${pctText(s.pct)}`).join(', ')}>
+        {shares.map((s, i) => (
+          <span
+            key={s.group.id}
+            className={styles.ratioSeg}
+            data-kind={s.saving ? 'save' : 'spend'}
+            data-shade={i % 3}
+            style={{ flexGrow: s.amount }}
+            title={`${s.group.name} ${formatMan(s.amount)} · ${pctText(s.pct)}`}
+          >
+            {s.pct >= 8 ? `${s.group.name} ${pctText(s.pct)}` : ''}
+          </span>
+        ))}
+      </div>
+      <p className={styles.ratioLeg}>
+        <span data-kind="spend">
+          지출 <strong>{pctText(spendPct)}</strong> · {formatMan(plan.spendTotal)}
+        </span>
+        <span data-kind="save">
+          저축 <strong>{pctText(savePct)}</strong> · {formatMan(plan.saveTotal)}
+        </span>
+      </p>
+    </section>
+  );
+}
 
 /** 예산 두 탭: [이체하기] 평소 돈 보낼 때 · [예산 정하기] 노션처럼 항목마다 고칠 때 */
 export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
@@ -91,6 +132,8 @@ export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
           <small>{plan.left < 0 ? '보낼 돈이 월급보다 많아요' : `고정비 ${formatMan(plan.fixedTotal)} 포함해서 정했어요`}</small>
         </div>
       </dl>
+
+      {plan.incomeTotal > 0 && plan.shares.some((s) => s.amount > 0) ? <RatioCard plan={plan} /> : null}
 
       {tab === 'send' ? (
         <SendTab ledger={ledger} month={month} days={days} onEdit={() => setTab('edit')} />

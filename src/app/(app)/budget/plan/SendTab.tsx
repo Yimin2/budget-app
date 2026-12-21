@@ -6,7 +6,7 @@ import type { TransferDay, TransferRow } from '@/domain';
 import type { YearMonth } from '@/domain/types';
 import { Button, Card, EmptyState, Field, Icon, ProgressBar, Select, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
-import { personTone } from './EditTab';
+import { personTone } from './labels';
 import styles from './plan.module.css';
 
 /** [이체하기]: 월급날마다 그 월급에서 보낼 돈, 남는 돈은 저수지로. 금액은 [예산 정하기]의 항목 합이고, 여기서는 보냈는지만 체크해요 */

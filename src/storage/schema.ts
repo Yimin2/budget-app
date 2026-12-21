@@ -386,6 +386,14 @@ export const RULE_KIND_LABELS: Record<RuleKind, string> = { fixed: '고정', rem
 
 const role = enumCodec(ROLE_LABELS, 'other', { 고정지출: 'fixed' });
 const budgetKind = enumCodec({ out: '보내기', in: '들어오는 돈' } as Record<'out' | 'in', string>, 'out', { 수입: 'in' });
+/** 저축 · 지출 (비어 있으면 null: 이름으로 셈해요) */
+const savingFlag: Codec = {
+  enc: (v) => (v === true ? '저축' : v === false ? '지출' : ''),
+  dec: (c) => {
+    const t = isBlank(c) ? '' : String(c).trim();
+    return t === '저축' ? true : t === '지출' ? false : null;
+  },
+};
 const budgetSection = enumCodec({ fixed: '고정비', spend: '쓸 돈' } as Record<'fixed' | 'spend', string>, 'spend');
 
 /** 월말 '채운곳' 칸: 저수지 · 용돈. 빈 칸 · 모르는 값 = 없음 (채운 항목 없음) */
@@ -728,7 +736,7 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
     table: 'budgetGroups', tab: TAB_NAMES.budgetGroups, key: 'id',
     columns: [
       c('id', 'id', str), c('name', '이름', str), c('icon', '아이콘', str), c('kind', '종류', budgetKind),
-      c('day', '이체일', int, ['날짜']), c('payer', '월급', optStr), c('remainder', '남는돈', bool),
+      c('day', '이체일', int, ['날짜']), c('payer', '월급', optStr), c('remainder', '남는돈', bool), c('saving', '저축', savingFlag),
       c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },
