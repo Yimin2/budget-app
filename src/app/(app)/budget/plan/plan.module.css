@@ -178,10 +178,20 @@
   display: inline-block;
   margin-left: var(--space-2);
   font-size: 12px;
+  font-weight: 600;
   border-radius: 8px;
   padding: 1px 8px;
   background: var(--surface-subtle);
   color: var(--text-muted);
+}
+/* 사람마다 색: 가계부 사람 순서대로 첫째 파랑, 둘째 분홍 (함께는 회색 그대로) */
+.who[data-person='0'] {
+  background: var(--primary-subtle);
+  color: var(--primary-text);
+}
+.who[data-person='1'] {
+  background: rgba(236, 72, 153, 0.14);
+  color: #db2777;
 }
 .expand {
   flex: none;
