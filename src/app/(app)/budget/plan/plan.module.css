@@ -385,3 +385,74 @@
   background: var(--surface);
   color: var(--success-text);
 }
+
+/* 월급을 나눈 비율: 주황 = 지출, 초록 = 저축 */
+.ratio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+}
+.ratioBar {
+  display: flex;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.ratioSeg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4px;
+  flex-basis: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+}
+.ratioSeg + .ratioSeg {
+  border-left: 2px solid var(--surface);
+}
+.ratioSeg[data-kind='spend'][data-shade='0'] { background: #f97316; }
+.ratioSeg[data-kind='spend'][data-shade='1'] { background: #fb923c; }
+.ratioSeg[data-kind='spend'][data-shade='2'] { background: #fdba74; color: #7c2d12; }
+.ratioSeg[data-kind='save'][data-shade='0'] { background: #10b981; }
+.ratioSeg[data-kind='save'][data-shade='1'] { background: #34d399; color: #064e3b; }
+.ratioSeg[data-kind='save'][data-shade='2'] { background: #059669; }
+.ratioLeg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin: 0;
+  font-size: 14px;
+}
+.ratioLeg strong {
+  font-size: 18px;
+}
+.ratioLeg span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: #f97316;
+}
+.ratioLeg span[data-kind='save']::before {
+  background: #10b981;
+}
+.pct {
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 2px 8px;
+  background: rgba(249, 115, 22, 0.12);
+  color: #c2410c;
+}
+.pct[data-kind='save'] {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}

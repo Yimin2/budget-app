@@ -552,6 +552,8 @@ export interface BudgetGroup {
   payer?: string | null;
   /** 월급마다 보낼 돈을 빼고 남는 돈을 받는 묶음 (저수지). 이 묶음의 항목 금액은 합에 넣지 않아요 */
   remainder?: boolean;
+  /** 저축 묶음인지 (true 저축 · false 지출 · 비어 있으면 이름으로: 저수지 · 투자 · 저축 · 적금 · 청약은 저축) */
+  saving?: boolean | null;
   order: number;
   deleted: boolean;
 }

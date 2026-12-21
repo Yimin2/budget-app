@@ -61,6 +61,21 @@ export interface BudgetGroupView {
   prevTotal: Won | null;
 }
 
+/** 저축 묶음인지: 정해 둔 값, 없으면 남는 돈 받는 묶음이거나 이름에 저수지 · 투자 · 저축 · 적금 · 청약이 들어가면 저축 */
+export function isSavingGroup(g: BudgetGroup): boolean {
+  if (typeof g.saving === 'boolean') return g.saving;
+  return !!g.remainder || /저수지|투자|저축|적금|청약/.test(g.name);
+}
+
+/** 월급을 나눈 비율 한 칸 (들어오는 돈 기준) */
+export interface BudgetShare {
+  group: BudgetGroup;
+  amount: Won;
+  /** 0~100 (들어오는 돈이 0이면 0) */
+  pct: number;
+  saving: boolean;
+}
+
 export interface BudgetPlanView {
   month: YearMonth;
   incomes: BudgetGroupView[];
@@ -72,6 +87,11 @@ export interface BudgetPlanView {
   left: Won;
   /** 남는 돈 받는 묶음 (없으면 null) */
   remainder: BudgetGroup | null;
+  /** 묶음마다 월급에서 차지하는 몫 (남는 돈 묶음은 남는 돈만큼, 0원 묶음 포함) */
+  shares: BudgetShare[];
+  /** 지출 · 저축 합 (저축 = 저축 묶음 + 남는 돈) */
+  spendTotal: Won;
+  saveTotal: Won;
 }
 
 /**
@@ -124,8 +144,16 @@ export function budgetMonthPlan(data: LedgerData, month: YearMonth): BudgetPlanV
   const incomeTotal = incomes.reduce((s, g) => s + g.total, 0);
   const outTotal = outs.reduce((s, g) => s + g.total, 0);
   const remainder = outs.find((g) => g.group.remainder)?.group ?? null;
+  const left = incomeTotal - outTotal;
+  const pct = (n: Won) => (incomeTotal > 0 ? (n / incomeTotal) * 100 : 0);
+  const shares: BudgetShare[] = outs.map((g) => {
+    const amount = g.group.remainder ? Math.max(0, left) : g.total;
+    return { group: g.group, amount, pct: pct(amount), saving: isSavingGroup(g.group) };
+  });
+  const saveTotal = shares.filter((s) => s.saving).reduce((s, x) => s + x.amount, 0);
+  const spendTotal = shares.filter((s) => !s.saving).reduce((s, x) => s + x.amount, 0);
   return {
-    month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left: incomeTotal - outTotal, remainder,
+    month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left, remainder, shares, spendTotal, saveTotal,
   };
 }
 

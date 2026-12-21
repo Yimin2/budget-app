@@ -84,6 +84,13 @@ describe('한 달 예산표', () => {
     const plan = budgetMonthPlan(data, '2026-12');
     expect(plan.remainder?.id).toBe('저수지');
     expect(plan.outTotal).toBe(1_500_000);
+    // 월급 500만 중 지출 150만(30%) · 저축 = 남는 돈 350만(70%)
+    expect(plan.shares.map((x) => [x.group.id, x.amount, Math.round(x.pct), x.saving])).toEqual([
+      ['생활비', 1_000_000, 20, false],
+      ['용돈', 500_000, 10, false],
+      ['저수지', 3_500_000, 70, true],
+    ]);
+    expect([plan.spendTotal, plan.saveTotal]).toEqual([1_500_000, 3_500_000]);
     const days = transferDays(data, '2026-12');
     expect(days.map((d) => [d.key, d.total, d.remainder?.amount])).toEqual([
       ['pay:기쁜', 1_000_000, 2_000_000],

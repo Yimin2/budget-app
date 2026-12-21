@@ -1,21 +1,16 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { BUDGET_TOGETHER, addMonths, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
-import type { BudgetGroupView, BudgetPlanView, Salary } from '@/domain';
+import { BUDGET_TOGETHER, addMonths, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
+import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
+import { pctText, personTone } from './labels';
 import styles from './plan.module.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-/** 사람 칩 색: 가계부 사람 순서대로 0 = 분홍, 1 = 파랑, 함께 · 그 밖은 색 없음 */
-export function personTone(who: string, people: string[]): string | undefined {
-  if (who === BUDGET_TOGETHER) return undefined;
-  const i = people.filter((p) => p !== BUDGET_TOGETHER).indexOf(who);
-  return i === 0 || i === 1 ? String(i) : undefined;
-}
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 /** 나가는 날 고르기: 정하지 않음 · 1~31일 · 말일 (예전에 글로 적은 값이 있으면 그대로 남겨 둬요) */
@@ -30,18 +25,19 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
   const [adding, setAdding] = useState(false);
   const people = [...new Set([...(ledger.claimPayers ?? []), BUDGET_TOGETHER])];
   const salaries = budgetSalaries(ledger.data, month);
+  const shareOf = (id: string) => plan.shares.find((x) => x.group.id === id);
   const all = [...plan.outs, ...plan.incomes];
   const wide = all.filter(isWide);
   const rest = all.filter((v) => !isWide(v));
   return (
     <div className={styles.groups}>
       {wide.map((g) => (
-        <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} salaries={salaries} />
+        <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} salaries={salaries} share={shareOf(g.group.id)} />
       ))}
       {rest.length > 0 ? (
         <div className={styles.halves}>
           {rest.map((g) => (
-            <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} salaries={salaries} />
+            <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} salaries={salaries} share={shareOf(g.group.id)} />
           ))}
         </div>
       ) : null}
@@ -74,8 +70,8 @@ function groupDayText(v: BudgetGroupView, salaries: Salary[]): string {
 }
 
 function GroupCard({
-  ledger, month, view, people, salaries,
-}: { ledger: ReadyLedger; month: YearMonth; view: BudgetGroupView; people: string[]; salaries: Salary[] }) {
+  ledger, month, view, people, salaries, share,
+}: { ledger: ReadyLedger; month: YearMonth; view: BudgetGroupView; people: string[]; salaries: Salary[]; share?: BudgetShare }) {
   const { group } = view;
   const [editingGroup, setEditingGroup] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -95,7 +91,12 @@ function GroupCard({
             {group.name}
           </h2>
           <span className={styles.pill}>{groupDayText(view, salaries)}</span>
-          {group.remainder ? <span className={styles.cardTotal} /> : <strong className={styles.cardTotal}>{formatMan(view.total)}</strong>}
+          <strong className={styles.cardTotal}>{formatMan(group.remainder ? (share?.amount ?? 0) : view.total)}</strong>
+          {share ? (
+            <span className={styles.pct} data-kind={share.saving ? 'save' : 'spend'} title={share.saving ? '저축' : '지출'}>
+              {pctText(share.pct)}
+            </span>
+          ) : null}
           <Button variant="ghost" aria-label={`${group.name} 묶음 고치기`} icon="dots" onClick={() => setEditingGroup(true)} />
         </div>
       )}
@@ -359,6 +360,7 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
   const [kind, setKind] = useState<BudgetGroup['kind']>(group?.kind ?? 'out');
   const [payer, setPayer] = useState<string>(group?.payer ?? '');
   const [remainder, setRemainder] = useState(group?.remainder ?? false);
+  const [saving, setSaving] = useState(group ? isSavingGroup(group) : false);
   const payerOptions = payer && !salaries.some((s) => s.who === payer) ? [...salaries.map((s) => s.who), payer] : salaries.map((s) => s.who);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -366,7 +368,7 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
   async function save(deleted = false) {
     setBusy(true);
     try {
-      await ledger.saveBudgetGroup({ id: group?.id, order: group?.order, name, icon, kind, day: Number(day) || 1, payer: payer || null, remainder, deleted });
+      await ledger.saveBudgetGroup({ id: group?.id, order: group?.order, name, icon, kind, day: Number(day) || 1, payer: payer || null, remainder, saving, deleted });
       toast.success(deleted ? `${group?.name ?? '묶음'} 지웠어요` : group ? '묶음을 고쳤어요' : '묶음을 추가했어요');
       onDone();
     } catch (err) {
@@ -398,6 +400,16 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
           </Field>
         ) : null}
       </div>
+      {kind === 'out' ? (
+        <ChipGroup label="지출 · 저축">
+          <Chip selected={!saving} onClick={() => setSaving(false)}>
+            지출
+          </Chip>
+          <Chip selected={saving} onClick={() => setSaving(true)}>
+            저축
+          </Chip>
+        </ChipGroup>
+      ) : null}
       {kind === 'out' ? (
         <ChipGroup label="남는 돈">
           <Chip selected={!remainder} onClick={() => setRemainder(false)}>

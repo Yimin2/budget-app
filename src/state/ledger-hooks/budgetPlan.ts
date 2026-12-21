@@ -33,7 +33,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     async (people, month) => {
       const have = (requireData().data.budgetGroups ?? []).filter((g) => !g.deleted);
       if (have.length > 0) return;
-      const groups: BudgetGroup[] = DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, payer: null, remainder: g.remainder ?? false, id: newId(), deleted: false }));
+      const groups: BudgetGroup[] = DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, payer: null, remainder: g.remainder ?? false, saving: null, id: newId(), deleted: false }));
       await save('budgetGroups', groups, '예산 묶음을 만들지 못했어요');
       const income = groups.find((g) => g.kind === 'in');
       if (!income) return;
@@ -59,6 +59,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         day: Math.min(31, Math.max(1, Math.round(input.day || 1))),
         payer: input.kind === 'out' && !input.remainder ? input.payer?.trim() || null : null,
         remainder: input.kind === 'out' ? input.remainder ?? false : false,
+        saving: input.kind === 'out' && typeof input.saving === 'boolean' ? input.saving : null,
         order: input.order ?? groups.reduce((m, g) => Math.max(m, g.order + 1), 0),
         deleted: input.deleted ?? false,
       };
