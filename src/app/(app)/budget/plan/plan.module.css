@@ -184,14 +184,23 @@
   background: var(--surface-subtle);
   color: var(--text-muted);
 }
-/* 사람마다 색: 가계부 사람 순서대로 첫째 파랑, 둘째 분홍 (함께는 회색 그대로) */
+/* 사람마다 색: 가계부 사람 순서대로 첫째 분홍, 둘째 파랑 (함께는 회색 그대로) */
 .who[data-person='0'] {
+  background: rgba(236, 72, 153, 0.14);
+  color: #db2777;
+}
+.who[data-person='1'] {
   background: var(--primary-subtle);
   color: var(--primary-text);
 }
-.who[data-person='1'] {
-  background: rgba(236, 72, 153, 0.14);
-  color: #db2777;
+.payDays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.payDays > * {
+  min-width: 180px;
 }
 .expand {
   flex: none;

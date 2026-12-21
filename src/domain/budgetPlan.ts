@@ -74,8 +74,15 @@ export interface BudgetPlanView {
   remainder: BudgetGroup | null;
 }
 
+/**
+ * 살아 있는 묶음 (순서대로). 남는 돈 받는 묶음을 따로 정하지 않았으면 이름에 '저수지'가 들어간 보내는 묶음이 받아요
+ * (시트에 붙여넣은 예산표처럼 '남는돈' 칸이 비어 있어도 저수지로 남는 돈이 가요)
+ */
 function activeGroups(data: LedgerData): BudgetGroup[] {
-  return (data.budgetGroups ?? []).filter((g) => !g.deleted).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'ko'));
+  const list = (data.budgetGroups ?? []).filter((g) => !g.deleted).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'ko'));
+  if (list.some((g) => g.kind === 'out' && g.remainder)) return list;
+  const guess = list.find((g) => g.kind === 'out' && g.name.includes('저수지'));
+  return guess ? list.map((g) => (g.id === guess.id ? { ...g, remainder: true } : g)) : list;
 }
 
 /** 묶음 하나의 그달 모습 */
@@ -149,9 +156,17 @@ export function budgetSalaries(data: LedgerData, month: YearMonth): Salary[] {
 }
 
 /** 묶음을 보내는 날: 고른 월급이 있고 그 월급날을 알면 그 날, 아니면 묶음에 적은 이체일 */
+/**
+ * 묶음을 보내는 월급: 고른 월급(payer), 안 골랐으면 이체일과 월급날이 같은 월급
+ * (21일 이체 묶음은 21일에 들어오는 월급에서 보내요)
+ */
+export function budgetGroupSalary(group: BudgetGroup, salaries: Salary[]): Salary | undefined {
+  if (group.payer) return salaries.find((x) => x.who === group.payer);
+  return salaries.find((x) => x.day === group.day);
+}
+
 export function budgetGroupDay(group: BudgetGroup, salaries: Salary[]): number {
-  const s = group.payer ? salaries.find((x) => x.who === group.payer) : undefined;
-  return s?.day ?? group.day;
+  return budgetGroupSalary(group, salaries)?.day ?? group.day;
 }
 
 export interface TransferRow {
@@ -198,7 +213,7 @@ export function transferDays(data: LedgerData, month: YearMonth): TransferDay[] 
   for (const s of salaries) cards.set(`pay:${s.who}`, { day: s.day, salary: s, rows: [] });
   for (const g of plan.outs) {
     if (g.group.remainder || g.total <= 0) continue;
-    const salary = g.group.payer ? salaries.find((s) => s.who === g.group.payer) : undefined;
+    const salary = budgetGroupSalary(g.group, salaries);
     const key = salary ? `pay:${salary.who}` : `day:${g.group.day}`;
     const card = cards.get(key) ?? { day: g.group.day, salary: null, rows: [] };
     // 한 묶음에 사람 몫(함께 말고)이 둘 이상이면 사람마다 한 줄 (생활비 민구 · 생활비 기쁜 · 생활비 함께)

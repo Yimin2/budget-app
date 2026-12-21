@@ -1,10 +1,10 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { BUDGET_TOGETHER, budgetGroupView, formatMan, monthOf } from '@/domain';
+import { BUDGET_TOGETHER, budgetGroupView, budgetMonthPlan, budgetSalaries, formatMan, monthOf } from '@/domain';
 import type { TransferDay, TransferRow } from '@/domain';
 import type { YearMonth } from '@/domain/types';
-import { Button, Card, EmptyState, Icon, ProgressBar, cx, useToast } from '@/ui';
+import { Button, Card, EmptyState, Field, Icon, ProgressBar, Select, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { personTone } from './EditTab';
 import styles from './plan.module.css';
@@ -22,11 +22,61 @@ export function SendTab({ ledger, month, days, onEdit }: { ledger: ReadyLedger; 
     );
   }
   return (
+    <>
+    <PayDaysCard ledger={ledger} month={month} />
     <div className={styles.days}>
       {days.map((d) => (
         <DayCard key={d.key} ledger={ledger} month={month} day={d} />
       ))}
     </div>
+    </>
+  );
+}
+
+const PAY_DAYS = [{ value: '', label: '골라 주세요' }, ...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `매달 ${i + 1}일` }))];
+
+/**
+ * 월급날을 아직 안 적은 월급이 있으면 맨 위에서 바로 골라요. 월급날을 고르면 같은 날 이체하는 묶음이
+ * 그 월급에 묶이고, 월급에서 보낼 돈을 빼고 남는 돈이 저수지로 가요
+ */
+function PayDaysCard({ ledger, month }: { ledger: ReadyLedger; month: YearMonth }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const missing = budgetSalaries(ledger.data, month).filter((s) => s.day === null);
+  if (missing.length === 0) return null;
+  const incomeLines = budgetMonthPlan(ledger.data, month).incomes.flatMap((g) => g.lines.map((l) => l.line));
+
+  async function pick(who: string, value: string) {
+    const line = incomeLines.find((l) => l.who === who);
+    if (!line || !value) return;
+    setBusy(true);
+    try {
+      await ledger.saveBudgetLine({
+        id: line.id, groupId: line.groupId, section: line.section, name: line.name, who: line.who, due: line.due,
+        payDay: Number(value), memo: line.memo, amount: line.amount, startMonth: line.startMonth,
+      });
+      toast.success(`${who} 월급날을 매달 ${value}일로 정했어요`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : '저장하지 못했어요');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card as="section" className={styles.card} aria-label="월급날 정하기">
+      <h2 className="card-title">월급날을 골라 주세요</h2>
+      <p className={styles.muted}>
+        월급날을 고르면 그날 이체하는 묶음이 그 월급에서 나가고, 남는 돈은 저수지로 보내는 줄이 생겨요.
+      </p>
+      <div className={styles.payDays}>
+        {missing.map((s) => (
+          <Field key={s.who} label={`${s.who} 월급 (${formatMan(s.amount)})`}>
+            <Select value="" disabled={busy} onChange={(v) => void pick(s.who, v)} options={PAY_DAYS} />
+          </Field>
+        ))}
+      </div>
+    </Card>
   );
 }
 

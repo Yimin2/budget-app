@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { BUDGET_TOGETHER, addMonths, budgetGroupDay, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
+import { BUDGET_TOGETHER, addMonths, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
 import type { BudgetGroupView, BudgetPlanView, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
@@ -10,7 +10,7 @@ import styles from './plan.module.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-/** 사람 칩 색: 가계부 사람 순서대로 0 = 파랑, 1 = 분홍, 함께 · 그 밖은 색 없음 */
+/** 사람 칩 색: 가계부 사람 순서대로 0 = 분홍, 1 = 파랑, 함께 · 그 밖은 색 없음 */
 export function personTone(who: string, people: string[]): string | undefined {
   if (who === BUDGET_TOGETHER) return undefined;
   const i = people.filter((p) => p !== BUDGET_TOGETHER).indexOf(who);
@@ -69,8 +69,8 @@ function groupDayText(v: BudgetGroupView, salaries: Salary[]): string {
     return days.length > 0 ? `${days.map((d) => `${d}일`).join(' · ')} 들어와요` : '월급날을 적어 주세요';
   }
   if (g.remainder) return '월급마다 남는 돈';
-  const day = budgetGroupDay(g, salaries);
-  return g.payer ? `${g.payer} 월급날 · ${day}일` : `${day}일 이체`;
+  const salary = budgetGroupSalary(g, salaries);
+  return salary?.day ? `${salary.who} 월급날 · ${salary.day}일` : `${g.day}일 이체`;
 }
 
 function GroupCard({
