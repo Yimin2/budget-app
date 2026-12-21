@@ -9,7 +9,7 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: () => '/budget' }));
 
-import BudgetPage from './page';
+import BudgetPage from './LegacyBudget';
 import { openOut } from './budgetTestUtils';
 
 afterEach(cleanup);

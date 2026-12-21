@@ -657,7 +657,7 @@ export class SheetsBackend implements LedgerBackend {
       ...TABLE_NAMES.map((table) => ({
         range: `${quoteTab(TAB_NAMES[table])}!A1`,
         majorDimension: 'ROWS',
-        values: encodeTable(table, data[table] as never),
+        values: encodeTable(table, (data[table] ?? []) as never),
       })),
     ];
     await this.client.request('POST', `${SHEETS_API}/${enc(id)}/values:batchUpdate`, {

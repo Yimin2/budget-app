@@ -11,7 +11,7 @@ const nav = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: () => '/budget' }));
 
 import { ruleNext } from '@/domain';
-import BudgetPage from './page';
+import BudgetPage from './LegacyBudget';
 import { accountCard, openIncoming, openOut, pickOwner } from './budgetTestUtils';
 
 afterEach(cleanup);

@@ -5,7 +5,7 @@ import { newId } from './ids';
 import { buildInstallmentRows } from './installments';
 import { pendingAutoRecords } from './recurring';
 import type {
-  Account, AccountRole, AllocationRule, AssetSnapshotRow, Category, Expense, Favorite, FixedExpense, IncomePlan, LedgerData, LedgerKind,
+  Account, AccountRole, AllocationRule, AssetSnapshotRow, BudgetGroup, BudgetLine, YearMonth, Category, Expense, Favorite, FixedExpense, IncomePlan, LedgerData, LedgerKind,
   PlannedEvent, Transfer,
 } from './types';
 
@@ -536,6 +536,7 @@ export function createDemoLedger(
           },
         ]
       : [],
+    ...(couple ? demoBudgetPlan(M) : {}),
   };
 
   // 오늘까지 도래한 월배분·고정 지출 자동 기록을 미리 만들어 둔다 (앱의 자동 기록과 같은 id)
@@ -799,4 +800,42 @@ function addDemoEventHistory(
       deleted: false,
     });
   });
+}
+
+/** 체험용 한 달 예산표 (부부 예시): 21일 생활비 · 이벤트, 25일 용돈 · 헌금 · 저수지 · 투자 */
+function demoBudgetPlan(M: YearMonth): Pick<LedgerData, 'budgetGroups' | 'budgetLines' | 'budgetSent'> {
+  const groups: BudgetGroup[] = [
+    ['income', '월급', '💵', 'in', 21],
+    ['living', '생활비', '🛒', 'out', 21],
+    ['event', '이벤트', '🎉', 'out', 21],
+    ['allowance', '용돈 · 헌금', '👛', 'out', 25],
+    ['reservoir', '저수지', '🛟', 'out', 25],
+    ['invest', '투자', '📈', 'out', 25],
+  ].map(([key, name, icon, kind, day], order) => ({
+    id: `demo-bg-${key}`, name: name as string, icon: icon as string, kind: kind as 'in' | 'out', day: day as number, order, deleted: false,
+  }));
+  const rows: [string, string, 'fixed' | 'spend', string, string, string, number][] = [
+    ['income', '월급', 'spend', '민지', '21일', '', 3_200_000],
+    ['income', '월급', 'spend', '준호', '25일', '', 2_800_000],
+    ['living', '통신비', 'fixed', '민지', '25일', '', 90_000],
+    ['living', '보험', 'fixed', '민지', '27일', '', 140_000],
+    ['living', '통신비', 'fixed', '준호', '25일', '', 80_000],
+    ['living', '보험', 'fixed', '준호', '10일', '', 120_000],
+    ['living', '관리비', 'fixed', '함께', '말일', '', 220_000],
+    ['living', '식비 · 장보기', 'spend', '함께', '', '외식 포함', 600_000],
+    ['living', '교통', 'spend', '민지', '', '', 200_000],
+    ['living', '교통', 'spend', '준호', '', '', 230_000],
+    ['event', '매달 적립', 'spend', '함께', '21일', '', 600_000],
+    ['allowance', '용돈', 'spend', '민지', '25일', '', 400_000],
+    ['allowance', '용돈', 'spend', '준호', '25일', '', 400_000],
+    ['allowance', '헌금', 'spend', '함께', '25일', '', 70_000],
+    ['reservoir', '비상금 적립', 'spend', '함께', '25일', '', 500_000],
+    ['invest', '주식', 'spend', '함께', '25일', '', 700_000],
+    ['invest', '주택청약', 'spend', '함께', '25일', '', 100_000],
+  ];
+  const budgetLines: BudgetLine[] = rows.map(([g, name, section, who, due, memo, amount], i) => ({
+    id: `demo-bl-${i}`, groupId: `demo-bg-${g}`, section, name, who, due, memo, amount,
+    startMonth: addMonths(M, -1), endMonth: null, monthAmounts: {}, order: i, deleted: false,
+  }));
+  return { budgetGroups: groups, budgetLines, budgetSent: [] };
 }

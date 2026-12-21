@@ -528,6 +528,60 @@ export interface LedgerData {
   forecasts: ForecastSnapshot[];
   /** 자산 · 대출 현황 (엑셀 내역 올리기). 예전 시트 · 저장본에 없으면 없음(빈 배열로 봐요) */
   assets?: AssetSnapshotRow[];
+  /** 한 달 예산표의 묶음 (생활비 · 이벤트 · 들어오는 돈 …). 예전 시트 · 저장본에 없으면 없음(빈 배열로 봐요) */
+  budgetGroups?: BudgetGroup[];
+  /** 한 달 예산표의 항목 줄 */
+  budgetLines?: BudgetLine[];
+  /** 예산표 [이체하기]의 '보냈어요' 체크 */
+  budgetSent?: BudgetSent[];
+}
+
+/**
+ * 한 달 예산표의 묶음 (노션 '자금 흐름' 대신, 2026-12). 통장 잔액은 계산하지 않아요 (PLAN 0장).
+ * kind: out = 월급에서 보내는 곳 (이체일에 보내요) · in = 들어오는 돈 (월급)
+ */
+export interface BudgetGroup {
+  id: Id;
+  name: string;
+  /** 이모지 한 글자 (없으면 빈 문자열) */
+  icon: string;
+  kind: 'out' | 'in';
+  /** 매달 며칠에 보내는지 (들어오는 돈은 받는 날) */
+  day: number;
+  order: number;
+  deleted: boolean;
+}
+
+/** 예산표의 항목 한 줄. 이번 달만 바꾼 금액은 monthAmounts 에, 매달 바꾸면 그 달부터 새 줄로 이어요 (지난 달은 그대로) */
+export interface BudgetLine {
+  id: Id;
+  groupId: Id;
+  /** fixed = 고정비 · spend = 쓸 돈 */
+  section: 'fixed' | 'spend';
+  name: string;
+  /** 누구 몫인지: 사람 이름 또는 '함께' */
+  who: string;
+  /** 나가는 날 (자유 글: '25일', '말일', '12/28') */
+  due: string;
+  memo: string;
+  amount: Won;
+  startMonth: YearMonth;
+  endMonth: YearMonth | null;
+  /** 이번 달만 바꾼 금액 { '2026-12': 70000 } */
+  monthAmounts: Record<YearMonth, Won>;
+  order: number;
+  deleted: boolean;
+}
+
+/** [이체하기]에서 '보냈어요' 체크. id = sent:<달>:<묶음 id>:<누구> */
+export interface BudgetSent {
+  id: Id;
+  month: YearMonth;
+  groupId: Id;
+  who: string;
+  amount: Won;
+  sentAt: string | null;
+  deleted: boolean;
 }
 
 /**

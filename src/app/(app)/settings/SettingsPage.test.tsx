@@ -8,7 +8,7 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: () => '/settings' }));
 
-import BudgetPage from '../budget/page';
+import BudgetPage from '../budget/LegacyBudget';
 import SettingsPage from './page';
 import { accountCard, card as headingCard, openIncoming, openOut, pickOwner } from '../budget/budgetTestUtils';
 

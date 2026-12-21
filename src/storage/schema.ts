@@ -33,11 +33,15 @@ export const TAB_NAMES: Record<TableName, string> = {
   incomePlans: '수입계획',
   forecasts: '예측기록',
   assets: '자산현황',
+  budgetGroups: '예산묶음',
+  budgetLines: '예산항목',
+  budgetSent: '예산이체',
 };
 
 export const TABLE_NAMES: TableName[] = [
   'accounts', 'rules', 'transfers', 'fixedExpenses', 'events', 'expenses',
   'monthEnds', 'categories', 'favorites', 'members', 'trips', 'incomePlans', 'forecasts', 'assets',
+  'budgetGroups', 'budgetLines', 'budgetSent',
 ];
 
 /** 시트 탭 순서 (설정이 맨 앞) */
@@ -286,6 +290,33 @@ const tripItems: Codec = {
   },
 };
 
+/** 예산 항목의 이번 달만 금액 <-> JSON {"2026-12": 70000}. 빈 셀 · 읽을 수 없는 값은 {} */
+const monthAmounts: Codec = {
+  enc: (v) => {
+    if (!v || typeof v !== 'object') return '';
+    const obj: Record<string, number> = {};
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}$/.test(k) && typeof n === 'number' && Number.isFinite(n) && n >= 0) obj[k] = Math.round(n);
+    }
+    return Object.keys(obj).length > 0 ? JSON.stringify(obj) : '';
+  },
+  dec: (c) => {
+    const out: Record<string, number> = {};
+    if (isBlank(c) || typeof c !== 'string') return out;
+    try {
+      const parsed: unknown = JSON.parse(c);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        const n = typeof v === 'number' ? Math.round(v) : toNumber(v as RawCell);
+        if (/^\d{4}-\d{2}$/.test(k) && n !== null && Number.isFinite(n) && n >= 0) out[k] = n;
+      }
+    } catch {
+      // 읽을 수 없는 값은 없음
+    }
+    return out;
+  },
+};
+
 /** 코드값 <-> 한글 표시값. 읽을 때는 한글·코드 둘 다 받는다 (aliases: 예전에 쓰던 한글 표시값) */
 function enumCodec<T extends string>(labels: Record<T, string>, fallback: T, aliases: Record<string, T> = {}): Codec {
   const reverse = new Map<string, T>();
@@ -354,6 +385,8 @@ export const SPREAD_LABELS: Record<LivingSpread, string> = { daily: '하루', mo
 export const RULE_KIND_LABELS: Record<RuleKind, string> = { fixed: '고정', remainder: '나머지', auto: '자동' };
 
 const role = enumCodec(ROLE_LABELS, 'other', { 고정지출: 'fixed' });
+const budgetKind = enumCodec({ out: '보내기', in: '들어오는 돈' } as Record<'out' | 'in', string>, 'out', { 수입: 'in' });
+const budgetSection = enumCodec({ fixed: '고정비', spend: '쓸 돈' } as Record<'fixed' | 'spend', string>, 'spend');
 
 /** 월말 '채운곳' 칸: 저수지 · 용돈. 빈 칸 · 모르는 값 = 없음 (채운 항목 없음) */
 export const FILL_SOURCE_LABELS: Record<MonthEndFillSource, string> = { reservoir: '저수지', allowance: '용돈' };
@@ -688,6 +721,30 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('kind', '종류', str), c('name', '이름', str, ['상품명']), c('amount', '금액', int, ['잔액', '평가금액']),
       c('principal', '원금', optInt), c('rate', '수익률', optDecimal), c('interest', '금리', optDecimal),
       c('deleted', '삭제됨', bool, ['삭제']),
+    ],
+  },
+  // 한 달 예산표 (2026-12, 노션 자금 흐름 대신): 묶음 · 항목 · 보냈어요 체크
+  budgetGroups: {
+    table: 'budgetGroups', tab: TAB_NAMES.budgetGroups, key: 'id',
+    columns: [
+      c('id', 'id', str), c('name', '이름', str), c('icon', '아이콘', str), c('kind', '종류', budgetKind),
+      c('day', '이체일', int, ['날짜']), c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
+    ],
+  },
+  budgetLines: {
+    table: 'budgetLines', tab: TAB_NAMES.budgetLines, key: 'id',
+    columns: [
+      c('id', 'id', str), c('groupId', '묶음', str), c('section', '구분', budgetSection), c('name', '항목', str, ['이름']),
+      c('who', '누구', str), c('due', '나가는날', str), c('memo', '메모', str), c('amount', '금액', int),
+      c('startMonth', '시작월', month), c('endMonth', '종료월', optMonth), c('monthAmounts', '이번달만', monthAmounts),
+      c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
+    ],
+  },
+  budgetSent: {
+    table: 'budgetSent', tab: TAB_NAMES.budgetSent, key: 'id',
+    columns: [
+      c('id', 'id', str), c('month', '달', month), c('groupId', '묶음', str), c('who', '누구', str),
+      c('amount', '금액', int), c('sentAt', '보낸시각', optTs), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },
 };
