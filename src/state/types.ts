@@ -1,3 +1,4 @@
+import type { BudgetGroup, BudgetLine } from '@/domain/types';
 import type { LivingView } from '@/domain/living';
 import type { Spender } from '@/domain/household';
 import type { AnnualDraft } from '@/domain/annual';
@@ -274,6 +275,20 @@ export interface LedgerApi {
   // 여행 (이벤트통장에서 나가는 여행 예산)
   /** 여행 상태 (여행 중 → 다가오는 여행 → 지난 여행) */
   trips: TripStatus[];
+  /** 한 달 예산표: 묶음이 하나도 없으면 기본 묶음(월급 · 생활비 · 이벤트 · 용돈 · 헌금 · 저수지 · 투자)을 만들어요 */
+  seedBudgetGroups(): Promise<void>;
+  /** 예산 묶음 추가 · 고치기 · 지우기(deleted) */
+  saveBudgetGroup(input: Omit<BudgetGroup, 'id' | 'order' | 'deleted'> & { id?: Id; order?: number; deleted?: boolean }): Promise<BudgetGroup>;
+  /** 예산 항목 추가 · 고치기 (고칠 때 금액은 setBudgetLineAmount 로) */
+  saveBudgetLine(input: {
+    id?: Id; groupId: Id; section: BudgetLine['section']; name: string; who: string; due: string; memo: string; amount: Won; startMonth: YearMonth;
+  }): Promise<BudgetLine>;
+  /** 예산 항목 금액: month = 이번 달만, monthly = 그 달부터 매달 */
+  setBudgetLineAmount(lineId: Id, amount: Won, month: YearMonth, mode: 'month' | 'monthly'): Promise<void>;
+  /** 예산 항목 지우기 (그 달부터) */
+  deleteBudgetLine(lineId: Id, month: YearMonth): Promise<void>;
+  /** [이체하기] 보냈어요 체크 · 풀기 */
+  setBudgetSent(input: { month: YearMonth; groupId: Id; who: string | null; amount: Won; sent: boolean }): Promise<void>;
   /** 여행 추가. 여행 id 를 돌려줘요 */
   addTrip(input: NewTrip): Promise<Trip>;
   /** 여행 고치기 (이름 · 날짜 · 예산 · 항목 예산). 묶은 지출은 그대로 */

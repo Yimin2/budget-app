@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: ()
 
 import { livingBudgetOf } from '@/domain';
 import type { ReadyLedger } from '../_components/RequireLedger';
-import BudgetPage from './page';
+import BudgetPage from './LegacyBudget';
 
 afterEach(() => {
   cleanup();

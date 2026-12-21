@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: ()
 
 import { budgetMonthView, formatMan, livingBudgetOf } from '@/domain';
 import type { ReadyLedger } from '../_components/RequireLedger';
-import BudgetPage from './page';
+import BudgetPage from './LegacyBudget';
 import { accountCard, openIncoming, openOut, pickOwner } from './budgetTestUtils';
 import { accountMoney } from './flow';
 import { ledgerForMonth, PAST_READ_ONLY } from './monthLedger';

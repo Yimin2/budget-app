@@ -11,7 +11,7 @@ const nav = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: () => '/budget' }));
 
 import { dateInMonth, formatMan, monthOf, paydayPlans, windowNeed } from '@/domain';
-import BudgetPage from './page';
+import BudgetPage from './LegacyBudget';
 import { accountCard, openOut } from './budgetTestUtils';
 import { accountMoney, paydayFlows } from './flow';
 

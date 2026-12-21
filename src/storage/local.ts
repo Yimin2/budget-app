@@ -114,6 +114,9 @@ function normalize(d: Partial<LedgerData>): LedgerData {
     incomePlans: d.incomePlans ?? [],
     forecasts: d.forecasts ?? [],
     assets: d.assets ?? [],
+    budgetGroups: d.budgetGroups ?? [],
+    budgetLines: (d.budgetLines ?? []).map((l) => ({ ...l, monthAmounts: l.monthAmounts ?? {} })),
+    budgetSent: d.budgetSent ?? [],
   };
 }
 

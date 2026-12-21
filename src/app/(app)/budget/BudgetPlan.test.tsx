@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+/* 한 달 예산표 (2026-12): [이체하기] 보냈어요 체크 · [예산 정하기] 항목 고치기 (이번 달만 · 매달) */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { current, renderApp, startDemo } from '../_components/__tests__/harness';
+
+const nav = vi.hoisted(() => ({
+  router: { replace: vi.fn(), push: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() },
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => nav.router, usePathname: () => '/budget' }));
+
+import { addMonths, budgetMonthPlan, monthOf } from '@/domain';
+import BudgetPage from './page';
+
+afterEach(cleanup);
+
+describe('예산 — 한 달 예산표', () => {
+  it('[이체하기]: 이체일별 합계, 체크하면 보냈어요로 남아요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    const day21 = screen.getByRole('region', { name: '21일 이체' });
+    expect(day21.textContent).toContain('228만');
+    expect(screen.getByRole('region', { name: '25일 이체' }).textContent).toContain('217만');
+    const box = within(day21).getByRole('checkbox', { name: '생활비 민지 43만 보냈어요' });
+    fireEvent.click(box);
+    await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true));
+    const month = monthOf(current(h).ledger.today);
+    expect(current(h).ledger.data!.budgetSent!.find((s) => s.id === `sent:${month}:demo-bg-living:민지`)?.deleted).toBe(false);
+    expect(within(day21).getByText(/4개 중 1개 보냈어요/)).toBeTruthy();
+    // 펼치면 그 사람 항목과 고정비 · 쓸 수 있는 돈
+    fireEvent.click(within(day21).getByRole('button', { name: '생활비 민지 항목 보기' }));
+    expect(within(day21).getByText('이 중 고정비 23만 · 쓸 수 있는 돈 20만')).toBeTruthy();
+  });
+
+  it('[예산 정하기]: 이번 달만 바꾸면 다음 달은 그대로, 매달 바꾸면 지난달은 그대로', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    const invest = screen.getByRole('region', { name: /투자/ });
+    fireEvent.click(within(invest).getByRole('row', { name: '주식 함께 70만 고치기' }));
+    const form = within(invest).getByRole('form', { name: '주식 고치기' });
+    fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '500000' } });
+    fireEvent.click(within(form).getByRole('radio', { name: '이번 달만' }));
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    await screen.findByText('주식 고쳤어요');
+    const month = monthOf(current(h).ledger.today);
+    const total = (m: string) => budgetMonthPlan(current(h).ledger.data!, m).outs.find((g) => g.group.id === 'demo-bg-invest')!.total;
+    expect(total(month)).toBe(600_000);
+    expect(total(addMonths(month, 1))).toBe(800_000);
+
+    fireEvent.click(within(invest).getByRole('row', { name: '주택청약 함께 10만 고치기' }));
+    const form2 = within(invest).getByRole('form', { name: '주택청약 고치기' });
+    fireEvent.change(within(form2).getByLabelText('금액'), { target: { value: '200000' } });
+    fireEvent.click(within(form2).getByRole('button', { name: '저장' }));
+    await screen.findByText('주택청약 고쳤어요');
+    expect(total(month)).toBe(700_000);
+    expect(total(addMonths(month, 1))).toBe(900_000);
+    expect(total(addMonths(month, -1))).toBe(800_000);
+  });
+
+  it('[예산 정하기]: 항목 추가 · 지우기 (지난 달에는 남아요)', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    const event = screen.getByRole('region', { name: /이벤트/ });
+    fireEvent.click(within(event).getByRole('button', { name: '항목 추가' }));
+    const form = within(event).getByRole('form', { name: '이벤트에 항목 추가' });
+    fireEvent.change(within(form).getByLabelText('항목'), { target: { value: '연말 모임' } });
+    fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '200000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    await screen.findByText('연말 모임 추가했어요');
+    expect(event.textContent).toContain('80만');
+
+    fireEvent.click(within(event).getByRole('row', { name: '매달 적립 함께 60만 고치기' }));
+    const f2 = within(event).getByRole('form', { name: '매달 적립 고치기' });
+    fireEvent.click(within(f2).getByRole('button', { name: '지우기' }));
+    fireEvent.click(within(f2).getByRole('button', { name: '정말 지우기' }));
+    await screen.findByText(/매달 적립 지웠어요/);
+    const month = monthOf(current(h).ledger.today);
+    const ev = (m: string) => budgetMonthPlan(current(h).ledger.data!, m).outs.find((g) => g.group.id === 'demo-bg-event')!.total;
+    expect(ev(month)).toBe(200_000);
+    expect(ev(addMonths(month, -1))).toBe(600_000);
+  });
+
+  it('묶음이 없으면 [예산표 만들기]로 기본 묶음을 만들어요', async () => {
+    const h = renderApp(<BudgetPage />);
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('button', { name: '예산표 만들기' }));
+    await screen.findByRole('radio', { name: '예산 정하기' });
+    expect(current(h).ledger.data!.budgetGroups!.map((g) => g.name)).toEqual(['월급', '생활비', '이벤트', '용돈 · 헌금', '저수지', '투자']);
+  });
+});
