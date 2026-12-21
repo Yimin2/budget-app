@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { BUDGET_TOGETHER, budgetGroupDay, budgetSalaries, formatMan, transferDays } from '@/domain';
+import { BUDGET_TOGETHER, addMonths, budgetGroupDay, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
 import type { BudgetGroupView, BudgetPlanView, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
@@ -135,7 +135,7 @@ function GroupCard({
             editing === line.id ? (
               <div key={line.id} role="row" className={styles.editRow}>
                 <div role="cell">
-                  <LineForm ledger={ledger} month={month} group={group} people={people} line={line} amount={amount} onDone={() => setEditing(null)} />
+                  <LineForm ledger={ledger} month={month} group={group} people={people} salaries={salaries} line={line} amount={amount} onDone={() => setEditing(null)} />
                 </div>
               </div>
             ) : (
@@ -172,7 +172,7 @@ function GroupCard({
         {editing === 'new' ? (
           <div role="row" className={styles.editRow}>
             <div role="cell">
-              <LineForm ledger={ledger} month={month} group={group} people={people} onDone={() => setEditing(null)} />
+              <LineForm ledger={ledger} month={month} group={group} people={people} salaries={salaries} onDone={() => setEditing(null)} />
             </div>
           </div>
         ) : null}
@@ -191,12 +191,13 @@ function GroupCard({
 }
 
 function LineForm({
-  ledger, month, group, people, line, amount: startAmount, onDone,
+  ledger, month, group, people, salaries, line, amount: startAmount, onDone,
 }: {
   ledger: ReadyLedger;
   month: YearMonth;
   group: BudgetGroup;
   people: string[];
+  salaries: Salary[];
   line?: BudgetLine;
   amount?: number;
   onDone: () => void;
@@ -210,6 +211,10 @@ function LineForm({
   const [memo, setMemo] = useState(line?.memo ?? '');
   const [amount, setAmount] = useState<number | null>(startAmount ?? null);
   const [mode, setMode] = useState<'month' | 'monthly'>('monthly');
+  // 새 항목: 묶음 이체일(월급날) 전이면 이번 달, 지났으면 다음 달 이체부터 (그 자리에서 바꿀 수 있어요)
+  const payday = group.kind === 'in' ? 1 : budgetGroupDay(group, salaries);
+  const [start, setStart] = useState<YearMonth>(() => (group.kind === 'in' ? month : firstBudgetMonth(ledger.today, month, payday)));
+  const baseYear = Number(ledger.today.slice(0, 4));
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const amountChanged = !!line && amount !== null && amount !== startAmount;
@@ -223,10 +228,16 @@ function LineForm({
     try {
       await ledger.saveBudgetLine({
         id: line?.id, groupId: group.id, section, name, who, due: group.kind === 'in' ? '' : due, payDay: group.kind === 'in' && payDay ? Number(payDay) : null,
-        memo, amount, startMonth: month,
+        memo, amount, startMonth: line ? month : start,
       });
       if (line && amountChanged) await ledger.setBudgetLineAmount(line.id, amount, month, mode);
-      toast.success(line ? `${name.trim()} 고쳤어요` : `${name.trim()} 추가했어요`);
+      toast.success(
+        line
+          ? `${name.trim()} 고쳤어요`
+          : start === month
+            ? `${name.trim()} 추가했어요`
+            : `${name.trim()} 추가했어요 · ${formatMonthKo(start, baseYear)} ${payday}일 이체부터 들어가요`,
+      );
       onDone();
     } catch (err) {
       toast.error(errText(err, '저장하지 못했어요'));
@@ -287,6 +298,17 @@ function LineForm({
             쓸 돈
           </Chip>
         </ChipGroup>
+      ) : null}
+      {!line && group.kind === 'out' ? (
+        <SegmentedControl<YearMonth>
+          ariaLabel="언제 이체부터"
+          value={start}
+          onChange={setStart}
+          options={[
+            { value: month, label: `${formatMonthKo(month, baseYear)} ${payday}일 이체부터` },
+            { value: addMonths(month, 1), label: `${formatMonthKo(addMonths(month, 1), baseYear)} ${payday}일 이체부터` },
+          ]}
+        />
       ) : null}
       {amountChanged ? (
         <SegmentedControl<'month' | 'monthly'>
