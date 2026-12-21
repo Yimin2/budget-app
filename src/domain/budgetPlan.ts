@@ -1,4 +1,5 @@
-import type { BudgetGroup, BudgetLine, BudgetSent, Id, LedgerData, Won, YearMonth } from './types';
+import { addMonths, monthOf } from './dates';
+import type { BudgetGroup, BudgetLine, BudgetSent, ISODate, Id, LedgerData, Won, YearMonth } from './types';
 
 /**
  * 한 달 예산표 (2026-12, 노션 '자금 흐름' 대신).
@@ -244,4 +245,13 @@ export function transferDays(data: LedgerData, month: YearMonth): TransferDay[] 
     });
   }
   return out.sort((a, b) => (a.day ?? 99) - (b.day ?? 99) || a.key.localeCompare(b.key));
+}
+
+/**
+ * 새 항목이 처음 들어가는 달 (월급날 기준): 이번 달을 보고 있을 때 월급날 전이면 이번 달 이체부터,
+ * 월급날 당일이거나 지났으면 이번 이체는 이미 끝났으니 다음 달 이체부터. 다른 달을 보고 있으면 그 달부터
+ */
+export function firstBudgetMonth(today: ISODate, viewMonth: YearMonth, payday: number): YearMonth {
+  if (monthOf(today) !== viewMonth) return viewMonth;
+  return Number(today.slice(8, 10)) < payday ? viewMonth : addMonths(viewMonth, 1);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLedger } from './_fixtures';
-import { budgetMonthPlan, isLineActive, lineAmount, prevMonth, transferDays } from './budgetPlan';
+import { budgetMonthPlan, firstBudgetMonth, isLineActive, lineAmount, prevMonth, transferDays } from './budgetPlan';
 import type { BudgetGroup, BudgetLine } from './types';
 
 const group = (id: string, kind: 'in' | 'out', day: number, order = 0): BudgetGroup => ({ id, name: id, icon: '', kind, day, order, deleted: false });
@@ -51,5 +51,12 @@ describe('한 달 예산표', () => {
       ['pay:민구', 25, 3_000_000, null, 120_000, 1, 0],
     ]);
     expect(days[1]!.remainder?.who).toBe('기쁜');
+  });
+
+  it('새 항목 시작 달: 월급날 전이면 이번 달, 당일 · 지나면 다음 달, 다른 달을 보면 그 달', () => {
+    expect(firstBudgetMonth('2026-12-17', '2026-12', 21)).toBe('2026-12');
+    expect(firstBudgetMonth('2026-12-21', '2026-12', 21)).toBe('2027-01');
+    expect(firstBudgetMonth('2026-12-23', '2026-12', 21)).toBe('2027-01');
+    expect(firstBudgetMonth('2026-12-23', '2027-02', 21)).toBe('2027-02');
   });
 });
