@@ -15,21 +15,22 @@ import BudgetPage from './page';
 afterEach(cleanup);
 
 describe('예산 — 한 달 예산표', () => {
-  it('[이체하기]: 이체일별 합계, 체크하면 보냈어요로 남아요', async () => {
+  it('[이체하기]: 월급날마다 고른 묶음과 남는 돈(저수지), 체크하면 보냈어요로 남아요', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
-    const day21 = screen.getByRole('region', { name: '21일 이체' });
-    expect(day21.textContent).toContain('228만');
-    expect(screen.getByRole('region', { name: '25일 이체' }).textContent).toContain('217만');
-    const box = within(day21).getByRole('checkbox', { name: '생활비 민지 43만 보냈어요' });
+    const day21 = screen.getByRole('region', { name: /^21일\s*민지 월급날/ });
+    expect(day21.textContent).toContain('320만');
+    expect(within(day21).getByRole('checkbox', { name: '저수지 남는 돈 92만 보냈어요' })).toBeTruthy();
+    const day25 = screen.getByRole('region', { name: /^25일\s*준호 월급날/ });
+    expect(within(day25).getByRole('checkbox', { name: '저수지 남는 돈 113만 보냈어요' })).toBeTruthy();
+    const box = within(day21).getByRole('checkbox', { name: '생활비 168만 보냈어요' });
     fireEvent.click(box);
     await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true));
     const month = monthOf(current(h).ledger.today);
-    expect(current(h).ledger.data!.budgetSent!.find((s) => s.id === `sent:${month}:demo-bg-living:민지`)?.deleted).toBe(false);
-    expect(within(day21).getByText(/4개 중 1개 보냈어요/)).toBeTruthy();
-    // 펼치면 그 사람 항목과 고정비 · 쓸 수 있는 돈
-    fireEvent.click(within(day21).getByRole('button', { name: '생활비 민지 항목 보기' }));
-    expect(within(day21).getByText('이 중 고정비 23만 · 쓸 수 있는 돈 20만')).toBeTruthy();
+    expect(current(h).ledger.data!.budgetSent!.find((s) => s.id === `sent:${month}:demo-bg-living:`)?.deleted).toBe(false);
+    expect(within(day21).getByText(/3개 중 1개 보냈어요/)).toBeTruthy();
+    fireEvent.click(within(day21).getByRole('button', { name: '생활비 항목 보기' }));
+    expect(within(day21).getByText('이 중 고정비 65만 · 쓸 수 있는 돈 103만')).toBeTruthy();
   });
 
   it('[예산 정하기]: 이번 달만 바꾸면 다음 달은 그대로, 매달 바꾸면 지난달은 그대로', async () => {
@@ -87,6 +88,11 @@ describe('예산 — 한 달 예산표', () => {
     await startDemo(h);
     fireEvent.click(screen.getByRole('button', { name: '예산표 만들기' }));
     await screen.findByRole('radio', { name: '예산 정하기' });
-    expect(current(h).ledger.data!.budgetGroups!.map((g) => g.name)).toEqual(['월급', '생활비', '이벤트', '용돈 · 헌금', '저수지', '투자']);
+    await waitFor(() => expect(current(h).ledger.data!.budgetLines!.length).toBeGreaterThan(0));
+    const data = current(h).ledger.data!;
+    expect(data.budgetGroups!.map((g) => g.name)).toEqual(['월급', '생활비', '이벤트', '용돈 · 헌금', '투자', '저수지']);
+    expect(data.budgetGroups!.find((g) => g.name === '저수지')?.remainder).toBe(true);
+    // 사람마다 월급 줄 (금액 · 월급날은 비워 둬요)
+    expect(data.budgetLines!.every((l) => l.name === '월급' && l.amount === 0 && l.payDay === null)).toBe(true);
   });
 });

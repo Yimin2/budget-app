@@ -76,12 +76,12 @@ export function sampleLedger(): LedgerData {
       { id: 'asset:2026-11-30:부채:예시 대출', date: '2026-11-30', group: '부채', kind: '신용대출', name: '예시 대출', amount: 5000000, principal: 8000000, rate: null, interest: 4.5, deleted: true },
     ],
     budgetGroups: [
-      { id: 'bg-living', name: '생활비', icon: '🛒', kind: 'out', day: 21, order: 1, deleted: false },
-      { id: 'bg-income', name: '월급', icon: '', kind: 'in', day: 21, order: 0, deleted: true },
+      { id: 'bg-living', name: '생활비', icon: '🛒', kind: 'out', day: 21, payer: '민지', remainder: false, order: 1, deleted: false },
+      { id: 'bg-income', name: '월급', icon: '', kind: 'in', day: 21, payer: null, remainder: false, order: 0, deleted: true },
     ],
     budgetLines: [
-      { id: 'bl-1', groupId: 'bg-living', section: 'fixed', name: '통신비', who: '민지', due: '25일', memo: '', amount: 90000, startMonth: '2026-11', endMonth: null, monthAmounts: { '2026-12': 70000 }, order: 0, deleted: false },
-      { id: 'bl-2', groupId: 'bg-living', section: 'spend', name: '식비', who: '함께', due: '', memo: '외식 포함', amount: 600000, startMonth: '2026-10', endMonth: '2026-11', monthAmounts: {}, order: 1, deleted: false },
+      { id: 'bl-1', groupId: 'bg-living', section: 'fixed', name: '통신비', who: '민지', due: '25일', payDay: null, memo: '', amount: 90000, startMonth: '2026-11', endMonth: null, monthAmounts: { '2026-12': 70000 }, order: 0, deleted: false },
+      { id: 'bl-2', groupId: 'bg-living', section: 'spend', name: '식비', who: '함께', due: '', payDay: 21, memo: '외식 포함', amount: 600000, startMonth: '2026-10', endMonth: '2026-11', monthAmounts: {}, order: 1, deleted: false },
     ],
     budgetSent: [
       { id: 'sent:2026-11:bg-living:민지', month: '2026-11', groupId: 'bg-living', who: '민지', amount: 90000, sentAt: '2026-11-21T01:00:00.000Z', deleted: false },

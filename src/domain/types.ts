@@ -546,8 +546,12 @@ export interface BudgetGroup {
   /** 이모지 한 글자 (없으면 빈 문자열) */
   icon: string;
   kind: 'out' | 'in';
-  /** 매달 며칠에 보내는지 (들어오는 돈은 받는 날) */
+  /** 매달 며칠에 보내는지. 월급(payer)을 골랐으면 그 월급날을 따라가고, 이 값은 월급날을 모를 때만 써요 */
   day: number;
+  /** 어느 사람 월급에서 보내는지 (들어오는 돈 묶음의 그 사람 줄). 없으면 day 에 보내요 */
+  payer?: string | null;
+  /** 월급마다 보낼 돈을 빼고 남는 돈을 받는 묶음 (저수지). 이 묶음의 항목 금액은 합에 넣지 않아요 */
+  remainder?: boolean;
   order: number;
   deleted: boolean;
 }
@@ -563,6 +567,8 @@ export interface BudgetLine {
   who: string;
   /** 나가는 날 (자유 글: '25일', '말일', '12/28') */
   due: string;
+  /** 들어오는 돈 줄: 매달 며칠에 들어오는지 (월급날). 이 날에 그 사람 월급에서 보낼 돈이 모여요 */
+  payDay?: number | null;
   memo: string;
   amount: Won;
   startMonth: YearMonth;

@@ -275,13 +275,13 @@ export interface LedgerApi {
   // 여행 (이벤트통장에서 나가는 여행 예산)
   /** 여행 상태 (여행 중 → 다가오는 여행 → 지난 여행) */
   trips: TripStatus[];
-  /** 한 달 예산표: 묶음이 하나도 없으면 기본 묶음(월급 · 생활비 · 이벤트 · 용돈 · 헌금 · 저수지 · 투자)을 만들어요 */
-  seedBudgetGroups(): Promise<void>;
+  /** 기본 묶음과 사람마다 월급 줄을 만들어요 (묶음이 이미 있으면 아무것도 안 해요) */
+  seedBudgetGroups(people: string[], month: YearMonth): Promise<void>;
   /** 예산 묶음 추가 · 고치기 · 지우기(deleted) */
   saveBudgetGroup(input: Omit<BudgetGroup, 'id' | 'order' | 'deleted'> & { id?: Id; order?: number; deleted?: boolean }): Promise<BudgetGroup>;
   /** 예산 항목 추가 · 고치기 (고칠 때 금액은 setBudgetLineAmount 로) */
   saveBudgetLine(input: {
-    id?: Id; groupId: Id; section: BudgetLine['section']; name: string; who: string; due: string; memo: string; amount: Won; startMonth: YearMonth;
+    id?: Id; groupId: Id; section: BudgetLine['section']; name: string; who: string; due: string; payDay?: number | null; memo: string; amount: Won; startMonth: YearMonth;
   }): Promise<BudgetLine>;
   /** 예산 항목 금액: month = 이번 달만, monthly = 그 달부터 매달 */
   setBudgetLineAmount(lineId: Id, amount: Won, month: YearMonth, mode: 'month' | 'monthly'): Promise<void>;

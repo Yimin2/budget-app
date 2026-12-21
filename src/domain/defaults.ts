@@ -809,10 +809,14 @@ function demoBudgetPlan(M: YearMonth): Pick<LedgerData, 'budgetGroups' | 'budget
     ['living', '생활비', '🛒', 'out', 21],
     ['event', '이벤트', '🎉', 'out', 21],
     ['allowance', '용돈 · 헌금', '👛', 'out', 25],
-    ['reservoir', '저수지', '🛟', 'out', 25],
     ['invest', '투자', '📈', 'out', 25],
+    ['reservoir', '저수지', '🛟', 'out', 25],
   ].map(([key, name, icon, kind, day], order) => ({
-    id: `demo-bg-${key}`, name: name as string, icon: icon as string, kind: kind as 'in' | 'out', day: day as number, order, deleted: false,
+    id: `demo-bg-${key}`, name: name as string, icon: icon as string, kind: kind as 'in' | 'out', day: day as number,
+    // 생활비 · 이벤트는 민지 월급(21일), 용돈 · 투자는 준호 월급(25일)에서. 저수지는 월급마다 남는 돈을 받아요
+    payer: key === 'living' || key === 'event' ? '민지' : key === 'allowance' || key === 'invest' ? '준호' : null,
+    remainder: key === 'reservoir',
+    order, deleted: false,
   }));
   const rows: [string, string, 'fixed' | 'spend', string, string, string, number][] = [
     ['income', '월급', 'spend', '민지', '21일', '', 3_200_000],
@@ -829,12 +833,12 @@ function demoBudgetPlan(M: YearMonth): Pick<LedgerData, 'budgetGroups' | 'budget
     ['allowance', '용돈', 'spend', '민지', '25일', '', 400_000],
     ['allowance', '용돈', 'spend', '준호', '25일', '', 400_000],
     ['allowance', '헌금', 'spend', '함께', '25일', '', 70_000],
-    ['reservoir', '비상금 적립', 'spend', '함께', '25일', '', 500_000],
     ['invest', '주식', 'spend', '함께', '25일', '', 700_000],
     ['invest', '주택청약', 'spend', '함께', '25일', '', 100_000],
   ];
   const budgetLines: BudgetLine[] = rows.map(([g, name, section, who, due, memo, amount], i) => ({
-    id: `demo-bl-${i}`, groupId: `demo-bg-${g}`, section, name, who, due, memo, amount,
+    id: `demo-bl-${i}`, groupId: `demo-bg-${g}`, section, name, who, due: g === 'income' ? '' : due, memo, amount,
+    payDay: g === 'income' ? Number.parseInt(due, 10) : null,
     startMonth: addMonths(M, -1), endMonth: null, monthAmounts: {}, order: i, deleted: false,
   }));
   return { budgetGroups: groups, budgetLines, budgetSent: [] };

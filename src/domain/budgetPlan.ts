@@ -9,14 +9,14 @@ import type { BudgetGroup, BudgetLine, BudgetSent, Id, LedgerData, Won, YearMont
 /** 누구 몫인지 고를 때 '둘이 함께' */
 export const BUDGET_TOGETHER = '함께';
 
-/** 처음 예산표를 열 때 만들어 주는 묶음 (노션 페이지의 21일 · 25일 구성) */
+/** 처음 예산표를 열 때 만들어 주는 묶음 (노션 페이지의 21일 · 25일 구성). 저수지는 월급마다 남는 돈을 받아요 */
 export const DEFAULT_BUDGET_GROUPS: Omit<BudgetGroup, 'id' | 'deleted'>[] = [
   { name: '월급', icon: '💵', kind: 'in', day: 21, order: 0 },
   { name: '생활비', icon: '🛒', kind: 'out', day: 21, order: 1 },
   { name: '이벤트', icon: '🎉', kind: 'out', day: 21, order: 2 },
   { name: '용돈 · 헌금', icon: '👛', kind: 'out', day: 25, order: 3 },
-  { name: '저수지', icon: '🛟', kind: 'out', day: 25, order: 4 },
-  { name: '투자', icon: '📈', kind: 'out', day: 25, order: 5 },
+  { name: '투자', icon: '📈', kind: 'out', day: 25, order: 4 },
+  { name: '저수지', icon: '🛟', kind: 'out', day: 25, remainder: true, order: 5 },
 ];
 
 const cmpMonth = (a: YearMonth, b: YearMonth) => (a < b ? -1 : a > b ? 1 : 0);
@@ -67,8 +67,10 @@ export interface BudgetPlanView {
   incomeTotal: Won;
   outTotal: Won;
   fixedTotal: Won;
-  /** 들어오는 돈 - 보낼 돈 (음수면 모자라요) */
+  /** 들어오는 돈 - 보낼 돈 (남는 돈 받는 묶음으로 가는 돈. 음수면 정한 예산이 월급보다 많아요) */
   left: Won;
+  /** 남는 돈 받는 묶음 (없으면 null) */
+  remainder: BudgetGroup | null;
 }
 
 function activeGroups(data: LedgerData): BudgetGroup[] {
@@ -77,7 +79,8 @@ function activeGroups(data: LedgerData): BudgetGroup[] {
 
 /** 묶음 하나의 그달 모습 */
 export function budgetGroupView(data: LedgerData, group: BudgetGroup, month: YearMonth): BudgetGroupView {
-  const all = (data.budgetLines ?? []).filter((l) => l.groupId === group.id);
+  // 남는 돈 받는 묶음(저수지)은 항목을 적지 않아요: 금액은 월급마다 남는 돈으로 셈해요
+  const all = group.remainder ? [] : (data.budgetLines ?? []).filter((l) => l.groupId === group.id);
   const lines = all
     .filter((l) => isLineActive(l, month))
     .sort((a, b) => (a.section === b.section ? 0 : a.section === 'fixed' ? -1 : 1) || a.order - b.order)
@@ -112,7 +115,10 @@ export function budgetMonthPlan(data: LedgerData, month: YearMonth): BudgetPlanV
   const outs = groups.filter((g) => g.group.kind === 'out');
   const incomeTotal = incomes.reduce((s, g) => s + g.total, 0);
   const outTotal = outs.reduce((s, g) => s + g.total, 0);
-  return { month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left: incomeTotal - outTotal };
+  const remainder = outs.find((g) => g.group.remainder)?.group ?? null;
+  return {
+    month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left: incomeTotal - outTotal, remainder,
+  };
 }
 
 /** 보냈어요 체크 id */
@@ -120,10 +126,37 @@ export function budgetSentId(month: YearMonth, groupId: Id, who: string): Id {
   return `sent:${month}:${groupId}:${who}`;
 }
 
+/** 월급 하나: 들어오는 돈 묶음에서 사람마다 (그달 금액 합, 월급날은 날짜를 적은 첫 줄) */
+export interface Salary {
+  who: string;
+  day: number | null;
+  amount: Won;
+}
+
+/** 그달 월급들 (월급날 순, 날짜 없는 월급은 뒤로) */
+export function budgetSalaries(data: LedgerData, month: YearMonth): Salary[] {
+  const byWho = new Map<string, Salary>();
+  for (const g of budgetMonthPlan(data, month).incomes) {
+    for (const { line, amount } of g.lines) {
+      const s = byWho.get(line.who) ?? { who: line.who, day: null, amount: 0 };
+      s.amount += amount;
+      if (s.day === null && typeof line.payDay === 'number' && line.payDay >= 1) s.day = Math.min(31, Math.round(line.payDay));
+      byWho.set(line.who, s);
+    }
+  }
+  return [...byWho.values()].sort((a, b) => (a.day ?? 99) - (b.day ?? 99));
+}
+
+/** 묶음을 보내는 날: 고른 월급이 있고 그 월급날을 알면 그 날, 아니면 묶음에 적은 이체일 */
+export function budgetGroupDay(group: BudgetGroup, salaries: Salary[]): number {
+  const s = group.payer ? salaries.find((x) => x.who === group.payer) : undefined;
+  return s?.day ?? group.day;
+}
+
 export interface TransferRow {
   groupId: Id;
   group: BudgetGroup;
-  /** 사람 몫으로 나눠 보내면 그 사람, 아니면 null (묶음 하나로 보내요) */
+  /** 남는 돈 줄이면 그 월급 주인 (보냈어요 체크를 월급마다 따로 해요), 아니면 null */
   who: string | null;
   amount: Won;
   fixed: Won;
@@ -132,53 +165,83 @@ export interface TransferRow {
 }
 
 export interface TransferDay {
-  day: number;
-  total: Won;
+  /** 카드 열쇠: 월급 카드는 'pay:<누구>', 날짜 카드는 'day:<날>' */
+  key: string;
+  /** 보내는 날 (월급날을 아직 안 적었으면 null) */
+  day: number | null;
+  /** 이 날 들어오는 월급 (월급과 묶지 않은 날짜 카드는 null) */
+  salary: Salary | null;
+  /** 보낼 묶음 (남는 돈 줄은 빼고) */
   rows: TransferRow[];
+  /** 보낼 묶음 합 */
+  total: Won;
+  /** 월급 - 보낼 돈 = 남는 돈 받는 묶음으로 보낼 줄 (월급 카드에 남는 돈 묶음이 있고 0원보다 많을 때) */
+  remainder: TransferRow | null;
+  /** 보낼 돈이 월급보다 많으면 그만큼 (아니면 0) */
+  over: Won;
+  /** 체크할 줄 수 (남는 돈 줄 포함) · 보낸 줄 수 */
+  count: number;
   sentCount: number;
 }
 
 /**
- * [이체하기]: 보내는 묶음을 이체일별로. 한 묶음에 사람 몫(함께 말고)이 둘 이상이면 사람마다 한 줄씩
- * (생활비 민구 · 생활비 기쁜 · 생활비 함께), 아니면 묶음 한 줄이에요. 0원 줄은 빼요
+ * [이체하기]: 월급날마다 카드 하나. 묶음은 고른 월급(payer)의 카드에 들어가고, 월급에서 보낼 돈을 빼고
+ * 남는 돈은 남는 돈 받는 묶음(저수지)으로 보내는 줄이 맨 아래 생겨요. 월급을 안 고른 묶음은 이체일 카드로 모여요.
+ * 0원 묶음은 빼요. 통장 잔액이 아니라 정해 둔 예산끼리 셈해요
  */
 export function transferDays(data: LedgerData, month: YearMonth): TransferDay[] {
   const plan = budgetMonthPlan(data, month);
+  const salaries = budgetSalaries(data, month);
   const sent = new Map((data.budgetSent ?? []).filter((s) => !s.deleted && s.month === month).map((s) => [s.id, s] as const));
   const prevPlan = budgetMonthPlan(data, prevMonth(month));
   const prevByGroup = new Map(prevPlan.outs.map((g) => [g.group.id, g] as const));
-  const days = new Map<number, TransferRow[]>();
+  const cards = new Map<string, { day: number | null; salary: Salary | null; rows: TransferRow[] }>();
+  for (const s of salaries) cards.set(`pay:${s.who}`, { day: s.day, salary: s, rows: [] });
   for (const g of plan.outs) {
-    const people = g.byWho.filter((w) => w.who !== BUDGET_TOGETHER);
-    const split = people.length >= 2;
-    const prevG = prevByGroup.get(g.group.id) ?? null;
-    const rows: TransferRow[] = split
-      ? g.byWho.map((w) => ({
-          groupId: g.group.id,
-          group: g.group,
-          who: w.who,
-          amount: w.total,
-          fixed: w.fixed,
-          prevAmount: prevG ? (prevG.byWho.find((p) => p.who === w.who)?.total ?? null) : null,
-          sent: sent.get(budgetSentId(month, g.group.id, w.who)) ?? null,
-        }))
-      : [
-          {
-            groupId: g.group.id,
-            group: g.group,
-            who: null,
-            amount: g.total,
-            fixed: g.fixedTotal,
-            prevAmount: prevG ? prevG.total : null,
-            sent: sent.get(budgetSentId(month, g.group.id, '')) ?? null,
-          },
-        ];
-    const list = days.get(g.group.day) ?? [];
-    list.push(...rows.filter((r) => r.amount > 0));
-    days.set(g.group.day, list);
+    if (g.group.remainder || g.total <= 0) continue;
+    const salary = g.group.payer ? salaries.find((s) => s.who === g.group.payer) : undefined;
+    const key = salary ? `pay:${salary.who}` : `day:${g.group.day}`;
+    const card = cards.get(key) ?? { day: g.group.day, salary: null, rows: [] };
+    card.rows.push({
+      groupId: g.group.id,
+      group: g.group,
+      who: null,
+      amount: g.total,
+      fixed: g.fixedTotal,
+      prevAmount: prevByGroup.get(g.group.id)?.total ?? null,
+      sent: sent.get(budgetSentId(month, g.group.id, '')) ?? null,
+    });
+    cards.set(key, card);
   }
-  return [...days.entries()]
-    .filter(([, rows]) => rows.length > 0)
-    .sort((a, b) => a[0] - b[0])
-    .map(([day, rows]) => ({ day, rows, total: rows.reduce((s, r) => s + r.amount, 0), sentCount: rows.filter((r) => r.sent).length }));
+  const out: TransferDay[] = [];
+  for (const [key, c] of cards) {
+    const total = c.rows.reduce((s, r) => s + r.amount, 0);
+    const left = c.salary ? c.salary.amount - total : 0;
+    const remainder: TransferRow | null =
+      c.salary && plan.remainder && left > 0
+        ? {
+            groupId: plan.remainder.id,
+            group: plan.remainder,
+            who: c.salary.who,
+            amount: left,
+            fixed: 0,
+            prevAmount: null,
+            sent: sent.get(budgetSentId(month, plan.remainder.id, c.salary.who)) ?? null,
+          }
+        : null;
+    if (c.rows.length === 0 && !remainder) continue;
+    const all = remainder ? [...c.rows, remainder] : c.rows;
+    out.push({
+      key,
+      day: c.day,
+      salary: c.salary,
+      rows: c.rows,
+      total,
+      remainder,
+      over: c.salary && left < 0 ? -left : 0,
+      count: all.length,
+      sentCount: all.filter((r) => r.sent).length,
+    });
+  }
+  return out.sort((a, b) => (a.day ?? 99) - (b.day ?? 99) || a.key.localeCompare(b.key));
 }
