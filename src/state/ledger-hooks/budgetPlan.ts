@@ -28,11 +28,23 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     [mutate],
   );
 
-  const seedBudgetGroups = useCallback<LedgerApi['seedBudgetGroups']>(async () => {
-    const have = (requireData().data.budgetGroups ?? []).filter((g) => !g.deleted);
-    if (have.length > 0) return;
-    await save('budgetGroups', DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, id: newId(), deleted: false })), '예산 묶음을 만들지 못했어요');
-  }, [requireData, save]);
+  /** 기본 묶음 + 사람마다 월급 줄 (금액 · 월급날은 비워 둬요) */
+  const seedBudgetGroups = useCallback<LedgerApi['seedBudgetGroups']>(
+    async (people, month) => {
+      const have = (requireData().data.budgetGroups ?? []).filter((g) => !g.deleted);
+      if (have.length > 0) return;
+      const groups: BudgetGroup[] = DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, payer: null, remainder: g.remainder ?? false, id: newId(), deleted: false }));
+      await save('budgetGroups', groups, '예산 묶음을 만들지 못했어요');
+      const income = groups.find((g) => g.kind === 'in');
+      if (!income) return;
+      const lines: BudgetLine[] = people.map((who, order) => ({
+        id: newId(), groupId: income.id, section: 'spend', name: '월급', who, due: '', payDay: null, memo: '', amount: 0,
+        startMonth: month, endMonth: null, monthAmounts: {}, order, deleted: false,
+      }));
+      await save('budgetLines', lines, '월급 줄을 만들지 못했어요');
+    },
+    [requireData, save],
+  );
 
   const saveBudgetGroup = useCallback<LedgerApi['saveBudgetGroup']>(
     async (input) => {
@@ -45,6 +57,8 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         icon: input.icon?.trim() ?? '',
         kind: input.kind,
         day: Math.min(31, Math.max(1, Math.round(input.day || 1))),
+        payer: input.kind === 'out' && !input.remainder ? input.payer?.trim() || null : null,
+        remainder: input.kind === 'out' ? input.remainder ?? false : false,
         order: input.order ?? groups.reduce((m, g) => Math.max(m, g.order + 1), 0),
         deleted: input.deleted ?? false,
       };
@@ -68,6 +82,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         name,
         who: input.who.trim() || '함께',
         due: input.due.trim(),
+        payDay: typeof input.payDay === 'number' && input.payDay >= 1 ? Math.min(31, Math.round(input.payDay)) : null,
         memo: input.memo.trim(),
         amount: old ? old.amount : Math.round(input.amount),
         startMonth: old ? old.startMonth : input.startMonth,

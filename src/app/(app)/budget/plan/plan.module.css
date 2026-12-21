@@ -327,3 +327,42 @@
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* 월급 카드: 들어오는 월급 · 빼기 줄 · 남는 돈(저수지) */
+.payOf {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.payBox {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--primary-subtle);
+}
+.payBox strong {
+  color: var(--primary-text);
+  font-size: 18px;
+}
+.minus {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.leftRow {
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--success-subtle);
+}
+.leftTag {
+  margin-left: var(--space-2);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--success-text);
+}

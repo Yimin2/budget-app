@@ -728,14 +728,15 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
     table: 'budgetGroups', tab: TAB_NAMES.budgetGroups, key: 'id',
     columns: [
       c('id', 'id', str), c('name', '이름', str), c('icon', '아이콘', str), c('kind', '종류', budgetKind),
-      c('day', '이체일', int, ['날짜']), c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
+      c('day', '이체일', int, ['날짜']), c('payer', '월급', optStr), c('remainder', '남는돈', bool),
+      c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },
   budgetLines: {
     table: 'budgetLines', tab: TAB_NAMES.budgetLines, key: 'id',
     columns: [
       c('id', 'id', str), c('groupId', '묶음', str), c('section', '구분', budgetSection), c('name', '항목', str, ['이름']),
-      c('who', '누구', str), c('due', '나가는날', str), c('memo', '메모', str), c('amount', '금액', int),
+      c('who', '누구', str), c('due', '나가는날', str), c('payDay', '들어오는날', optInt), c('memo', '메모', str), c('amount', '금액', int),
       c('startMonth', '시작월', month), c('endMonth', '종료월', optMonth), c('monthAmounts', '이번달만', monthAmounts),
       c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
     ],

@@ -19,26 +19,37 @@ describe('한 달 예산표', () => {
     expect(prevMonth('2027-01')).toBe('2026-12');
   });
 
-  it('합계 · 고정비 · 남는 돈, [이체하기]는 이체일별 · 사람이 둘 이상이면 사람마다 한 줄', () => {
+  it('합계 · 고정비 · 남는 돈, [이체하기]는 월급날마다 고른 묶음 + 남는 돈은 저수지로', () => {
     const data = emptyLedger({
-      budgetGroups: [group('월급', 'in', 21), group('생활비', 'out', 21, 1), group('투자', 'out', 25, 2)],
-      budgetLines: [
-        line('m', '월급', '민구', 3_000_000),
-        line('통신비', '생활비', '민구', 90_000, { section: 'fixed' }),
-        line('보험', '생활비', '기쁜', 120_000, { section: 'fixed' }),
-        line('식비', '생활비', '함께', 600_000),
-        line('주식', '투자', '함께', 700_000),
+      budgetGroups: [
+        group('월급', 'in', 21),
+        { ...group('생활비', 'out', 1, 1), payer: '기쁜' },
+        { ...group('용돈', 'out', 1, 2), payer: '민구' },
+        { ...group('저수지', 'out', 25, 3), remainder: true },
+        group('기타', 'out', 10, 4),
       ],
-      budgetSent: [{ id: 'sent:2026-12:투자:', month: '2026-12', groupId: '투자', who: '', amount: 700_000, sentAt: null, deleted: false }],
+      budgetLines: [
+        line('m', '월급', '민구', 2_880_000, { payDay: 25 }),
+        line('k', '월급', '기쁜', 2_970_000, { payDay: 21 }),
+        line('통신비', '생활비', '민구', 90_000, { section: 'fixed' }),
+        line('식비', '생활비', '함께', 2_000_000),
+        line('용돈', '용돈', '민구', 3_000_000),
+        line('적립', '저수지', '함께', 999_999),
+        line('선물', '기타', '함께', 50_000),
+      ],
+      budgetSent: [{ id: 'sent:2026-12:저수지:기쁜', month: '2026-12', groupId: '저수지', who: '기쁜', amount: 880_000, sentAt: null, deleted: false }],
     });
     const plan = budgetMonthPlan(data, '2026-12');
-    expect(plan.incomeTotal).toBe(3_000_000);
-    expect(plan.outTotal).toBe(1_510_000);
-    expect(plan.fixedTotal).toBe(210_000);
-    expect(plan.left).toBe(1_490_000);
+    expect(plan.incomeTotal).toBe(5_850_000);
+    // 저수지 항목은 합에 넣지 않아요
+    expect(plan.outTotal).toBe(5_140_000);
+    expect(plan.remainder?.id).toBe('저수지');
     const days = transferDays(data, '2026-12');
-    expect(days.map((d) => [d.day, d.total, d.sentCount])).toEqual([[21, 810_000, 0], [25, 700_000, 1]]);
-    expect(days[0]!.rows.map((r) => [r.who, r.amount, r.fixed])).toEqual([['민구', 90_000, 90_000], ['기쁜', 120_000, 120_000], ['함께', 600_000, 0]]);
-    expect(days[1]!.rows[0]!.who).toBeNull();
+    expect(days.map((d) => [d.key, d.day, d.total, d.remainder?.amount ?? null, d.over, d.count, d.sentCount])).toEqual([
+      ['day:10', 10, 50_000, null, 0, 1, 0],
+      ['pay:기쁜', 21, 2_090_000, 880_000, 0, 2, 1],
+      ['pay:민구', 25, 3_000_000, null, 120_000, 1, 0],
+    ]);
+    expect(days[1]!.remainder?.who).toBe('기쁜');
   });
 });

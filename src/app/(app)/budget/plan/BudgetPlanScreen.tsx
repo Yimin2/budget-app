@@ -28,7 +28,7 @@ export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
       <EmptyState
         icon="wallet"
         title="한 달 예산표를 만들어요"
-        description="월급 · 생활비 · 이벤트 · 용돈 · 헌금 · 저수지 · 투자 묶음을 만들어 드려요. 이름과 이체일은 나중에 고칠 수 있어요."
+        description="월급 · 생활비 · 이벤트 · 용돈 · 헌금 · 투자 · 저수지 묶음과 사람마다 월급 줄을 만들어 드려요. 월급날과 금액을 적고, 묶음마다 어느 월급에서 보낼지 고르면 돼요."
         action={
           <Button
             icon="plus"
@@ -36,7 +36,7 @@ export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
             onClick={() => {
               setSeeding(true);
               ledger
-                .seedBudgetGroups()
+                .seedBudgetGroups(ledger.claimPayers ?? [], month)
                 .then(() => setTab('edit'))
                 .catch((e: unknown) => toast.error(e instanceof Error ? e.message : '예산 묶음을 만들지 못했어요'))
                 .finally(() => setSeeding(false));
@@ -83,12 +83,12 @@ export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
         <div className={styles.stat}>
           <dt>보낼 돈</dt>
           <dd>{formatMan(plan.outTotal)}</dd>
-          <small>{days.length > 0 ? days.map((d) => `${d.day}일 ${formatMan(d.total)}`).join(' · ') : '아직 정한 항목이 없어요'}</small>
+          <small>{days.length > 0 ? days.map((d) => `${d.day ?? '?'}일 ${formatMan(d.total)}`).join(' · ') : '아직 정한 항목이 없어요'}</small>
         </div>
         <div className={styles.stat} data-tone={plan.left < 0 ? 'danger' : 'brand'}>
-          <dt>{plan.left < 0 ? '모자란 돈' : '남는 돈'}</dt>
+          <dt>{plan.left < 0 ? '월급보다 많이 정한 돈' : plan.remainder ? `남는 돈 → ${plan.remainder.name}` : '남는 돈'}</dt>
           <dd>{formatMan(Math.abs(plan.left))}</dd>
-          <small>{plan.left < 0 ? '보낼 돈이 들어오는 돈보다 많아요' : `고정비 ${formatMan(plan.fixedTotal)} 포함해서 정했어요`}</small>
+          <small>{plan.left < 0 ? '보낼 돈이 월급보다 많아요' : `고정비 ${formatMan(plan.fixedTotal)} 포함해서 정했어요`}</small>
         </div>
       </dl>
 

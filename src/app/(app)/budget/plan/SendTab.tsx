@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { BUDGET_TOGETHER, budgetGroupView, formatMan, monthOf } from '@/domain';
 import type { TransferDay, TransferRow } from '@/domain';
 import type { YearMonth } from '@/domain/types';
@@ -8,7 +8,7 @@ import { Button, Card, EmptyState, Icon, ProgressBar, cx, useToast } from '@/ui'
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import styles from './plan.module.css';
 
-/** [이체하기]: 이체일마다 보낼 돈. 금액은 [예산 정하기]의 항목 합이고, 여기서는 보냈는지만 체크해요 */
+/** [이체하기]: 월급날마다 그 월급에서 보낼 돈, 남는 돈은 저수지로. 금액은 [예산 정하기]의 항목 합이고, 여기서는 보냈는지만 체크해요 */
 export function SendTab({ ledger, month, days, onEdit }: { ledger: ReadyLedger; month: YearMonth; days: TransferDay[]; onEdit: () => void }) {
   if (days.length === 0) {
     return (
@@ -23,7 +23,7 @@ export function SendTab({ ledger, month, days, onEdit }: { ledger: ReadyLedger; 
   return (
     <div className={styles.days}>
       {days.map((d) => (
-        <DayCard key={d.day} ledger={ledger} month={month} day={d} />
+        <DayCard key={d.key} ledger={ledger} month={month} day={d} />
       ))}
     </div>
   );
@@ -37,26 +37,38 @@ function DayCard({ ledger, month, day }: { ledger: ReadyLedger; month: YearMonth
   const today = ledger.today;
   const isThisMonth = monthOf(today) === month;
   const todayDay = Number(today.slice(8, 10));
-  const left = isThisMonth ? day.day - todayDay : null;
+  const left = isThisMonth && day.day !== null ? day.day - todayDay : null;
   const when = left === null ? '' : left > 0 ? ` · ${left}일 남았어요` : left === 0 ? ' · 오늘 보내요' : '';
-  const titleId = `send-day-${day.day}`;
+  const titleId = useId();
+  const title = day.day === null ? '월급날 미정' : day.salary ? `${day.day}일` : `${day.day}일 이체`;
+  const salary = day.salary;
   return (
     <Card as="section" className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
         <h2 id={titleId} className="card-title">
-          {day.day}일 이체
+          {title}
+          {salary ? <span className={styles.payOf}> {salary.who} 월급날</span> : null}
         </h2>
-        <strong className={styles.cardTotal}>{formatMan(day.total)}</strong>
+        {salary ? null : <strong className={styles.cardTotal}>{formatMan(day.total)}</strong>}
       </div>
+      {salary ? (
+        <div className={styles.payBox}>
+          <span>
+            <span aria-hidden>💵 </span>
+            {salary.who} 월급 들어와요
+          </span>
+          <strong>{salary.amount > 0 ? formatMan(salary.amount) : '금액 미정'}</strong>
+        </div>
+      ) : null}
       <ProgressBar
         value={day.sentCount}
-        max={day.rows.length}
+        max={day.count}
         track="subtle"
-        label={`${day.day}일 이체 보낸 정도`}
-        valueText={`${day.rows.length}개 중 ${day.sentCount}개 보냈어요`}
+        label={`${title} 보낸 정도`}
+        valueText={`${day.count}개 중 ${day.sentCount}개 보냈어요`}
       />
       <p className={styles.muted}>
-        {day.rows.length}개 중 {day.sentCount}개 보냈어요{when}
+        {day.count}개 중 {day.sentCount}개 보냈어요{when}
       </p>
       <ul className={styles.sendList}>
         {day.rows.map((r) => (
@@ -65,15 +77,25 @@ function DayCard({ ledger, month, day }: { ledger: ReadyLedger; month: YearMonth
           </li>
         ))}
       </ul>
+      {salary && salary.amount > 0 ? (
+        <p className={styles.minus}>
+          {formatMan(salary.amount)} − 보낼 돈 {formatMan(day.total)} = {day.over > 0 ? `${formatMan(day.over)} 모자라요 (월급보다 많이 정했어요)` : ''}
+        </p>
+      ) : null}
+      {day.remainder ? (
+        <div className={styles.leftRow}>
+          <SendRow ledger={ledger} month={month} row={day.remainder} remainder />
+        </div>
+      ) : null}
     </Card>
   );
 }
 
-function SendRow({ ledger, month, row }: { ledger: ReadyLedger; month: YearMonth; row: TransferRow }) {
+function SendRow({ ledger, month, row, remainder = false }: { ledger: ReadyLedger; month: YearMonth; row: TransferRow; remainder?: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const label = rowLabel(row);
+  const label = remainder ? `${row.group.name} 남는 돈` : rowLabel(row);
   const sent = !!row.sent;
   const view = open ? budgetGroupView(ledger.data, row.group, month) : null;
   const lines = view ? view.lines.filter((l) => row.who === null || l.line.who === row.who) : [];
@@ -105,12 +127,13 @@ function SendRow({ ledger, month, row }: { ledger: ReadyLedger; month: YearMonth
         <span className={styles.sendName}>
           {row.group.icon ? <span aria-hidden>{row.group.icon} </span> : null}
           {row.group.name}
-          {row.who ? <span className={styles.who}>{row.who === BUDGET_TOGETHER ? '함께' : row.who}</span> : null}
+          {remainder ? <span className={styles.leftTag}>남는 돈 자동</span> : row.who ? <span className={styles.who}>{row.who === BUDGET_TOGETHER ? '함께' : row.who}</span> : null}
         </span>
         <span className={styles.sendAmt}>
           <strong>{formatMan(row.amount)}</strong>
           {row.prevAmount !== null && row.prevAmount !== row.amount ? <small>지난달 {formatMan(row.prevAmount)}</small> : null}
         </span>
+        {remainder ? null : (
         <button
           type="button"
           className={styles.expand}
@@ -121,6 +144,7 @@ function SendRow({ ledger, month, row }: { ledger: ReadyLedger; month: YearMonth
         >
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
         </button>
+        )}
       </div>
       {open ? (
         <div id={listId} className={styles.inner}>
