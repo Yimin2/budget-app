@@ -10,6 +10,13 @@ import styles from './plan.module.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
+/** 사람 칩 색: 가계부 사람 순서대로 0 = 파랑, 1 = 분홍, 함께 · 그 밖은 색 없음 */
+export function personTone(who: string, people: string[]): string | undefined {
+  if (who === BUDGET_TOGETHER) return undefined;
+  const i = people.filter((p) => p !== BUDGET_TOGETHER).indexOf(who);
+  return i === 0 || i === 1 ? String(i) : undefined;
+}
+
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 /** 나가는 날 고르기: 정하지 않음 · 1~31일 · 말일 (예전에 글로 적은 값이 있으면 그대로 남겨 둬요) */
 function dueOptions(current: string) {
@@ -151,7 +158,7 @@ function GroupCard({
                   {line.name}
                 </span>
                 <span role="cell">
-                  <span className={styles.who}>{line.who}</span>
+                  <span className={styles.who} data-person={personTone(line.who, people)}>{line.who}</span>
                 </span>
                 <span role="cell" className={styles.muted}>
                   {group.kind === 'in' ? (typeof line.payDay === 'number' ? `${line.payDay}일` : '날짜 없음') : line.due}

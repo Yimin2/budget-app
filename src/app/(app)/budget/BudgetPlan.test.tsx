@@ -23,14 +23,14 @@ describe('예산 — 한 달 예산표', () => {
     expect(within(day21).getByRole('checkbox', { name: '저수지 남는 돈 92만 보냈어요' })).toBeTruthy();
     const day25 = screen.getByRole('region', { name: /^25일\s*준호 월급날/ });
     expect(within(day25).getByRole('checkbox', { name: '저수지 남는 돈 113만 보냈어요' })).toBeTruthy();
-    const box = within(day21).getByRole('checkbox', { name: '생활비 168만 보냈어요' });
+    const box = within(day21).getByRole('checkbox', { name: '생활비 민지 43만 보냈어요' });
     fireEvent.click(box);
     await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true));
     const month = monthOf(current(h).ledger.today);
-    expect(current(h).ledger.data!.budgetSent!.find((s) => s.id === `sent:${month}:demo-bg-living:`)?.deleted).toBe(false);
-    expect(within(day21).getByText(/3개 중 1개 보냈어요/)).toBeTruthy();
-    fireEvent.click(within(day21).getByRole('button', { name: '생활비 항목 보기' }));
-    expect(within(day21).getByText('이 중 고정비 65만 · 쓸 수 있는 돈 103만')).toBeTruthy();
+    expect(current(h).ledger.data!.budgetSent!.find((s) => s.id === `sent:${month}:demo-bg-living:민지`)?.deleted).toBe(false);
+    expect(within(day21).getByText(/5개 중 1개 보냈어요/)).toBeTruthy();
+    fireEvent.click(within(day21).getByRole('button', { name: '생활비 민지 항목 보기' }));
+    expect(within(day21).getByText('이 중 고정비 23만 · 쓸 수 있는 돈 20만')).toBeTruthy();
   });
 
   it('[예산 정하기]: 이번 달만 바꾸면 다음 달은 그대로, 매달 바꾸면 지난달은 그대로', async () => {

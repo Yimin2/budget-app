@@ -157,7 +157,7 @@ export function budgetGroupDay(group: BudgetGroup, salaries: Salary[]): number {
 export interface TransferRow {
   groupId: Id;
   group: BudgetGroup;
-  /** 남는 돈 줄이면 그 월급 주인 (보냈어요 체크를 월급마다 따로 해요), 아니면 null */
+  /** 사람 몫으로 나눠 보내는 줄이면 그 사람, 남는 돈 줄이면 그 월급 주인, 묶음 하나로 보내면 null */
   who: string | null;
   amount: Won;
   fixed: Won;
@@ -194,8 +194,6 @@ export function transferDays(data: LedgerData, month: YearMonth): TransferDay[] 
   const plan = budgetMonthPlan(data, month);
   const salaries = budgetSalaries(data, month);
   const sent = new Map((data.budgetSent ?? []).filter((s) => !s.deleted && s.month === month).map((s) => [s.id, s] as const));
-  const prevPlan = budgetMonthPlan(data, prevMonth(month));
-  const prevByGroup = new Map(prevPlan.outs.map((g) => [g.group.id, g] as const));
   const cards = new Map<string, { day: number | null; salary: Salary | null; rows: TransferRow[] }>();
   for (const s of salaries) cards.set(`pay:${s.who}`, { day: s.day, salary: s, rows: [] });
   for (const g of plan.outs) {
@@ -203,15 +201,34 @@ export function transferDays(data: LedgerData, month: YearMonth): TransferDay[] 
     const salary = g.group.payer ? salaries.find((s) => s.who === g.group.payer) : undefined;
     const key = salary ? `pay:${salary.who}` : `day:${g.group.day}`;
     const card = cards.get(key) ?? { day: g.group.day, salary: null, rows: [] };
-    card.rows.push({
-      groupId: g.group.id,
-      group: g.group,
-      who: null,
-      amount: g.total,
-      fixed: g.fixedTotal,
-      prevAmount: prevByGroup.get(g.group.id)?.total ?? null,
-      sent: sent.get(budgetSentId(month, g.group.id, '')) ?? null,
-    });
+    // 한 묶음에 사람 몫(함께 말고)이 둘 이상이면 사람마다 한 줄 (생활비 민구 · 생활비 기쁜 · 생활비 함께)
+    const split = g.byWho.filter((w) => w.who !== BUDGET_TOGETHER).length >= 2;
+    if (split) {
+      const prevG = g.prevTotal === null ? null : budgetGroupView(data, g.group, prevMonth(month));
+      for (const w of g.byWho) {
+        if (w.total <= 0) continue;
+        card.rows.push({
+          groupId: g.group.id,
+          group: g.group,
+          who: w.who,
+          amount: w.total,
+          fixed: w.fixed,
+          prevAmount: prevG ? (prevG.byWho.find((p) => p.who === w.who)?.total ?? null) : null,
+          sent: sent.get(budgetSentId(month, g.group.id, w.who)) ?? null,
+        });
+      }
+    } else {
+      card.rows.push({
+        groupId: g.group.id,
+        group: g.group,
+        who: null,
+        amount: g.total,
+        fixed: g.fixedTotal,
+        // 지난달에 줄이 하나도 없던 묶음(이번 달에 새로 적은 묶음)은 '지난달 0원'을 보이지 않아요
+        prevAmount: g.prevTotal,
+        sent: sent.get(budgetSentId(month, g.group.id, '')) ?? null,
+      });
+    }
     cards.set(key, card);
   }
   const out: TransferDay[] = [];

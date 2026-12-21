@@ -51,6 +51,16 @@ describe('한 달 예산표', () => {
       ['pay:민구', 25, 3_000_000, null, 120_000, 1, 0],
     ]);
     expect(days[1]!.remainder?.who).toBe('기쁜');
+    // 사람 몫이 둘 이상인 묶음은 사람마다 한 줄
+    const split = transferDays(
+      { ...data, budgetLines: [...data.budgetLines!, line('보험', '생활비', '기쁜', 100_000, { section: 'fixed' })] },
+      '2026-12',
+    ).find((d) => d.key === 'pay:기쁜')!;
+    expect(split.rows.map((r) => [r.who, r.amount, r.fixed])).toEqual([['민구', 90_000, 90_000], ['기쁜', 100_000, 100_000], ['함께', 2_000_000, 0]]);
+    // 지난달(11월)에도 있던 묶음은 지난달 금액, 이번 달에 새로 적은 묶음은 없음
+    expect(days[1]!.rows[0]!.prevAmount).toBe(2_090_000);
+    const fresh = transferDays({ ...data, budgetLines: data.budgetLines!.map((l) => ({ ...l, startMonth: '2026-12' })) }, '2026-12');
+    expect(fresh.every((d) => d.rows.every((r) => r.prevAmount === null))).toBe(true);
   });
 
   it('새 항목 시작 달: 월급날 전이면 이번 달, 당일 · 지나면 다음 달, 다른 달을 보면 그 달', () => {
