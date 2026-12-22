@@ -87,6 +87,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         payDay: typeof input.payDay === 'number' && input.payDay >= 1 ? Math.min(31, Math.round(input.payDay)) : null,
         memo: input.memo.trim(),
         amount: old ? old.amount : Math.round(input.amount),
+        cutTo: input.cutTo === undefined ? old?.cutTo ?? null : input.cutTo === null ? null : Math.max(0, Math.round(input.cutTo)),
         startMonth: old ? old.startMonth : input.startMonth,
         endMonth: old ? old.endMonth : null,
         monthAmounts: old ? old.monthAmounts : {},

@@ -80,8 +80,8 @@ export function sampleLedger(): LedgerData {
       { id: 'bg-income', name: '월급', icon: '', kind: 'in', day: 21, payer: null, remainder: false, saving: null, accounts: {}, order: 0, deleted: true },
     ],
     budgetLines: [
-      { id: 'bl-1', groupId: 'bg-living', section: 'fixed', name: '통신비', who: '민지', due: '25일', payDay: null, memo: '', amount: 90000, startMonth: '2026-11', endMonth: null, monthAmounts: { '2026-12': 70000 }, order: 0, deleted: false },
-      { id: 'bl-2', groupId: 'bg-living', section: 'spend', name: '식비', who: '함께', due: '', payDay: 21, memo: '외식 포함', amount: 600000, startMonth: '2026-10', endMonth: '2026-11', monthAmounts: {}, order: 1, deleted: false },
+      { id: 'bl-1', groupId: 'bg-living', section: 'fixed', name: '통신비', who: '민지', due: '25일', payDay: null, memo: '', amount: 90000, startMonth: '2026-11', endMonth: null, monthAmounts: { '2026-12': 70000 }, cutTo: 50000, order: 0, deleted: false },
+      { id: 'bl-2', groupId: 'bg-living', section: 'spend', name: '식비', who: '함께', due: '', payDay: 21, memo: '외식 포함', amount: 600000, startMonth: '2026-10', endMonth: '2026-11', monthAmounts: {}, cutTo: null, order: 1, deleted: false },
     ],
     budgetSent: [
       { id: 'sent:2026-11:bg-living:민지', month: '2026-11', groupId: 'bg-living', who: '민지', amount: 90000, sentAt: '2026-11-21T01:00:00.000Z', deleted: false },

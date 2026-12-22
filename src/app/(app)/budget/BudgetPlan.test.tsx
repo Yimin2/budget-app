@@ -86,7 +86,7 @@ describe('예산 — 한 달 예산표', () => {
     await startDemo(h);
     fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
     const invest = screen.getByRole('region', { name: /투자/ });
-    fireEvent.click(within(invest).getByRole('row', { name: '주식 함께 70만 고치기' }));
+    fireEvent.click(within(invest).getByRole('button', { name: '주식 함께 70만 고치기' }));
     const form = within(invest).getByRole('form', { name: '주식 고치기' });
     fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '500000' } });
     fireEvent.click(within(form).getByRole('radio', { name: '이번 달만' }));
@@ -97,7 +97,7 @@ describe('예산 — 한 달 예산표', () => {
     expect(total(month)).toBe(600_000);
     expect(total(addMonths(month, 1))).toBe(800_000);
 
-    fireEvent.click(within(invest).getByRole('row', { name: '주택청약 함께 10만 고치기' }));
+    fireEvent.click(within(invest).getByRole('button', { name: '주택청약 함께 10만 고치기' }));
     const form2 = within(invest).getByRole('form', { name: '주택청약 고치기' });
     fireEvent.change(within(form2).getByLabelText('금액'), { target: { value: '200000' } });
     fireEvent.click(within(form2).getByRole('button', { name: '저장' }));
@@ -120,7 +120,7 @@ describe('예산 — 한 달 예산표', () => {
     await screen.findByText('연말 모임 추가했어요');
     expect(event.textContent).toContain('80만');
 
-    fireEvent.click(within(event).getByRole('row', { name: '매달 적립 함께 60만 고치기' }));
+    fireEvent.click(within(event).getByRole('button', { name: '매달 적립 함께 60만 고치기' }));
     const f2 = within(event).getByRole('form', { name: '매달 적립 고치기' });
     fireEvent.click(within(f2).getByRole('button', { name: '지우기' }));
     fireEvent.click(within(f2).getByRole('button', { name: '정말 지우기' }));
@@ -129,6 +129,43 @@ describe('예산 — 한 달 예산표', () => {
     const ev = (m: string) => budgetMonthPlan(current(h).ledger.data!, m).outs.find((g) => g.group.id === 'demo-bg-event')!.total;
     expect(ev(month)).toBe(200_000);
     expect(ev(addMonths(month, -1))).toBe(600_000);
+  });
+
+  it('[예산 정하기]: 같은 항목은 한 줄에 사람마다 한 칸, 이름을 누르면 누구 것을 고칠지 골라요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    const table = screen.getByRole('table', { name: '생활비 항목' });
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['항목', '민지', '준호', '함께', '합계', '줄일 수 있는 돈']);
+    const row = within(table).getAllByRole('button', { name: '통신비 고치기' });
+    expect(row).toHaveLength(1);
+    expect(within(row[0]!.closest('[role=row]') as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      '통신비', '9만25일−3만', '8만25일−2만', '-', '17만', '−5만12만까지',
+    ]);
+    fireEvent.click(row[0]!);
+    fireEvent.click(within(table).getByRole('button', { name: '준호 8만' }));
+    expect((within(screen.getByRole('form', { name: '통신비 고치기' })).getByLabelText('금액') as HTMLInputElement).value).toBe('80,000');
+  });
+
+  it('[예산 정하기]: 얼마까지 줄일 수 있는지 적으면 줄일 돈이 모이고 예산 금액은 그대로예요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    const card = screen.getByRole('region', { name: '더 줄일 수 있는 돈' });
+    expect(card.textContent).toContain('한 달 20만');
+    expect(card.textContent).toContain('1년이면 240만');
+    fireEvent.click(screen.getByRole('button', { name: '교통 민지 20만 고치기' }));
+    const form = screen.getByRole('form', { name: '교통 고치기' });
+    fireEvent.click(within(form).getByRole('button', { name: '줄일 수 있어요' }));
+    fireEvent.change(within(form).getByLabelText('얼마까지 줄일 수 있어요?'), { target: { value: '250000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    await screen.findByText('지금 금액보다 적게 입력해 주세요');
+    fireEvent.change(within(form).getByLabelText('얼마까지 줄일 수 있어요?'), { target: { value: '150000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    await screen.findByText('교통 고쳤어요');
+    expect(card.textContent).toContain('한 달 25만');
+    const plan = budgetMonthPlan(current(h).ledger.data!, monthOf(current(h).ledger.today));
+    expect(plan.outs.find((g) => g.group.id === 'demo-bg-living')!.total).toBe(1_680_000);
   });
 
   it('묶음이 없으면 [예산표 만들기]로 기본 묶음을 만들어요', async () => {

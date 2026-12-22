@@ -837,10 +837,12 @@ function demoBudgetPlan(M: YearMonth): Pick<LedgerData, 'budgetGroups' | 'budget
     ['invest', '주식', 'spend', '함께', '25일', '', 700_000],
     ['invest', '주택청약', 'spend', '함께', '25일', '', 100_000],
   ];
+  // 얼마까지 줄일 수 있는지 (없는 항목은 꼭 나가는 돈)
+  const cuts: Record<string, number> = { '통신비 민지': 60_000, '통신비 준호': 60_000, '식비 · 장보기 함께': 500_000, '교통 준호': 180_000 };
   const budgetLines: BudgetLine[] = rows.map(([g, name, section, who, due, memo, amount], i) => ({
     id: `demo-bl-${i}`, groupId: `demo-bg-${g}`, section, name, who, due: g === 'income' ? '' : due, memo, amount,
     payDay: g === 'income' ? Number.parseInt(due, 10) : null,
-    startMonth: addMonths(M, -1), endMonth: null, monthAmounts: {}, order: i, deleted: false,
+    startMonth: addMonths(M, -1), endMonth: null, monthAmounts: {}, cutTo: cuts[`${name} ${who}`] ?? null, order: i, deleted: false,
   }));
   return { budgetGroups: groups, budgetLines, budgetSent: [] };
 }

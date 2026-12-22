@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { BUDGET_TOGETHER, addMonths, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
+import { Fragment, useState, type CSSProperties, type FormEvent } from 'react';
+import { BUDGET_TOGETHER, addMonths, budgetItemRows, lineCut, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
 import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
@@ -32,6 +32,7 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
   const rest = all.filter((v) => !isWide(v));
   return (
     <div className={styles.groups}>
+      {plan.cutTotal > 0 ? <CutCard plan={plan} /> : null}
       {wide.map((g) => (
         <GroupCard key={g.group.id} ledger={ledger} month={month} view={g} people={people} salaries={salaries} share={shareOf(g.group.id)} />
       ))}
@@ -57,6 +58,29 @@ export function EditTab({ ledger, month, plan }: { ledger: ReadyLedger; month: Y
   );
 }
 
+/** 줄일 수 있다고 적은 항목을 모두 줄이면 얼마인지 (예산 금액은 바꾸지 않아요) */
+function CutCard({ plan }: { plan: BudgetPlanView }) {
+  return (
+    <section className={cx(styles.stat, styles.cutCard)} aria-labelledby="plan-cut">
+      <h2 id="plan-cut" className={styles.muted}>
+        더 줄일 수 있는 돈
+      </h2>
+      <strong>한 달 {formatMan(plan.cutTotal)}</strong>
+      <p className={styles.muted}>
+        1년이면 {formatMan(plan.cutTotal * 12)}
+        {plan.remainder && plan.left >= 0 ? (
+          <>
+            {' '}· 다 줄이면 {plan.remainder.name}로 가는 돈이{' '}
+            <span className={styles.nowrap}>
+              {formatMan(plan.left)} → <b>{formatMan(plan.left + plan.cutTotal)}</b>
+            </span>
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+}
+
 const isWide = (v: BudgetGroupView) => v.lines.some((l) => l.line.section === 'fixed') && v.lines.some((l) => l.line.section === 'spend');
 
 function groupDayText(v: BudgetGroupView, salaries: Salary[]): string {
@@ -78,6 +102,13 @@ function GroupCard({
   const [editing, setEditing] = useState<string | null>(null);
   const titleId = `plan-group-${group.id}`;
   const hasBoth = isWide(view);
+  const rows = budgetItemRows(view);
+  // 이 묶음에 나오는 사람만 열로 (가계부 사람 순서, 함께는 마지막)
+  const cols = [...new Set([...people, ...view.byWho.map((w) => w.who)])].filter((who) => view.byWho.some((w) => w.who === who));
+  const showSum = cols.length > 1;
+  // 저축 묶음은 줄일 돈을 세지 않아요 (줄여도 저축끼리 옮기는 것이라서요)
+  const saving = isSavingGroup(group);
+  const showCut = group.kind === 'out' && !saving && rows.some((r) => r.cut > 0);
   const fixedWho = view.byWho.filter((w) => w.fixed > 0);
   const payerTotal = (who: string) =>
     transferDays(ledger.data, month).find((d) => d.salary?.who === who)?.total ?? 0;
@@ -122,60 +153,96 @@ function GroupCard({
         </p>
       ) : (
       <>
-      <div className={styles.table} role="table" aria-label={`${group.name} 항목`}>
-        <div className={cx(styles.tr, styles.th)} role="row">
-          <span role="columnheader">항목</span>
-          <span role="columnheader">누구</span>
-          <span role="columnheader">{group.kind === 'in' ? '들어오는 날' : '나가는 날'}</span>
-          <span role="columnheader">메모</span>
-          <span role="columnheader" className={styles.r}>
-            금액
-          </span>
-        </div>
-        {view.lines.map(({ line, amount, prev }, i) => {
-          const sectionRow =
-            hasBoth && line.section !== view.lines[i - 1]?.line.section ? (
-              <div className={styles.grp} role="row" key={`s-${line.section}`}>
-                <span role="cell">{line.section === 'fixed' ? '고정비' : '쓸 돈'}</span>
-              </div>
-            ) : null;
-          return [
-            sectionRow,
-            editing === line.id ? (
-              <div key={line.id} role="row" className={styles.editRow}>
-                <div role="cell">
-                  <LineForm ledger={ledger} month={month} group={group} people={people} salaries={salaries} line={line} amount={amount} onDone={() => setEditing(null)} />
+      <div className={styles.table} role="table" aria-label={`${group.name} 항목`} style={{ '--cols': cols.length } as CSSProperties} data-cut={showCut ? '' : undefined} data-sum={showSum ? '' : undefined}>
+        {rows.length > 0 ? (
+          <div className={cx(styles.tr, styles.th)} role="row">
+            <span role="columnheader">항목</span>
+            {cols.map((who) => (
+              <span key={who} role="columnheader" className={styles.r}>
+                <span className={styles.who} data-person={personTone(who, people)}>{who}</span>
+              </span>
+            ))}
+            {showSum ? (
+              <span role="columnheader" className={styles.r}>
+                합계
+              </span>
+            ) : null}
+            {showCut ? (
+              <span role="columnheader" className={cx(styles.r, styles.cutCol)}>
+                줄일 수 있는 돈
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {rows.map((row, i) => {
+          const open = row.lines.find((l) => l.line.id === editing);
+          const memo = row.lines
+            .filter((l) => l.line.memo)
+            .map((l) => (row.lines.length > 1 ? `${l.line.who}: ${l.line.memo}` : l.line.memo))
+            .join(' · ');
+          return (
+            <Fragment key={row.key}>
+              {hasBoth && row.section !== rows[i - 1]?.section ? (
+                <div className={styles.grp} role="row">
+                  <span role="cell">{row.section === 'fixed' ? '고정비' : '쓸 돈'}</span>
                 </div>
-              </div>
-            ) : (
-              <button
-                key={line.id}
-                type="button"
-                role="row"
-                className={cx(styles.tr, styles.rowBtn)}
-                aria-label={`${line.name} ${line.who} ${formatMan(amount)} 고치기`}
-                onClick={() => setEditing(line.id)}
-              >
+              ) : null}
+              <div role="row" className={styles.tr} data-open={open ? '' : undefined}>
                 <span role="cell" className={styles.name}>
-                  {line.name}
+                  <button type="button" className={styles.cellBtn} aria-label={`${row.name} 고치기`} onClick={() => setEditing(open ? null : row.lines[0]!.line.id)}>
+                    {row.name}
+                    {memo ? <small className={styles.sub}>{memo}</small> : null}
+                  </button>
                 </span>
-                <span role="cell">
-                  <span className={styles.who} data-person={personTone(line.who, people)}>{line.who}</span>
-                </span>
-                <span role="cell" className={styles.muted}>
-                  {group.kind === 'in' ? (typeof line.payDay === 'number' ? `${line.payDay}일` : '날짜 없음') : line.due}
-                </span>
-                <span role="cell" className={styles.muted}>
-                  {line.memo}
-                  {line.monthAmounts[month] !== undefined ? <em className={styles.only}> 이번 달만</em> : null}
-                </span>
-                <span role="cell" className={styles.r}>
-                  <strong>{formatMan(amount)}</strong>
-                  {prev !== null && prev !== amount ? <small className={styles.prev}>지난달 {formatMan(prev)}</small> : null}
-                </span>
-              </button>
-            ),
-          ];
+                {cols.map((who) => {
+                  const mine = row.lines.filter((l) => l.line.who === who);
+                  return (
+                    <span key={who} role="cell" className={styles.r}>
+                      {mine.length === 0 ? <span className={styles.none}>-</span> : null}
+                      {mine.map((l) => (
+                        <LineCell key={l.line.id} item={l} month={month} income={group.kind === 'in'} saving={saving} onClick={() => setEditing(l.line.id)} />
+                      ))}
+                    </span>
+                  );
+                })}
+                {showSum ? (
+                  <span role="cell" className={styles.r}>
+                    <strong>{formatMan(row.total)}</strong>
+                  </span>
+                ) : null}
+                {showCut ? (
+                  <span role="cell" className={cx(styles.r, styles.cutCol)}>
+                    {row.cut > 0 ? (
+                      <>
+                        <strong className={styles.good}>−{formatMan(row.cut)}</strong>
+                        <small className={styles.sub}>{formatMan(row.total - row.cut)}까지</small>
+                      </>
+                    ) : (
+                      <span className={styles.none}>-</span>
+                    )}
+                  </span>
+                ) : null}
+              </div>
+              {open ? (
+                <div role="row" className={styles.editRow}>
+                  <div role="cell">
+                    {row.lines.length > 1 ? (
+                      <div className={styles.pickLine}>
+                        <ChipGroup label="누구 것을 고칠까요">
+                          {row.lines.map((l) => (
+                            <Chip key={l.line.id} selected={l.line.id === editing} onClick={() => setEditing(l.line.id)}>
+                              {l.line.who} {formatMan(l.amount)}
+                            </Chip>
+                          ))}
+                        </ChipGroup>
+                      </div>
+                    ) : null}
+                    <LineForm key={open.line.id} ledger={ledger} month={month} group={group} people={people} salaries={salaries} line={open.line} amount={open.amount} onDone={() => setEditing(null)} />
+                  </div>
+                </div>
+              ) : null}
+            </Fragment>
+          );
         })}
         {view.lines.length === 0 && editing !== 'new' ? <p className={styles.muted}>아직 항목이 없어요.</p> : null}
         {editing === 'new' ? (
@@ -199,6 +266,23 @@ function GroupCard({
   );
 }
 
+/** 표 한 칸: 그 사람 금액 · 나가는 날 · 더 줄일 수 있는 돈. 누르면 고쳐요 */
+function LineCell({
+  item: { line, amount, prev }, month, income, saving, onClick,
+}: { item: BudgetGroupView['lines'][number]; month: YearMonth; income: boolean; saving: boolean; onClick: () => void }) {
+  const day = income ? (typeof line.payDay === 'number' ? `${line.payDay}일` : '날짜 없음') : line.due;
+  const cut = income || saving ? 0 : lineCut(line, amount);
+  return (
+    <button type="button" className={styles.cellBtn} aria-label={`${line.name} ${line.who} ${formatMan(amount)} 고치기`} onClick={onClick}>
+      <span>{formatMan(amount)}</span>
+      {day ? <small className={styles.sub}>{day}</small> : null}
+      {line.monthAmounts[month] !== undefined ? <small className={styles.only}>이번 달만</small> : null}
+      {prev !== null && prev !== amount ? <small className={styles.prev}>지난달 {formatMan(prev)}</small> : null}
+      {cut > 0 ? <small className={styles.cut}>−{formatMan(cut)}</small> : null}
+    </button>
+  );
+}
+
 function LineForm({
   ledger, month, group, people, salaries, line, amount: startAmount, onDone,
 }: {
@@ -219,6 +303,10 @@ function LineForm({
   const [payDay, setPayDay] = useState(typeof line?.payDay === 'number' ? String(line.payDay) : '');
   const [memo, setMemo] = useState(line?.memo ?? '');
   const [amount, setAmount] = useState<number | null>(startAmount ?? null);
+  const canCut = group.kind === 'out' && !isSavingGroup(group);
+  const [cuttable, setCuttable] = useState(typeof line?.cutTo === 'number');
+  const [cutTo, setCutTo] = useState<number | null>(line?.cutTo ?? null);
+  const cutGap = amount !== null && cutTo !== null ? amount - cutTo : 0;
   const [mode, setMode] = useState<'month' | 'monthly'>('monthly');
   // 새 항목: 묶음 이체일(월급날) 전이면 이번 달, 지났으면 다음 달 이체부터 (그 자리에서 바꿀 수 있어요)
   const payday = group.kind === 'in' ? 1 : budgetGroupDay(group, salaries);
@@ -233,11 +321,14 @@ function LineForm({
     e.preventDefault();
     if (!name.trim()) return toast.error('항목 이름을 입력해 주세요');
     if (amount === null) return toast.error('금액을 입력해 주세요');
+    if (canCut && cuttable && cutTo === null) return toast.error('얼마까지 줄일 수 있는지 입력해 주세요');
+    // 이미 적어 둔 값은 예산을 그만큼 줄인 뒤에도 그대로 둬요
+    if (canCut && cuttable && cutTo !== line?.cutTo && cutGap <= 0) return toast.error('지금 금액보다 적게 입력해 주세요');
     setBusy(true);
     try {
       await ledger.saveBudgetLine({
         id: line?.id, groupId: group.id, section, name, who, due: group.kind === 'in' ? '' : due, payDay: group.kind === 'in' && payDay ? Number(payDay) : null,
-        memo, amount, startMonth: line ? month : start,
+        memo, amount, startMonth: line ? month : start, ...(canCut ? { cutTo: cuttable ? cutTo : null } : {}),
       });
       if (line && amountChanged) await ledger.setBudgetLineAmount(line.id, amount, month, mode);
       toast.success(
@@ -307,6 +398,23 @@ function LineForm({
             쓸 돈
           </Chip>
         </ChipGroup>
+      ) : null}
+      {canCut ? (
+        <ChipGroup label="줄일 수 있어요?">
+          <Chip selected={!cuttable} onClick={() => setCuttable(false)}>
+            꼭 나가요
+          </Chip>
+          <Chip selected={cuttable} onClick={() => setCuttable(true)}>
+            줄일 수 있어요
+          </Chip>
+        </ChipGroup>
+      ) : null}
+      {canCut && cuttable ? (
+        <div className={styles.formGrid}>
+          <Field label="얼마까지 줄일 수 있어요?" hint={cutGap > 0 ? `한 달 ${formatMan(cutGap)} · 1년 ${formatMan(cutGap * 12)} 줄어요` : '지금 금액보다 적게 적어요'}>
+            <MoneyInput value={cutTo} onChange={setCutTo} />
+          </Field>
+        </div>
       ) : null}
       {!line && group.kind === 'out' ? (
         <SegmentedControl<YearMonth>

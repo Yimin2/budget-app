@@ -579,6 +579,8 @@ export interface BudgetLine {
   amount: Won;
   startMonth: YearMonth;
   endMonth: YearMonth | null;
+  /** 얼마까지 줄일 수 있는지 (2026-12). 없으면 꼭 나가는 돈. 보여 주기만 하고 예산 금액은 바꾸지 않아요 */
+  cutTo?: Won | null;
   /** 이번 달만 바꾼 금액 { '2026-12': 70000 } */
   monthAmounts: Record<YearMonth, Won>;
   order: number;

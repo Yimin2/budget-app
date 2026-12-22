@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLedger } from './_fixtures';
-import { budgetMonthPlan, firstBudgetMonth, isLineActive, lineAmount, prevMonth, transferDays } from './budgetPlan';
+import { budgetGroupView, budgetItemRows, budgetMonthPlan, firstBudgetMonth, isLineActive, lineAmount, prevMonth, transferDays } from './budgetPlan';
 import type { BudgetGroup, BudgetLine } from './types';
 
 const group = (id: string, kind: 'in' | 'out', day: number, order = 0): BudgetGroup => ({ id, name: id, icon: '', kind, day, order, deleted: false });
@@ -17,6 +17,21 @@ describe('한 달 예산표', () => {
     expect(lineAmount(l, '2026-11')).toBe(100);
     expect(lineAmount(l, '2026-12')).toBe(70);
     expect(prevMonth('2027-01')).toBe('2026-12');
+  });
+
+  it('같은 항목은 한 줄로 모으고, 줄일 수 있는 돈은 저축 묶음을 빼고 세요', () => {
+    const data = emptyLedger({
+      budgetGroups: [group('생활비', 'out', 1, 1), group('투자', 'out', 1, 2)],
+      budgetLines: [
+        line('a', '생활비', '민지', 100, { name: '보험', section: 'fixed', cutTo: 70 }),
+        line('b', '생활비', '준호', 200, { name: '보 험', section: 'fixed', cutTo: 250 }),
+        line('c', '생활비', '함께', 50, { name: '보험' }),
+        line('d', '투자', '함께', 500, { cutTo: 0 }),
+      ],
+    });
+    const rows = budgetItemRows(budgetGroupView(data, data.budgetGroups![0]!, '2026-12'));
+    expect(rows.map((r) => [r.section, r.lines.length, r.total, r.cut])).toEqual([['fixed', 2, 300, 30], ['spend', 1, 50, 0]]);
+    expect(budgetMonthPlan(data, '2026-12').cutTotal).toBe(30);
   });
 
   it('합계 · 고정비 · 남는 돈, [이체하기]는 월급날마다 고른 묶음 + 남는 돈은 저수지로', () => {
