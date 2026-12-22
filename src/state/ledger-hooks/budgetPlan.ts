@@ -88,7 +88,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         memo: input.memo.trim(),
         amount: old ? old.amount : Math.round(input.amount),
         cutTo: input.cutTo === undefined ? old?.cutTo ?? null : input.cutTo === null ? null : Math.max(0, Math.round(input.cutTo)),
-        startMonth: old ? old.startMonth : input.startMonth,
+        startMonth: old && !input.moveStart ? old.startMonth : input.startMonth,
         endMonth: old ? old.endMonth : null,
         monthAmounts: old ? old.monthAmounts : {},
         order: old ? old.order : lines.filter((l) => l.groupId === input.groupId).reduce((m, l) => Math.max(m, l.order + 1), 0),

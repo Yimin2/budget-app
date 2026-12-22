@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useState, type CSSProperties, type FormEvent } from 'react';
-import { BUDGET_TOGETHER, addMonths, budgetItemRows, lineCut, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
+import { BUDGET_TOGETHER, addMonths, budgetItemRows, lineAmount, lineCut, monthOf, upcomingLines, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
 import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
@@ -105,6 +105,8 @@ function GroupCard({
   const rows = budgetItemRows(view);
   // 이 묶음에 나오는 사람만 열로 (가계부 사람 순서, 함께는 마지막)
   const cols = [...new Set([...people, ...view.byWho.map((w) => w.who)])].filter((who) => view.byWho.some((w) => w.who === who));
+  // 다음 달부터 들어가는 항목: 이달 합계에는 없지만, 추가했는데 안 보이면 헷갈리니 표 아래에 보여요
+  const upcoming = month >= monthOf(ledger.today) ? upcomingLines(ledger.data, group.id, month) : [];
   const showSum = cols.length > 1;
   // 저축 묶음은 줄일 돈을 세지 않아요 (줄여도 저축끼리 옮기는 것이라서요)
   const saving = isSavingGroup(group);
@@ -244,7 +246,7 @@ function GroupCard({
             </Fragment>
           );
         })}
-        {view.lines.length === 0 && editing !== 'new' ? <p className={styles.muted}>아직 항목이 없어요.</p> : null}
+        {view.lines.length === 0 && upcoming.length === 0 && editing !== 'new' ? <p className={styles.muted}>아직 항목이 없어요.</p> : null}
         {editing === 'new' ? (
           <div role="row" className={styles.editRow}>
             <div role="cell">
@@ -253,6 +255,20 @@ function GroupCard({
           </div>
         ) : null}
       </div>
+      {upcoming.length > 0 ? (
+        <section className={styles.upcoming} aria-label={`${group.name} 다음에 들어갈 항목`}>
+          <h3>다음에 들어갈 항목 · {formatMonthKo(month, Number(ledger.today.slice(0, 4)))} 합계에는 없어요</h3>
+          {upcoming.map((line) =>
+            editing === line.id ? (
+              <div key={line.id} className={styles.editRow}>
+                <LineForm ledger={ledger} month={line.startMonth} group={group} people={people} salaries={salaries} line={line} amount={lineAmount(line, line.startMonth)} onDone={() => setEditing(null)} />
+              </div>
+            ) : (
+              <UpcomingRow key={line.id} ledger={ledger} month={month} line={line} people={people} onEdit={() => setEditing(line.id)} />
+            ),
+          )}
+        </section>
+      ) : null}
       {editing !== 'new' ? (
         <div>
           <Button variant="ghost" icon="plus" onClick={() => setEditing('new')}>
@@ -263,6 +279,43 @@ function GroupCard({
       </>
       )}
     </Card>
+  );
+}
+
+/** 다음 달부터 들어가는 항목 한 줄. [이번 달부터]를 누르면 보고 있는 달로 당겨요 */
+function UpcomingRow({ ledger, month, line, people, onEdit }: { ledger: ReadyLedger; month: YearMonth; line: BudgetLine; people: string[]; onEdit: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const baseYear = Number(ledger.today.slice(0, 4));
+  const amount = lineAmount(line, line.startMonth);
+  async function pull() {
+    setBusy(true);
+    try {
+      await ledger.saveBudgetLine({
+        id: line.id, groupId: line.groupId, section: line.section, name: line.name, who: line.who, due: line.due, payDay: line.payDay, memo: line.memo,
+        amount: line.amount, startMonth: month, moveStart: true,
+      });
+      toast.success(`${line.name} ${formatMonthKo(month, baseYear)}부터 넣었어요`);
+    } catch (err) {
+      toast.error(errText(err, '저장하지 못했어요'));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={styles.upcomingRow}>
+      <button type="button" className={styles.cellBtn} aria-label={`${line.name} ${line.who} ${formatMan(amount)} 고치기`} onClick={onEdit}>
+        <span>
+          {line.name}
+          <span className={styles.who} data-person={personTone(line.who, people)}>{line.who}</span>
+        </span>
+        <small className={styles.sub}>
+          {formatMonthKo(line.startMonth, baseYear)}부터 {formatMan(amount)}
+        </small>
+      </button>
+      <Button variant="secondary" loading={busy} onClick={() => void pull()} aria-label={`${line.name} ${formatMonthKo(month, baseYear)}부터 넣기`}>
+        {formatMonthKo(month, baseYear)}부터 넣기
+      </Button>
+    </div>
   );
 }
 

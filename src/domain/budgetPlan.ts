@@ -79,6 +79,17 @@ export function budgetItemRows(view: BudgetGroupView): BudgetItemRow[] {
   return [...rows.values()];
 }
 
+/**
+ * 아직 시작하지 않은 항목 (다음 달부터 넣은 항목). 매달 금액을 바꿔 이어진 줄은 이달 표에 이미 있으니 빼요
+ */
+export function upcomingLines(data: LedgerData, groupId: Id, month: YearMonth): BudgetLine[] {
+  const all = (data.budgetLines ?? []).filter((l) => l.groupId === groupId && !l.deleted);
+  const now = all.filter((l) => isLineActive(l, month));
+  return all
+    .filter((l) => l.startMonth > month && !now.some((n) => n.name === l.name && n.who === l.who))
+    .sort((a, b) => cmpMonth(a.startMonth, b.startMonth) || a.order - b.order);
+}
+
 export interface BudgetGroupView {
   group: BudgetGroup;
   lines: { line: BudgetLine; amount: Won; prev: Won | null }[];
