@@ -105,14 +105,13 @@ export function BudgetPlanScreen({ ledger }: { ledger: ReadyLedger }) {
           ]}
         />
         <div className={styles.month}>
+          {/* 자리를 늘 비워 둬서 버튼이 나타나도 달 표시가 움직이지 않아요 */}
+          <Button variant="ghost" onClick={() => setMonth(thisMonth)} style={{ visibility: month === thisMonth ? 'hidden' : 'visible' }}>
+            이번 달로
+          </Button>
           <Button variant="ghost" icon="chevron-left" aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))} />
           <strong aria-live="polite">{formatMonthKo(month, baseYear)}</strong>
           <Button variant="ghost" icon="chevron-right" aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))} />
-          {month !== thisMonth ? (
-            <Button variant="ghost" onClick={() => setMonth(thisMonth)}>
-              이번 달로
-            </Button>
-          ) : null}
         </div>
       </div>
 

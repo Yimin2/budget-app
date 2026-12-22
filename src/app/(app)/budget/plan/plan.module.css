@@ -17,7 +17,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  margin-left: auto;
   font-size: 17px;
+}
+/* '1월' · '12월' · '2027년 12월' 모두 같은 너비라 화살표가 움직이지 않아요 */
+.month strong {
+  min-width: 6.2em;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .sum {

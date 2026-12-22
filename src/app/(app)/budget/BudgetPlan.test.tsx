@@ -58,6 +58,15 @@ describe('예산 — 한 달 예산표', () => {
     expect(current(h).ledger.data!.budgetGroups!.find((g) => g.id === 'demo-bg-living')?.accounts).toEqual({ 민지: '예시은행 0099', 준호: '예시은행 000-000-000002' });
   });
 
+  it('[이번 달로]는 다른 달에서만 보이고, 누르면 이번 달로 돌아와요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    expect(screen.queryByRole('button', { name: '이번 달로' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '이전 달' }));
+    fireEvent.click(screen.getByRole('button', { name: '이번 달로' }));
+    expect(screen.queryByRole('button', { name: '이번 달로' })).toBeNull();
+  });
+
   it('[예산 정하기]: 이번 달만 바꾸면 다음 달은 그대로, 매달 바꾸면 지난달은 그대로', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);
