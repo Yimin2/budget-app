@@ -98,7 +98,7 @@ describe('홈 — 이벤트 청구', () => {
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
   });
 
-  it('[전체 고르기]는 밑(오래된 것)부터 한 번에 70만원이 넘지 않게 골라요', async () => {
+  it('[전체 고르기]는 밑(오래된 것)부터 예산의 이벤트 금액(60만)이 넘지 않게 골라요', async () => {
     const h = await renderHome();
     await addClaim(h, '가짜 큰 선물', 650_000);
     await addClaim(h, '가짜 작은 선물', 40_000);
@@ -106,9 +106,30 @@ describe('홈 — 이벤트 청구', () => {
     fireEvent.click(within(list).getByRole('button', { name: '전체 고르기' }));
     const total = Number(within(screen.getByRole('region', { name: '정산' })).getByTestId('settle-total').textContent!.replace(/[^0-9]/g, ''));
     expect(total).toBeGreaterThan(0);
-    expect(total).toBeLessThanOrEqual(700_000);
+    expect(total).toBeLessThanOrEqual(600_000);
     fireEvent.click(within(list).getByRole('button', { name: '고르기 풀기' }));
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
+  });
+
+  it('한도는 예산의 이벤트 금액이고, 예산을 고치면 같이 바뀌어요. 다 골라 보내도 막지 않아요', async () => {
+    const h = await renderHome();
+    await addClaim(h, '가짜 큰 선물', 550_000);
+    await addClaim(h, '가짜 작은 선물', 40_000);
+    const line = h.probe.ledger!.data!.budgetLines!.find((l) => l.groupId === 'demo-bg-event')!;
+    const list = screen.getByRole('region', { name: '청구할 것' });
+    const panel = () => screen.getByRole('region', { name: '정산' });
+    fireEvent.click(within(list).getByRole('button', { name: '전체 고르기' }));
+    expect(panel().textContent).toContain('이벤트 예산 600,000원까지');
+    fireEvent.click(within(list).getByRole('button', { name: '고르기 풀기' }));
+    await act(async () => {
+      await h.probe.ledger!.setBudgetLineAmount(line.id, 2_000_000, h.probe.ledger!.today.slice(0, 7), 'monthly');
+    });
+    const count = h.probe.ledger!.claims!.pending.length;
+    fireEvent.click(within(list).getByRole('button', { name: '전체 고르기' }));
+    expect(panel().textContent).toContain('이벤트 예산 2,000,000원까지');
+    expect(panel().textContent).toContain(`${count}건`);
+    fireEvent.click(within(panel()).getByRole('button', { name: '보냈어요' }));
+    await waitFor(() => expect(h.probe.ledger!.claims!.pending).toHaveLength(0));
   });
 
   it('종류를 고르면 그 종류만 보이고 골라져요. 보내면 나머지는 미지급에 남아요', async () => {

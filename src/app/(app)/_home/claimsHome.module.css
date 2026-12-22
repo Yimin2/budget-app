@@ -604,3 +604,33 @@
     display: none;
   }
 }
+/* 정산 칸 아래: 어느 돈 · [보냈어요] */
+.panelFoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* 넓은 화면: 정산 칸은 화면 높이 안에 들어오고 청구 목록만 안에서 움직여요. [보냈어요]는 늘 보여요 */
+@media (min-width: 1024px) {
+  .panel[data-open='true'] {
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+    padding-bottom: 0;
+  }
+  .panel[data-open='true'] > * {
+    flex: none;
+  }
+  .panel[data-open='true'] > .panelRows {
+    flex: 0 1 auto;
+    min-height: 132px;
+  }
+  .panelFoot {
+    position: sticky;
+    bottom: 0;
+    padding: var(--space-2) 0 var(--space-4);
+    background: var(--surface);
+  }
+  .sourceOpt {
+    padding: var(--space-2) var(--space-3);
+  }
+}

@@ -1,6 +1,6 @@
 import type { Id } from '@/domain/types';
 
-/** 전체 고르기로 한 번에 고를 수 있는 금액 (이벤트통장에서 한 번에 보낼 만큼) */
+/** 예산에 이벤트 금액이 없을 때 한 번에 고를 금액 (있으면 그 금액이 한도 — eventBudgetAmount) */
 export const CLAIM_PICK_CAP = 700_000;
 
 interface Pickable {
@@ -12,7 +12,7 @@ interface Pickable {
  * 화면 목록(최근 것이 위)의 밑에서부터, 즉 오래된 청구부터 차례로 담아요.
  * 담으면 합계가 cap 을 넘는 건은 건너뛰고 다음 건을 봐요. 이미 고른 건은 그대로 두고 그 합계부터 셈해요.
  */
-export function pickFromBottom<T extends Pickable>(list: T[], picked: ReadonlySet<Id>, pickedTotal: number, cap = CLAIM_PICK_CAP): Set<Id> {
+export function pickFromBottom<T extends Pickable>(list: T[], picked: ReadonlySet<Id>, pickedTotal: number, cap: number): Set<Id> {
   const next = new Set(picked);
   let total = pickedTotal;
   for (let i = list.length - 1; i >= 0; i--) {

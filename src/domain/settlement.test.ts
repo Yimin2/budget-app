@@ -5,7 +5,7 @@ import { claimLoanTransferId, claimMessageFor, claimTransferId, isClaimPaidFromR
 import { autoTransferId } from './ids';
 import { projectEventAccount } from './events';
 import {
-  allocateClaims, balanceWithScheduled, eventMonthUsage, eventUsageNoteText, checkSettlementSelection, isCarriedOverClaim, selectionLimitText, settleExplanation, settleRefusal, shortfallText, claimsBySource, computeSettlement, defaultSettlementSelection, expenseLoanTransferId, followLoanTransfers,
+  allocateClaims, balanceWithScheduled, eventMonthUsage, eventUsageNoteText, checkSettlementSelection, isCarriedOverClaim, selectionLimitText, settleExplanation, shortfallText, claimsBySource, computeSettlement, defaultSettlementSelection, expenseLoanTransferId, followLoanTransfers,
   loanCandidates, loanRepayId, loanStatus, planSettlement, settledReservoirEventClaims, settlementSummary, settleRoster,
 } from './settlement';
 import { usualHistory } from './usual';
@@ -465,7 +465,6 @@ describe('이벤트통장이 모자라거나 줄 수 있는 돈보다 많이 고
     const plan = planSettlement(d, s, ['n1']);
     expect(plan).toMatchObject({ settle: [], over: ['n1'], fits: false, excess: 60_000 });
     expect(selectionLimitText(s, plan, true)).toBe('이벤트통장에서 줄 수 있는 돈이 없어요 · 나머지 6만은 저수지에서 빌려 줄 수 있어요');
-    expect(settleRefusal(d, s, ['n1'])).toBe('이벤트통장에서 줄 수 있는 돈이 없어요. 60,000원은 저수지에서 빌려 지급해 주세요');
   });
 
   it('일부만 들어가면 들어가는 것만 [지급했어요], 나머지는 저수지에서 빌려서만 줄 수 있어요', () => {
@@ -480,8 +479,6 @@ describe('이벤트통장이 모자라거나 줄 수 있는 돈보다 많이 고
     expect(check).toMatchObject({ within: ['a'], over: ['b'], excess: 250_000, withinEventTotal: 100_000, fits: false });
     expect(selectionLimitText(s, check, true)).toBe('이벤트통장에서 줄 수 있는 돈은 10만이에요 · 나머지 25만은 저수지에서 빌려 줄 수 있어요');
     expect(selectionLimitText(s, check, false)).toBe('이벤트통장에서 줄 수 있는 돈은 10만이에요');
-    expect(settleRefusal(d, s, ['a'])).toBeNull();
-    expect(settleRefusal(d, s, ['a', 'b'])).toBe('이벤트통장에서 줄 수 있는 돈은 100,000원이에요. 넘는 250,000원은 저수지에서 빌려 지급해 주세요');
     // 쉬운 설명
     expect(settleExplanation(s)).toBe(
       '지갑(이벤트통장)에 20만 있어요. 밀린 돈 10만을 일정보다 먼저 돌려줘요. 이번 달 일정 10만을 빼면 더 줄 수 있는 돈은 0원이에요. 21일에 50만이 들어오면 더 줄 수 있어요.',
@@ -531,8 +528,6 @@ describe('밀린 청구를 일정보다 먼저', () => {
     const s = computeSettlement(d, TODAY);
     expect(checkSettlementSelection(d, s, ['o1', 'o2', 'n1'])).toMatchObject({ within: ['o1', 'o2', 'n1'], over: [] });
     expect(checkSettlementSelection(d, s, ['o2', 'u1'])).toMatchObject({ within: ['o2'], over: ['u1'] });
-    expect(settleRefusal(d, s, ['u1'])).not.toBeNull();
-    expect(settleRefusal(d, s, ['o1', 'o2', 'n1'])).toBeNull();
   });
 
   it('밀린 청구를 주고도 일정이 남으면 모자람 없이 더 줄 수 있어요', () => {

@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import {
   claimTransferId, claimLoanTransferId, claimLoanMemo,
-  isReservoirEventExpense, computeSettlement, settleRefusal, expenseLoanTransferId, loanCandidates as loanCandidatesDomain, loanRepayId,
+  isReservoirEventExpense, expenseLoanTransferId, loanCandidates as loanCandidatesDomain, loanRepayId,
   monthOf, pendingClaims, 
 } from '@/domain';
 import type { Expense, Id, Transfer } from '@/domain/types';
@@ -22,10 +22,7 @@ export function useClaimActions(ctx: ExpenseActionsCtx) {
       const ids = new Set(expenseIds);
       const due = pendingClaims(d, todayRef.current).filter((c) => ids.has(c.expense.id));
       if (due.length === 0) return;
-      // 이벤트통장에서 바로 주는 몫은 지급할 수 있는 돈 안에서만 (넘는 것은 [저수지에서 빌려 지급]으로)
-      const current = computeSettlement(d, todayRef.current);
-      const refusal = settleRefusal(d, current, due.map((c) => c.expense.id));
-      if (refusal) throw new Error(refusal);
+      // 통장 잔액은 앱이 모르니 금액으로 막지 않아요 (PLAN 0장: 보냈는지는 사람이 체크)
       const s = stamp();
       const day = date ?? todayRef.current;
       const rows: Transfer[] = due.map((c) => {
