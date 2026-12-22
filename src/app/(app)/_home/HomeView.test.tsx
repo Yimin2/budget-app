@@ -111,7 +111,34 @@ describe('홈 — 이벤트 청구', () => {
     expect(screen.queryByRole('region', { name: '고른 청구' })).toBeNull();
   });
 
-  it('[저수지에서 빌려 지급]: 지급 완료로 넘어가고 저수지에 갚을 돈 줄에 쌓여요', async () => {
+  it('종류를 고르면 그 종류만 보이고 골라져요. 보내면 나머지는 미지급에 남아요', async () => {
+    const h = await renderHome();
+    const ledger = h.probe.ledger!;
+    const event = ledger.accountByRole('event')!;
+    const me = ledger.spenders.find((s) => s.key === ledger.mySpenderKey) ?? ledger.spenders[0]!;
+    await act(async () => {
+      await ledger.addTrip({ name: '가짜 섬', startDate: '2026-12-01', endDate: '2026-12-03', budget: 500_000, items: {}, memo: '' });
+    });
+    const trip = h.probe.ledger!.data!.trips.find((t) => t.name === '가짜 섬')!;
+    await act(async () => {
+      await h.probe.ledger!.addExpense({ date: '2026-11-18', amount: 90_000, accountId: event.id, categoryId: null, memo: '가짜 배표', paidBy: me.name, tripId: trip.id });
+    });
+    await addClaim(h, '가짜 케이크', 35_000);
+    const kinds = screen.getByRole('group', { name: '무엇에 쓴 돈' });
+    fireEvent.click(within(kinds).getByRole('button', { name: /가짜 섬/ }));
+    const list = screen.getByRole('region', { name: '청구할 것' });
+    expect(within(list).getAllByTestId('claim-row')).toHaveLength(1);
+    const panel = screen.getByRole('region', { name: '정산' });
+    expect(within(panel).getByTestId('settle-total').textContent).toBe(formatWon(90_000));
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '보냈어요' }));
+    });
+    await waitFor(() => expect(within(list).getByText('가짜 케이크')).toBeTruthy());
+    expect(within(list).queryByText('가짜 배표')).toBeNull();
+    expect(within(kinds).queryByRole('button', { name: /가짜 섬/ })).toBeNull();
+  });
+
+  it('저수지를 고르고 보내면 지급 완료로 넘어가고 저수지에 갚을 돈 줄에 쌓여요', async () => {
     const h = await renderHome();
     expect(h.probe.ledger!.settlement?.reservoirAccountId).toBeTruthy();
     const payer = await addClaim(h, '가짜 축의금', 50_000);
@@ -121,7 +148,10 @@ describe('홈 — 이벤트 청구', () => {
     // 통장 잔액은 앱이 모르니 '얼마 모자라요' 안내도 없어요
     expect(panel.textContent).not.toContain('모자라');
     await act(async () => {
-      fireEvent.click(within(panel).getByRole('button', { name: '저수지에서 빌려 지급' }));
+      fireEvent.click(within(panel).getByRole('radio', { name: '저수지에서 보내기' }));
+    });
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '저수지 돈으로 보냈어요' }));
     });
     await waitFor(() => expect(within(panel).getByRole('status').textContent).toContain('저수지에서 빌림'));
     const line = await screen.findByRole('region', { name: '저수지에 갚을 돈' });

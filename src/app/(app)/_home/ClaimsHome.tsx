@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { claimTransferId, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
+import { claimTransferId, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Avatar, Button, Chip, ChipGroup, EmptyState, Money, SegmentedControl, cx, useToast } from '@/ui';
@@ -33,6 +33,22 @@ function claimTag(data: LedgerData, e: Expense): string {
   return data.categories.find((c) => c.id === e.categoryId)?.name ?? '';
 }
 
+/** 종류로 고르기: 여행은 여행마다 따로, 나머지는 카테고리 (없으면 기타) */
+function claimKind(data: LedgerData, e: Expense): { key: string; label: string; trip: boolean } {
+  const trip = e.tripId ? data.trips.find((x) => x.id === e.tripId) : undefined;
+  if (trip) return { key: `trip:${trip.id}`, label: `✈ ${trip.name}`, trip: true };
+  const label = data.categories.find((c) => c.id === e.categoryId)?.name || '기타';
+  return { key: `cat:${label}`, label, trip: false };
+}
+
+interface KindSum {
+  key: string;
+  label: string;
+  trip: boolean;
+  count: number;
+  total: number;
+}
+
 const byDateDesc = (a: { date: ISODate }, b: { date: ISODate }) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
 /** 보낸 묶음: 같은 날 같은 사람에게 보낸 청구 */
@@ -49,7 +65,8 @@ type Tab = 'open' | 'paid';
 /**
  * 홈 '/' = 이벤트 청구 (PLAN 0장, 2026-12-13 시안). 앱의 중심이에요.
  * 맨 위: 이벤트통장에서 줄 돈 합계 + 사람 카드 → 사람 카드를 누르면 정산 칸(넓은 화면은 오른쪽, 폰은 카드 아래)이 열리고
- * 그 사람 청구를 오래된 것부터 한 번에 70만원까지 골라 둬요 → [은행 앱에서 보내고 [보냈어요].
+ * 그 사람 청구를 오래된 것부터 한 번에 70만원까지 골라 둬요 → 은행 앱에서 보내고 [보냈어요].
+ * 표 위의 종류(여행 · 카테고리)를 누르면 그 종류만 골라 보내요. 저수지 돈으로 보냈으면 정산 칸에서 [저수지]를 골라요.
  * 아래: [미지급 · 지급 완료] 두 칸. 미지급은 달별 표(고르기 · 전체 고르기), 지급 완료는 보낸 날 · 사람별 묶음([통째로 취소] · 줄마다 [취소]).
  * 이벤트통장 잔액은 앱이 계산하지 않아요. 보냈는지는 우리가 보고 체크해요
  */
@@ -91,7 +108,27 @@ export function ClaimsHome() {
   // 낸 사람 거르기 · 달별로 묶기 (최근 달부터)
   const [person, setPerson] = useState<string | null>(null);
   const payers = useMemo(() => [...new Set(pending.map((c) => c.payer))].sort(), [pending]);
-  const visible = person ? pending.filter((c) => c.payer === person) : pending;
+  const ofPerson = useMemo(() => (person ? pending.filter((c) => c.payer === person) : pending), [pending, person]);
+  // 종류(여행 · 카테고리) 거르기: 여행 먼저, 그다음 금액이 큰 것부터
+  const [kind, setKind] = useState<string | null>(null);
+  const kinds = useMemo<KindSum[]>(() => {
+    const map = new Map<string, KindSum>();
+    for (const c of ofPerson) {
+      const k = claimKind(data, c.expense);
+      const g = map.get(k.key) ?? { ...k, count: 0, total: 0 };
+      g.count += 1;
+      g.total += c.amount;
+      map.set(k.key, g);
+    }
+    return [...map.values()].sort((a, b) => Number(b.trip) - Number(a.trip) || b.total - a.total);
+  }, [data, ofPerson]);
+  /** 다 보내서 없어진 종류면 전체로 */
+  const activeKind = kinds.find((k) => k.key === kind) ?? null;
+  const activeKey = activeKind?.key ?? null;
+  const visible = useMemo(
+    () => (activeKey ? ofPerson.filter((c) => claimKind(data, c.expense).key === activeKey) : ofPerson),
+    [data, ofPerson, activeKey],
+  );
   const months = useMemo(() => {
     const out: { month: YearMonth; total: number; claims: PendingClaim[] }[] = [];
     for (const c of visible) {
@@ -109,6 +146,8 @@ export function ClaimsHome() {
   const [picked, setPicked] = useState<Set<Id>>(() => new Set());
   /** 사람 카드로 연 정산 칸 (그 사람 청구를 모두 보여 주고 체크로 넣고 빼요) */
   const [settling, setSettling] = useState<string | null>(null);
+  /** 어느 돈으로 보냈는지 (저수지면 '저수지에 갚을 돈'에 쌓여요). 보내거나 닫으면 이벤트통장으로 돌아가요 */
+  const [source, setSource] = useState<'event' | 'reservoir'>('event');
   /** 방금 보낸 것 (정산 칸에 '✓ ○○에게 ○원 보냈어요') */
   const [sent, setSent] = useState<{ text: string } | null>(null);
   const pickMany = (ids: Id[], on: boolean) => {
@@ -140,6 +179,7 @@ export function ClaimsHome() {
       return;
     }
     setSettling(name);
+    setKind(null);
     setTab('open');
     pickBottomUp(
       pending.filter((c) => c.payer === name),
@@ -147,8 +187,23 @@ export function ClaimsHome() {
       0,
     );
   };
+  /** 종류 · 낸 사람 고르기: 그 종류만 보이고, 오래된 것부터 한 번에 보낼 만큼 골라 둬요 */
+  const choose = (nextKind: string | null, nextPerson: string | null) => {
+    const mine = pending.filter((c) => !nextPerson || c.payer === nextPerson);
+    const list = nextKind ? mine.filter((c) => claimKind(data, c.expense).key === nextKind) : [];
+    const next = pickFromBottom(list, new Set(), 0);
+    setPerson(nextPerson);
+    setKind(list.length > 0 ? nextKind : null);
+    setSettling(null);
+    setSent(null);
+    setPicked(next);
+    if (next.size < list.length) {
+      toast.show(`한 번에 ${formatWon(CLAIM_PICK_CAP)}까지라 ${list.length}건 중 ${next.size}건을 골랐어요`);
+    }
+  };
   const closePanel = () => {
     setSettling(null);
+    setSource('event');
     setPicked(new Set());
     setSent(null);
   };
@@ -167,6 +222,7 @@ export function ClaimsHome() {
         await ledger.settleClaims(ids, ledger.today);
         setPicked(new Set());
         setSettling(null);
+        setSource('event');
         setSent({ text });
       },
       () => ledger.unsettleClaims(ids),
@@ -197,6 +253,7 @@ export function ClaimsHome() {
         if (plain.length > 0) await ledger.settleClaims(plain, ledger.today);
         setPicked(new Set());
         setSettling(null);
+        setSource('event');
         setSent({ text });
       },
       async () => {
@@ -207,6 +264,10 @@ export function ClaimsHome() {
       text,
     );
   };
+  const fromReservoir = hasReservoir && source === 'reservoir';
+  const pay = fromReservoir ? borrowPay : send;
+  const paying = busy === 'send' || busy === 'borrow';
+  const payLabel = fromReservoir ? '저수지 돈으로 보냈어요' : '보냈어요';
   const unsettle = (items: Expense[], message: string) =>
     void run(
       `undo:${items[0]?.id ?? ''}`,
@@ -242,7 +303,10 @@ export function ClaimsHome() {
               <strong className={styles.sumAmt} data-testid="settle-total">
                 {formatWon(chosenTotal)}
               </strong>
-              <span className={styles.small}>{chosen.length}건 · 오래된 것부터</span>
+              <span className={styles.small}>
+                {activeKind && !settling ? `${activeKind.label} · ` : ''}
+                {chosen.length}건 · 오래된 것부터
+              </span>
             </div>
             <span className={cx(styles.cap, overCap && styles.capOver)}>
               {overCap ? `${formatWon(CLAIM_PICK_CAP)}이 넘어요` : `한 번에 ${formatWon(CLAIM_PICK_CAP)}까지`}
@@ -274,21 +338,36 @@ export function ClaimsHome() {
               );
             })}
           </ul>
-          <div className={styles.panelActions}>
-            {hasReservoir ? (
-              <Button variant="outline" loading={busy === 'borrow'} disabled={chosen.length === 0 || !!busy} onClick={borrowPay}>
-                저수지에서 빌려 지급
-              </Button>
-            ) : null}
-            <Button icon="check" loading={busy === 'send'} disabled={chosen.length === 0 || !!busy} onClick={send}>
-              보냈어요
-            </Button>
-          </div>
-          <p className={styles.small}>
-            {hasReservoir
-              ? '이벤트통장 돈으로 보냈으면 [보냈어요], 저수지 돈으로 보냈으면 [저수지에서 빌려 지급]을 눌러요. 빌린 돈은 \'저수지에 갚을 돈\'에 쌓여요'
-              : '은행 앱에서 보내고 [보냈어요]를 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요'}
-          </p>
+          {hasReservoir ? (
+            <fieldset className={styles.source}>
+              <legend>어느 돈으로 보내요?</legend>
+              {(
+                [
+                  ['event', '이벤트통장', '그냥 지급해요'],
+                  ['reservoir', '저수지', '갚을 돈에 쌓여요'],
+                ] as const
+              ).map(([value, name, hint]) => (
+                <label key={value} className={styles.sourceOpt}>
+                  <input
+                    type="radio"
+                    name="claim-source"
+                    checked={source === value}
+                    disabled={!!busy}
+                    onChange={() => setSource(value)}
+                    aria-label={`${name}에서 보내기`}
+                  />
+                  <span>
+                    <strong>{name}</strong>
+                    <span className={styles.small}>{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+          <Button block icon="check" loading={paying} disabled={chosen.length === 0 || !!busy} onClick={pay}>
+            {payLabel}
+          </Button>
+          <p className={styles.small}>은행 앱에서 보낸 다음 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요</p>
         </>
       ) : sent ? null : (
         <p className={styles.panelEmpty}>사람 카드를 누르거나 표에서 청구를 고르면 여기서 정산해요</p>
@@ -370,17 +449,33 @@ export function ClaimsHome() {
             />
             {payers.length > 1 ? (
               <ChipGroup label="낸 사람">
-                <Chip selected={person === null} onClick={() => setPerson(null)}>
+                <Chip selected={person === null} onClick={() => (activeKey ? choose(activeKey, null) : setPerson(null))}>
                   전체
                 </Chip>
                 {payers.map((n) => (
-                  <Chip key={n} selected={person === n} onClick={() => setPerson(n)}>
+                  <Chip key={n} selected={person === n} onClick={() => (activeKey ? choose(activeKey, n) : setPerson(n))}>
                     {n}
                   </Chip>
                 ))}
               </ChipGroup>
             ) : null}
           </div>
+
+          {tab === 'open' && kinds.length > 1 ? (
+            <ChipGroup label="무엇에 쓴 돈">
+              <Chip selected={activeKey === null} onClick={() => choose(null, person)}>
+                전체
+              </Chip>
+              {kinds.map((k) => (
+                <Chip key={k.key} selected={activeKey === k.key} onClick={() => choose(k.key, settling ?? person)}>
+                  {k.label}{' '}
+                  <span className={styles.kindSum}>
+                    {k.count}건 · {formatMan(k.total)}
+                  </span>
+                </Chip>
+              ))}
+            </ChipGroup>
+          ) : null}
 
           {tab === 'open' ? (
             <section className={styles.list} aria-label="청구할 것">
@@ -529,9 +624,12 @@ export function ClaimsHome() {
                 <strong>
                   {chosen.length}건 · {formatWon(chosenTotal)}
                 </strong>
-                <span>{chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}</span>
+                <span>
+                  {fromReservoir ? '저수지 돈 · ' : ''}
+                  {chosenPeople.length === 1 ? `${chosenPeople[0]!.name}에게` : chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}
+                </span>
               </div>
-              <Button icon="check" loading={busy === 'send'} disabled={!!busy} onClick={send}>
+              <Button icon="check" loading={paying} disabled={!!busy} onClick={pay} aria-label={payLabel}>
                 보냈어요
               </Button>
             </div>
