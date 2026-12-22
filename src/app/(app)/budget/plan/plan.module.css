@@ -365,10 +365,11 @@
   color: var(--text-muted);
 }
 .editRow {
-  padding: var(--space-3) var(--space-2);
-  background: var(--primary-subtle);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 2px solid var(--primary);
   border-radius: var(--radius-md);
-  margin: var(--space-1) 0;
+  margin: var(--space-2) 0;
 }
 @media (max-width: 767px) {
   /* 폰: 줄일 돈은 사람 칸의 초록 표시로만 보여요 */
@@ -581,17 +582,13 @@
     font-size: 0;
   }
 }
-/* 파란 고치기 칸 안에서도 고른 칩이 보이게 테두리를 둬요 */
-.editRow :global(.chip[aria-pressed='true']) {
-  border-color: var(--primary);
-}
 /* 다음 달부터 들어가는 항목 */
 .upcoming {
   padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
 }
-.upcoming h3 {
+.upcoming > h3 {
   margin: 0 0 var(--space-1);
   font-size: 13px;
   font-weight: 700;
@@ -620,4 +617,50 @@
   text-align: left;
   flex: 1;
   min-width: 0;
+}
+/* 고치는 칸: 제목 · 입력 · 고르기 묶음(넓으면 나란히) · 버튼 */
+.formTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+.opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.optLabel {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tiny {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+  font-size: 14px;
+}
+.editRow .formActions {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 767px) {
+  .editRow {
+    padding: var(--space-3);
+  }
+  .editRow .formActions :global(.btn.ghost) {
+    padding-inline: var(--space-3);
+  }
 }

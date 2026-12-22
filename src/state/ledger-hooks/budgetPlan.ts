@@ -135,6 +135,11 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     [requireData, save],
   );
 
+  const restoreBudgetLine = useCallback<LedgerApi['restoreBudgetLine']>(
+    async (line) => save('budgetLines', [line], '되돌리지 못했어요'),
+    [save],
+  );
+
   const setBudgetAccount = useCallback<LedgerApi['setBudgetAccount']>(
     async (groupId, who, text) => {
       const group = (requireData().data.budgetGroups ?? []).find((g) => g.id === groupId);
@@ -155,5 +160,5 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     [nowIso, save],
   );
 
-  return { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, setBudgetAccount, setBudgetSent };
+  return { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, restoreBudgetLine, setBudgetAccount, setBudgetSent };
 }

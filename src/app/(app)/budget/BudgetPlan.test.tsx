@@ -123,12 +123,20 @@ describe('예산 — 한 달 예산표', () => {
     fireEvent.click(within(event).getByRole('button', { name: '매달 적립 함께 60만 고치기' }));
     const f2 = within(event).getByRole('form', { name: '매달 적립 고치기' });
     fireEvent.click(within(f2).getByRole('button', { name: '지우기' }));
-    fireEvent.click(within(f2).getByRole('button', { name: '정말 지우기' }));
     await screen.findByText(/매달 적립 지웠어요/);
     const month = monthOf(current(h).ledger.today);
     const ev = (m: string) => budgetMonthPlan(current(h).ledger.data!, m).outs.find((g) => g.group.id === 'demo-bg-event')!.total;
     expect(ev(month)).toBe(200_000);
     expect(ev(addMonths(month, -1))).toBe(600_000);
+    // 잘못 지웠으면 알림의 [되돌리기]
+    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(ev(month)).toBe(800_000));
+
+    fireEvent.click(screen.getByRole('button', { name: '이벤트 묶음 고치기' }));
+    fireEvent.click(screen.getByRole('button', { name: '묶음 지우기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /이벤트/ })).toBeNull());
+    fireEvent.click(screen.getAllByRole('button', { name: '되돌리기' }).at(-1)!);
+    await waitFor(() => expect(ev(month)).toBe(800_000));
   });
 
   it('[예산 정하기]: 같은 항목은 한 줄에 사람마다 한 칸, 이름을 누르면 누구 것을 고칠지 골라요', async () => {
@@ -176,7 +184,9 @@ describe('예산 — 한 달 예산표', () => {
     fireEvent.click(within(living).getByRole('button', { name: '항목 추가' }));
     const form = within(living).getByRole('form', { name: '생활비에 항목 추가' });
     fireEvent.change(within(form).getByLabelText('항목'), { target: { value: '구독료' } });
-    fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '30000' } });
+    fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '3' } });
+    // 3 이라고 적으면 3원인지 3만원인지 물어요
+    fireEvent.click(within(form).getByRole('button', { name: '3만원으로 바꾸기' }));
     fireEvent.click(within(form).getAllByRole('radio')[1]!);
     fireEvent.click(within(form).getByRole('button', { name: '저장' }));
     const next = await within(living).findByRole('region', { name: '생활비 다음에 들어갈 항목' });
