@@ -291,9 +291,12 @@
   flex-direction: column;
   justify-content: center;
   align-items: inherit;
-  width: 100%;
+  /* 글씨 자리는 그대로 두고 누르는 칸만 양옆으로 넓혀요 (올렸을 때 글씨가 끝에 붙지 않게) */
+  --pad: 10px;
+  width: calc(100% + 2 * var(--pad));
+  margin-inline: calc(-1 * var(--pad));
   min-height: 44px;
-  padding: 4px 0;
+  padding: 4px var(--pad);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -301,6 +304,11 @@
   font: inherit;
   text-align: inherit;
   cursor: pointer;
+}
+/* 금액 칸은 왼쪽 사람 금액을 덮지 않게 오른쪽으로만 넓혀요 */
+.r .cellBtn {
+  width: calc(100% + var(--pad));
+  margin-left: 0;
 }
 @media (hover: hover) {
   .cellBtn:hover {
@@ -376,6 +384,9 @@
   .tr {
     gap: var(--space-1);
     padding-inline: var(--space-1);
+  }
+  .cellBtn {
+    --pad: 4px;
   }
   .tr .who {
     padding-inline: 6px;
@@ -613,6 +624,8 @@
   flex: none;
 }
 .upcomingRow .cellBtn {
+  width: auto;
+  margin-right: 0;
   align-items: flex-start;
   text-align: left;
   flex: 1;
