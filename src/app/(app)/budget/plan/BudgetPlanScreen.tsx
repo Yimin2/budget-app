@@ -33,6 +33,7 @@ function RatioCard({ plan }: { plan: BudgetPlanView }) {
             className={styles.ratioSeg}
             data-kind={s.saving ? 'save' : 'spend'}
             data-shade={i % 3}
+            data-narrow={s.pct < 20 ? '' : undefined}
             style={{ flexGrow: s.amount }}
             title={`${s.group.name} ${formatMan(s.amount)} · ${pctText(s.pct)}`}
           >

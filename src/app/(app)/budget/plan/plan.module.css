@@ -456,3 +456,43 @@
   background: rgba(16, 185, 129, 0.14);
   color: #047857;
 }
+
+/* 이체하기: 받는 통장 (은행 · 계좌번호) */
+.account {
+  display: block;
+  max-width: calc(100% - 22px - var(--space-3));
+  min-height: 32px;
+  margin-left: calc(22px + var(--space-3));
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.account:hover {
+  text-decoration: underline;
+}
+.accountEmpty {
+  color: var(--primary-text);
+}
+.accountForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-1) 0 var(--space-2) calc(22px + var(--space-3));
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+/* 휴대폰: 좁은 칸은 글자가 잘리므로 색만 보여요 (퍼센트는 묶음 카드에 있어요) */
+@media (max-width: 640px) {
+  .ratioSeg[data-narrow] {
+    font-size: 0;
+  }
+}

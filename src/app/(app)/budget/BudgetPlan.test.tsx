@@ -33,6 +33,31 @@ describe('예산 — 한 달 예산표', () => {
     expect(within(day21).getByText('이 중 고정비 23만 · 쓸 수 있는 돈 20만')).toBeTruthy();
   });
 
+  it('[이체하기]: 받는 통장을 누르면 고치고, 묶음을 고쳐도 남아요. 저수지는 두 월급날에 같이 나와요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    const day21 = screen.getByRole('region', { name: /^21일\s*민지 월급날/ });
+    const day25 = screen.getByRole('region', { name: /^25일\s*준호 월급날/ });
+    fireEvent.click(within(day21).getByRole('button', { name: '생활비 민지 받는 통장 예시은행 000-000-000001 고치기' }));
+    const form = within(day21).getByRole('form', { name: '생활비 민지 받는 통장' });
+    fireEvent.change(within(form).getByLabelText('은행 · 계좌번호'), { target: { value: ' 예시은행 0099 ' } });
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    await within(day21).findByText('예시은행 0099');
+    expect(within(day21).getByText('예시은행 000-000-000002')).toBeTruthy();
+
+    fireEvent.click(within(day25).getByRole('button', { name: /^저수지 남는 돈 받는 통장/ }));
+    const f2 = within(day25).getByRole('form', { name: '저수지 남는 돈 받는 통장' });
+    fireEvent.change(within(f2).getByLabelText('은행 · 계좌번호'), { target: { value: '예시증권 77' } });
+    fireEvent.click(within(f2).getByRole('button', { name: '저장' }));
+    await within(day21).findByText('예시증권 77');
+
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    fireEvent.click(screen.getByRole('button', { name: '생활비 묶음 고치기' }));
+    fireEvent.click(within(screen.getByRole('form', { name: '생활비 묶음 고치기' })).getByRole('button', { name: '저장' }));
+    await screen.findByText('묶음을 고쳤어요');
+    expect(current(h).ledger.data!.budgetGroups!.find((g) => g.id === 'demo-bg-living')?.accounts).toEqual({ 민지: '예시은행 0099', 준호: '예시은행 000-000-000002' });
+  });
+
   it('[예산 정하기]: 이번 달만 바꾸면 다음 달은 그대로, 매달 바꾸면 지난달은 그대로', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);

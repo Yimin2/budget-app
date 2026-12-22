@@ -554,6 +554,8 @@ export interface BudgetGroup {
   remainder?: boolean;
   /** 저축 묶음인지 (true 저축 · false 지출 · 비어 있으면 이름으로: 저수지 · 투자 · 저축 · 적금 · 청약은 저축) */
   saving?: boolean | null;
+  /** 받는 통장 (자유 글: '○○은행 계좌번호'). 키는 사람 이름 · '함께', 나누지 않는 묶음과 남는 돈은 '' */
+  accounts?: Record<string, string>;
   order: number;
   deleted: boolean;
 }
