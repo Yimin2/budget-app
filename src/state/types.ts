@@ -286,6 +286,8 @@ export interface LedgerApi {
     id?: Id; groupId: Id; section: BudgetLine['section']; name: string; who: string; due: string; payDay?: number | null; memo: string; amount: Won; startMonth: YearMonth;
     /** 얼마까지 줄일 수 있는지 (null = 꼭 나가요, 안 넘기면 그대로) */
     cutTo?: Won | null;
+    /** 고칠 때: 아직 시작하지 않은 항목의 시작 달을 startMonth 로 옮겨요 */
+    moveStart?: boolean;
   }): Promise<BudgetLine>;
   /** 예산 항목 금액: month = 이번 달만, monthly = 그 달부터 매달 */
   setBudgetLineAmount(lineId: Id, amount: Won, month: YearMonth, mode: 'month' | 'monthly'): Promise<void>;

@@ -585,3 +585,39 @@
 .editRow :global(.chip[aria-pressed='true']) {
   border-color: var(--primary);
 }
+/* 다음 달부터 들어가는 항목 */
+.upcoming {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.upcoming h3 {
+  margin: 0 0 var(--space-1);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.upcomingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+}
+.upcomingRow .who {
+  background: var(--surface);
+}
+.upcomingRow .who[data-person='0'] {
+  background: var(--person-0-bg);
+}
+.upcomingRow .who[data-person='1'] {
+  background: var(--person-1-bg);
+}
+.upcomingRow > :last-child {
+  flex: none;
+}
+.upcomingRow .cellBtn {
+  align-items: flex-start;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}

@@ -168,6 +168,27 @@ describe('예산 — 한 달 예산표', () => {
     expect(plan.outs.find((g) => g.group.id === 'demo-bg-living')!.total).toBe(1_680_000);
   });
 
+  it('[예산 정하기]: 다음 달부터 들어가는 항목도 표 아래에 바로 보이고, 이번 달로 당길 수 있어요', async () => {
+    const h = renderApp(<BudgetPage />, { couple: true });
+    await startDemo(h);
+    fireEvent.click(screen.getByRole('radio', { name: '예산 정하기' }));
+    const living = screen.getByRole('region', { name: /생활비/ });
+    fireEvent.click(within(living).getByRole('button', { name: '항목 추가' }));
+    const form = within(living).getByRole('form', { name: '생활비에 항목 추가' });
+    fireEvent.change(within(form).getByLabelText('항목'), { target: { value: '구독료' } });
+    fireEvent.change(within(form).getByLabelText('금액'), { target: { value: '30000' } });
+    fireEvent.click(within(form).getAllByRole('radio')[1]!);
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+    const next = await within(living).findByRole('region', { name: '생활비 다음에 들어갈 항목' });
+    expect(next.textContent).toContain('구독료');
+    const total = () => budgetMonthPlan(current(h).ledger.data!, monthOf(current(h).ledger.today)).outs.find((g) => g.group.id === 'demo-bg-living')!.total;
+    expect(total()).toBe(1_680_000);
+    fireEvent.click(within(next).getByRole('button', { name: /^구독료 .*부터 넣기$/ }));
+    await waitFor(() => expect(total()).toBe(1_710_000));
+    expect(within(living).queryByRole('region', { name: '생활비 다음에 들어갈 항목' })).toBeNull();
+    expect(within(living).getByRole('table').textContent).toContain('구독료');
+  });
+
   it('묶음이 없으면 [예산표 만들기]로 기본 묶음을 만들어요', async () => {
     const h = renderApp(<BudgetPage />);
     await startDemo(h);
