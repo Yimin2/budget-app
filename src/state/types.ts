@@ -284,6 +284,8 @@ export interface LedgerApi {
   /** 예산 항목 추가 · 고치기 (고칠 때 금액은 setBudgetLineAmount 로) */
   saveBudgetLine(input: {
     id?: Id; groupId: Id; section: BudgetLine['section']; name: string; who: string; due: string; payDay?: number | null; memo: string; amount: Won; startMonth: YearMonth;
+    /** 얼마까지 줄일 수 있는지 (null = 꼭 나가요, 안 넘기면 그대로) */
+    cutTo?: Won | null;
   }): Promise<BudgetLine>;
   /** 예산 항목 금액: month = 이번 달만, monthly = 그 달부터 매달 */
   setBudgetLineAmount(lineId: Id, amount: Won, month: YearMonth, mode: 'month' | 'monthly'): Promise<void>;

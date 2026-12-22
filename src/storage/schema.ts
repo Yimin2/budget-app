@@ -765,6 +765,8 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('id', 'id', str), c('groupId', '묶음', str), c('section', '구분', budgetSection), c('name', '항목', str, ['이름']),
       c('who', '누구', str), c('due', '나가는날', str), c('payDay', '들어오는날', optInt), c('memo', '메모', str), c('amount', '금액', int),
       c('startMonth', '시작월', month), c('endMonth', '종료월', optMonth), c('monthAmounts', '이번달만', monthAmounts),
+      // 얼마까지 줄일 수 있는지. 나중에 더한 열이라 빈 칸 = 꼭 나가는 돈
+      c('cutTo', '줄일수있는금액', optInt),
       c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },

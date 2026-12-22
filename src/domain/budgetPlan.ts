@@ -50,6 +50,35 @@ export function prevMonth(month: YearMonth): YearMonth {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+/** 더 줄일 수 있는 돈: 그달 금액 - 줄일 수 있는 금액 (꼭 나가는 돈이거나 이미 그만큼 줄였으면 0) */
+export function lineCut(line: BudgetLine, amount: Won): Won {
+  return typeof line.cutTo === 'number' ? Math.max(0, amount - line.cutTo) : 0;
+}
+
+/** 표 한 줄: 구분과 이름이 같은 항목을 사람 상관없이 모아요 */
+export interface BudgetItemRow {
+  key: string;
+  section: BudgetLine['section'];
+  name: string;
+  lines: BudgetGroupView['lines'];
+  total: Won;
+  cut: Won;
+}
+
+/** 같은 항목(통신비 민지 · 통신비 준호)을 한 줄로 (처음 나온 순서, 띄어쓰기만 다른 이름은 같은 항목) */
+export function budgetItemRows(view: BudgetGroupView): BudgetItemRow[] {
+  const rows = new Map<string, BudgetItemRow>();
+  for (const l of view.lines) {
+    const key = `${l.line.section}:${l.line.name.replace(/\s+/g, '')}`;
+    const row = rows.get(key) ?? { key, section: l.line.section, name: l.line.name, lines: [], total: 0, cut: 0 };
+    row.lines.push(l);
+    row.total += l.amount;
+    row.cut += lineCut(l.line, l.amount);
+    rows.set(key, row);
+  }
+  return [...rows.values()];
+}
+
 export interface BudgetGroupView {
   group: BudgetGroup;
   lines: { line: BudgetLine; amount: Won; prev: Won | null }[];
@@ -83,6 +112,8 @@ export interface BudgetPlanView {
   incomeTotal: Won;
   outTotal: Won;
   fixedTotal: Won;
+  /** 더 줄일 수 있는 돈 합 (저축 묶음은 빼요) */
+  cutTotal: Won;
   /** 들어오는 돈 - 보낼 돈 (남는 돈 받는 묶음으로 가는 돈. 음수면 정한 예산이 월급보다 많아요) */
   left: Won;
   /** 남는 돈 받는 묶음 (없으면 null) */
@@ -152,8 +183,9 @@ export function budgetMonthPlan(data: LedgerData, month: YearMonth): BudgetPlanV
   });
   const saveTotal = shares.filter((s) => s.saving).reduce((s, x) => s + x.amount, 0);
   const spendTotal = shares.filter((s) => !s.saving).reduce((s, x) => s + x.amount, 0);
+  const cutTotal = outs.filter((g) => !isSavingGroup(g.group)).reduce((s, g) => s + g.lines.reduce((t, l) => t + lineCut(l.line, l.amount), 0), 0);
   return {
-    month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left, remainder, shares, spendTotal, saveTotal,
+    cutTotal, month, incomes, outs, incomeTotal, outTotal, fixedTotal: outs.reduce((s, g) => s + g.fixedTotal, 0), left, remainder, shares, spendTotal, saveTotal,
   };
 }
 

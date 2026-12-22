@@ -246,15 +246,17 @@
 }
 .tr {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) repeat(var(--n, 1), minmax(0, 1fr));
   gap: var(--space-2);
   align-items: center;
-  padding: 9px var(--space-2);
+  padding: 2px var(--space-2);
   border-bottom: 1px solid var(--border);
   font-size: 14px;
   text-align: left;
 }
-.th {
+
+.tr.th {
+  padding-block: 9px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -265,27 +267,94 @@
   align-items: flex-end;
   font-variant-numeric: tabular-nums;
 }
-.rowBtn {
+.table {
+  --n: var(--cols);
+}
+.table[data-sum] {
+  --n: calc(var(--cols) + 1);
+}
+.table[data-cut] {
+  --n: calc(var(--cols) + 1);
+}
+.table[data-sum][data-cut] {
+  --n: calc(var(--cols) + 2);
+}
+.tr .who {
+  margin-left: 0;
+}
+.tr[data-open] {
+  border-bottom-color: transparent;
+}
+/* 칸마다 누르면 고쳐요 */
+.cellBtn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: inherit;
   width: 100%;
-  border-left: 0;
-  border-right: 0;
-  border-top: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
+  text-align: inherit;
   cursor: pointer;
 }
 @media (hover: hover) {
-  .rowBtn:hover {
+  .cellBtn:hover {
     background: var(--surface-subtle);
   }
+}
+.sub {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.none {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+.good {
+  color: var(--success-text);
+}
+.cut {
+  margin-top: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--success-border);
+  border-radius: 7px;
+  background: var(--success-subtle);
+  color: var(--success-text);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pickLine {
+  margin-bottom: var(--space-3);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.cutCard h2 {
+  font-weight: 400;
+}
+.cutCard > strong {
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--success-text);
+}
+.cutCard b {
+  color: var(--success-text);
 }
 .name {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 .only {
-  font-style: normal;
+  font-size: 11px;
   color: var(--primary);
 }
 .grp {
@@ -302,28 +371,22 @@
   margin: var(--space-1) 0;
 }
 @media (max-width: 767px) {
-  /* 한 줄: 이름 · 누구 · 나가는 날 ........ 금액 */
+  /* 폰: 줄일 돈은 사람 칸의 초록 표시로만 보여요 */
   .tr {
-    display: flex;
-    min-height: 44px;
-  }
-  .tr.th {
-    display: none;
-  }
-  .tr > :nth-child(2),
-  .tr > :nth-child(3) {
-    flex: none;
-  }
-  .tr > :nth-child(3):empty,
-  .tr > :nth-child(4) {
-    display: none;
-  }
-  .tr > :nth-child(5) {
-    flex: none;
-    margin-left: auto;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
   }
   .tr .who {
-    margin-left: 0;
+    padding-inline: 6px;
+  }
+  .cutCol {
+    display: none;
+  }
+  .table[data-cut] {
+    --n: var(--cols);
+  }
+  .table[data-sum][data-cut] {
+    --n: calc(var(--cols) + 1);
   }
   /* 묶음 제목 두 줄: 이름 · 금액 / 월급날 · 퍼센트 */
   .groupHead {
@@ -517,4 +580,8 @@
   .ratioSeg[data-narrow] {
     font-size: 0;
   }
+}
+/* 파란 고치기 칸 안에서도 고른 칩이 보이게 테두리를 둬요 */
+.editRow :global(.chip[aria-pressed='true']) {
+  border-color: var(--primary);
 }
