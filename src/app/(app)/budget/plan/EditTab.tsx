@@ -218,7 +218,7 @@ function GroupCard({
                   showCut={showCut}
                 />
               ) : null}
-              <div role="row" className={styles.tr} data-open={open ? '' : undefined}>
+              <div role="row" className={cx(styles.tr, styles.itemRow)} data-open={open ? '' : undefined}>
                 <span role="cell" className={styles.name}>
                   <button type="button" className={styles.cellBtn} aria-label={`${row.name} 고치기`} onClick={() => setEditing(open ? null : row.lines[0]!.line.id)}>
                     {row.name}

@@ -325,19 +325,15 @@
   color: var(--text-muted);
   opacity: 0.6;
 }
+/* 줄일 수 있는 돈은 초록. 사람 칸은 상자 없이 글씨만 (오른쪽 끝을 금액과 맞춰요) */
 .good {
   color: var(--success-text);
 }
 .cut {
-  margin-top: 2px;
-  padding: 0 6px;
-  border: 1px solid var(--success-border);
-  border-radius: 7px;
-  background: var(--success-subtle);
-  color: var(--success-text);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 16px;
   font-weight: 700;
+  color: var(--success-text);
   white-space: nowrap;
 }
 .pickLine {
@@ -687,4 +683,23 @@
   border-bottom: 0;
   font-size: 15px;
   font-weight: 700;
+}
+/* 항목 줄: 모든 칸의 첫 줄(이름 · 금액 · 합계 · 줄일 돈)을 같은 높이에 맞춰요 */
+.itemRow {
+  align-items: start;
+  line-height: 20px;
+}
+.itemRow > [role='cell'] {
+  padding-block: 10px;
+}
+.itemRow > [role='cell']:has(.cellBtn) {
+  padding-block: 0;
+}
+.itemRow .cellBtn {
+  justify-content: flex-start;
+  padding-block: 10px;
+  line-height: 20px;
+}
+.itemRow .cellBtn + .cellBtn {
+  padding-top: 0;
 }
