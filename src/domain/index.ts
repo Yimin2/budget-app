@@ -53,5 +53,6 @@ export * from './assets';
 export * from './bankImport';
 export * from './budgetAdvice';
 export * from './budgetPlan';
+export * from './budgetSpend';
 export * from './dashboard';
 export * from './eventLedger';

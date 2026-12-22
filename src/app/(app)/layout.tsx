@@ -7,6 +7,7 @@ import { AppShell, Avatar, Banner, isNavActive, useToast } from '@/ui';
 import { CreateSheet, type CreateState } from './_components/CreateSheet';
 import { LedgerSwitcher } from './_components/LedgerSwitcher';
 import { APP_NAV, FAB_HIDDEN_EXACT, FAB_HIDDEN_PATHS, MOBILE_NAV, SETTINGS_HREF } from './_components/nav';
+import { personTone } from './_components/personTone';
 import { PageSkeleton, SwitcherSkeleton } from './_components/PageSkeleton';
 import { syncStatus } from './_components/syncLabel';
 // 설정·예산 화면 스타일도 앱 틀과 같은 묶음으로 불러요. 화면마다 따로 두면 메뉴 링크를 미리 불러올 때마다
@@ -99,7 +100,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         href: SETTINGS_HREF,
         name: userName,
         caption: session.mode === 'demo' ? '설정 · 체험 모드' : '설정',
-        avatar: <Avatar name={userName} src={user?.picture} size="sm" />,
+        avatar: <Avatar name={userName} src={user?.picture} size="sm" person={user ? personTone(ledger.displayName(user.email), ledger.claimPayers) : undefined} />,
       }}
       refresh={showRefresh ? { onRefresh, busy: ledger.sync.syncing, status: syncStatus(ledger.sync, ledger.now()) } : undefined}
     >

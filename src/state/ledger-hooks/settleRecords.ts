@@ -173,6 +173,19 @@ export function useSettleRecordActions(ctx: ClaimActionsCtx) {
     [mutate],
   );
 
+  const saveClaimAccount = useCallback<LedgerApi['saveClaimAccount']>(
+    async (who, text) => {
+      const value = { ...requireData().data.settings.claimAccounts, [who]: text.trim() };
+      if (!text.trim()) delete value[who];
+      await mutate(
+        (d) => ({ ...d, settings: { ...d.settings, claimAccounts: value } }),
+        (r) => r.updateSettings({ claimAccounts: value }),
+        '받는 계좌를 저장하지 못했어요',
+      );
+    },
+    [requireData, mutate],
+  );
+
   const saveDismissedRecurring = useCallback<LedgerApi['saveDismissedRecurring']>(
     async (keys) => {
       const value = [...new Set(keys.map((k) => k.trim()).filter((k) => k && !k.includes(',')))].sort();
@@ -230,7 +243,7 @@ export function useSettleRecordActions(ctx: ClaimActionsCtx) {
   );
 
   return {
-    undoClaimPayments, cancelClaimLoans, cancelLoanTransfer, updateLoanAmount, restoreRows, saveSettleDay, saveDaysOff,
+    undoClaimPayments, cancelClaimLoans, cancelLoanTransfer, updateLoanAmount, restoreRows, saveSettleDay, saveDaysOff, saveClaimAccount,
     saveDismissedRecurring, deleteExpense, deleteExpenses,
   };
 }

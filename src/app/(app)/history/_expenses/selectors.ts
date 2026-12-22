@@ -57,6 +57,13 @@ export function activeFilterCount(f: ExpenseFilter): number {
   return (f.accountId ? 1 : 0) + (f.categoryId ? 1 : 0) + (f.spender ? 1 : 0);
 }
 
+/** 내용 · 카테고리 · 소분류 중 하나에 적은 글이 들어 있는지 (띄어쓰기 · 대소문자는 안 가려요) */
+export function matchesText(e: Expense, categoryName: string | undefined, query: string): boolean {
+  const norm = (v: string) => v.toLowerCase().replace(/\s+/g, '');
+  const q = norm(query);
+  return !q || [e.memo, categoryName, e.subcategory].some((v) => !!v && norm(v).includes(q));
+}
+
 /** spenderKeyOf 가 없으면 기록한 사람으로 걸러요 */
 export function applyFilter(
   list: Expense[],

@@ -449,6 +449,8 @@ export interface LedgerSettings {
    * 가계부에 저장해 함께 쓰는 사람도 같은 짝과 규칙을 써요. 빈 값 = 없음
    */
   bankImport?: BankImportPrefs;
+  /** 청구를 돌려받을 계좌 (사람 이름 → '○○은행 123-456', 보내기 쉽게 적어 두는 글). 설정 키 '청구받는계좌' (JSON 한 칸), 빈 값 = 없음 */
+  claimAccounts?: Record<string, string>;
   /** 엑셀 내역 올리기: 가게 이름 키 → 카테고리 id (줄마다 고친 카테고리를 기억, 설정 탭 '엑셀가게분류') */
   bankMerchants?: Record<string, Id>;
 }

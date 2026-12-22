@@ -1,10 +1,12 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { claimTransferId, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Avatar, Button, Chip, ChipGroup, EmptyState, Money, SegmentedControl, cx, useToast } from '@/ui';
+import { AccountLine } from '../_components/AccountLine';
+import { personTone } from '../_components/personTone';
 import { useSettleActions } from '../_components/SettlementCard';
 import { CLAIM_PICK_CAP, pickFromBottom } from './claimPick';
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
@@ -150,6 +152,11 @@ export function ClaimsHome() {
   const [source, setSource] = useState<'event' | 'reservoir'>('event');
   /** 방금 보낸 것 (정산 칸에 '✓ ○○에게 ○원 보냈어요') */
   const [sent, setSent] = useState<{ text: string } | null>(null);
+  // 폰: 사람 카드를 누르면 정산 칸이 카드 아래에 열려 안 보일 수 있어요 → 그 칸으로 화면을 옮겨요
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (settling && window.matchMedia?.('(max-width: 1023px)').matches) panelRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [settling]);
   const pickMany = (ids: Id[], on: boolean) => {
     setSent(null);
     setPicked((s) => {
@@ -284,7 +291,7 @@ export function ClaimsHome() {
   const overCap = chosenTotal > CLAIM_PICK_CAP;
 
   const panel = (
-    <section className={styles.panel} aria-label="정산" data-open={panelOpen || sent ? 'true' : 'false'}>
+    <section ref={panelRef} className={styles.panel} aria-label="정산" data-open={panelOpen || sent ? 'true' : 'false'}>
       {sent && !panelOpen ? (
         <p className={styles.sent} role="status">
           ✓ {sent.text}
@@ -317,6 +324,12 @@ export function ClaimsHome() {
               {chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}
             </p>
           ) : null}
+          {chosenPeople.map((g) => (
+            <div key={g.name} className={styles.payAccount}>
+              {chosenPeople.length > 1 ? <span className={styles.small}>{g.name}</span> : null}
+              <AccountLine text={data.settings.claimAccounts?.[g.name] ?? ''} label={g.name} onSave={(v) => ledger.saveClaimAccount(g.name, v)} />
+            </div>
+          ))}
           <ul className={styles.panelRows} aria-label="보낼 청구">
             {panelRows.map((c) => {
               const on = picked.has(c.expense.id);
@@ -364,9 +377,11 @@ export function ClaimsHome() {
               ))}
             </fieldset>
           ) : null}
-          <Button block icon="check" loading={paying} disabled={chosen.length === 0 || !!busy} onClick={pay}>
-            {payLabel}
-          </Button>
+          <div className={styles.panelPay}>
+            <Button block icon="check" loading={paying} disabled={chosen.length === 0 || !!busy} onClick={pay}>
+              {payLabel}
+            </Button>
+          </div>
           <p className={styles.small}>은행 앱에서 보낸 다음 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요</p>
         </>
       ) : sent ? null : (
@@ -418,7 +433,7 @@ export function ClaimsHome() {
                       aria-label={`${g.name}에게 ${formatWon(g.amount)} 정산하기`}
                     >
                       <span className={styles.personHead}>
-                        <Avatar name={g.name} size="sm" />
+                        <Avatar name={g.name} size="sm" person={personTone(g.name, ledger.claimPayers)} />
                         <span>{g.name}에게</span>
                       </span>
                       <strong className={styles.personAmt}>{formatWon(g.amount)}</strong>
@@ -548,7 +563,11 @@ export function ClaimsHome() {
                                     {tag ? ` · ${tag}` : ''}
                                   </span>
                                 </button>
-                                <span className={styles.cWho}>{c.payer}</span>
+                                <span className={styles.cWho}>
+                                  <span className={styles.whoTag} data-person={personTone(c.payer, ledger.claimPayers)}>
+                                    {c.payer}
+                                  </span>
+                                </span>
                                 <span className={styles.cTag}>{tag ? <span className={styles.tag}>{tag}</span> : null}</span>
                                 <span className={styles.amount}>{formatWon(c.amount)}</span>
                               </li>
@@ -614,18 +633,30 @@ export function ClaimsHome() {
         </div>
       </div>
 
-      {/* 폰: 표에서 고르면 아래 막대로 바로 보낼 수 있어요 (넓은 화면은 오른쪽 정산 칸) */}
+      {/* 폰: 어느 돈인지 고르기와 [보냈어요]는 아래 막대 한 곳에 (넓은 화면은 오른쪽 정산 칸) */}
       {chosen.length > 0 ? (
         <>
           <div className={styles.barSpace} aria-hidden />
-          <div className={styles.bar} role="region" aria-label="고른 청구">
+          <div className={styles.bar} role="region" aria-label="고른 청구" data-bottom-bar>
+            {hasReservoir ? (
+              <div className={styles.barSource}>
+                <SegmentedControl<'event' | 'reservoir'>
+                  ariaLabel="어느 돈으로 보내요"
+                  value={source}
+                  onChange={setSource}
+                  options={[
+                    { value: 'event', label: '이벤트통장' },
+                    { value: 'reservoir', label: '저수지' },
+                  ]}
+                />
+              </div>
+            ) : null}
             <div className={styles.barInner}>
               <div className={styles.barText}>
                 <strong>
                   {chosen.length}건 · {formatWon(chosenTotal)}
                 </strong>
                 <span>
-                  {fromReservoir ? '저수지 돈 · ' : ''}
                   {chosenPeople.length === 1 ? `${chosenPeople[0]!.name}에게` : chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}
                 </span>
               </div>

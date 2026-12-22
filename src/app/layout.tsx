@@ -10,7 +10,7 @@ import { ServiceWorker } from './ServiceWorker';
 
 export const metadata: Metadata = {
   title: { default: '가계부', template: '%s · 가계부' },
-  description: '사기 전에 써도 되는지 알려 주는 통장 쪼개기 가계부',
+  description: '둘이 같이 쓰는 이벤트 비용 · 한 달 예산 가계부',
   applicationName: '가계부',
   appleWebApp: { capable: true, title: '가계부', statusBarStyle: 'default' },
   formatDetection: { telephone: false },

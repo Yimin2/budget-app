@@ -18,8 +18,8 @@ export const APP_NAV: NavItem[] = [HOME, BUDGET, PLAN, HISTORY, ASSETS];
  */
 export const MOBILE_NAV: NavItem[] = [HOME, BUDGET, PLAN, HISTORY, ASSETS];
 
-/** 아래 고정 막대가 있어 모바일 + 기록 버튼을 숨기는 화면 */
-export const FAB_HIDDEN_PATHS = ['/check'];
+/** 모바일 + 기록 버튼을 숨기는 화면: 아래 고정 막대가 있거나(/check), 청구를 적을 일이 없어 금액만 가리는 화면(예산) */
+export const FAB_HIDDEN_PATHS = ['/check', '/budget'];
 /** 그 주소에서만 + 기록 버튼을 숨기는 화면 (이벤트 화면: 달별 내역의 '○만 지급' 막대, 머리에 [+ 추가]가 있어요) */
 export const FAB_HIDDEN_EXACT: string[] = [];
 

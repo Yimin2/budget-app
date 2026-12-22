@@ -1,11 +1,12 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { formatLunarMonthDay, lunarPreview, lunarToSolar, parseLunarMonthDay, solarToLunar } from '@/domain';
 import type { Id, PlannedEvent, Repeat } from '@/domain';
 import { useLedger } from '@/state';
 import {
   Button,
+  Card,
   Chip,
   ChipGroup,
   DateInput,
@@ -36,6 +37,8 @@ export interface EventDialogProps {
   /** 없으면 새 일정 */
   event?: PlannedEvent | null;
   preset?: EventPreset;
+  /** 새 일정: 창 대신 그 자리에 펼쳐요 */
+  inline?: boolean;
   onClose: () => void;
   /** '썼어요' — 이 창을 닫고 실제 금액 창을 열어요 */
   onComplete?: (event: PlannedEvent) => void;
@@ -80,7 +83,7 @@ interface Errors {
 }
 
 /** 일정 추가 · 고치기 창. 열 때마다 새로 그려서(부모가 조건부로 그림) 입력이 초기화돼요 */
-export function EventDialog({ event, preset, onClose, onComplete, onCancelEvent, onDelete }: EventDialogProps) {
+export function EventDialog({ event, preset, inline = false, onClose, onComplete, onCancelEvent, onDelete }: EventDialogProps) {
   const ledger = useLedger();
   const toast = useToast();
   const ids = useId().replace(/:/g, '');
@@ -98,6 +101,14 @@ export function EventDialog({ event, preset, onClose, onComplete, onCancelEvent,
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [reverting, setReverting] = useState(false);
+
+  // 그 자리에 펼친 칸은 화면 밖에 열릴 수 있어요 → 보이게 옮기고 이름 칸부터
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!inline) return;
+    panelRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    panelRef.current?.querySelector<HTMLInputElement>('[data-autofocus]')?.focus({ preventScroll: true });
+  }, [inline]);
 
   const categories = eventCategories(ledger.pickableCategories);
   // 지운 · 숨긴 카테고리를 쓰던 일정이면 고른 값을 그대로 보여 주려고 목록에 더해요
@@ -227,13 +238,133 @@ export function EventDialog({ event, preset, onClose, onComplete, onCancelEvent,
     return [head, p.line, p.note, '해마다 그해 양력 날짜로 바뀌어요 (윤달은 평달 같은 날)'].filter(Boolean).join(' · ');
   })();
 
+  const title = editing ? '일정 고치기' : '일정 추가';
+  const description = editing ? undefined : '고정비가 아닌 큰 지출을 미리 넣어 두면 나갈 돈을 달마다 모아 보여 드려요';
+  const fields = (
+    <form id={formId} className={shared.form} onSubmit={submit} noValidate>
+      <div className={styles.formRow}>
+        <Field label="이름" required error={errors.name} id={`${ids}-name`}>
+          <TextInput
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="예: 민수 결혼식"
+            maxLength={NAME_MAX + 10}
+            autoComplete="off"
+            enterKeyHint="next"
+            data-autofocus=""
+          />
+        </Field>
+        <Field label="날짜" required error={errors.date} hint={errors.date ? undefined : dateHint} id={`${ids}-date`}>
+          <DateInput value={date} onChange={changeDate} />
+        </Field>
+      </div>
+
+      <Field label="예상 금액" required error={errors.amount} id={`${ids}-amount`}>
+        <MoneyInput value={amount} onChange={setAmount} placeholder="예: 200,000" />
+      </Field>
+
+      {shownCategories.length > 0 ? (
+        <div className={styles.group2} role="group" aria-labelledby={`${ids}-cat`}>
+          <span id={`${ids}-cat`} className="label">
+            카테고리<span className="opt-text">(선택)</span>
+          </span>
+          <ChipGroup>
+            {shownCategories.map((c) => (
+              <Chip
+                key={c.id}
+                icon={isIconName(c.icon) ? c.icon : 'dots'}
+                selected={categoryId === c.id}
+                onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
+              >
+                {c.name}
+              </Chip>
+            ))}
+          </ChipGroup>
+        </div>
+      ) : null}
+
+      <div className={styles.group2}>
+        <span id={`${ids}-repeat`} className="label">
+          반복
+        </span>
+        <SegmentedControl options={REPEAT_OPTIONS} value={repeat} onChange={setRepeat} ariaLabel="반복" />
+        <span className={styles.groupHint}>
+          {repeat === 'yearly'
+            ? '생일 · 명절 · 기념일처럼 해마다 돌아와요. 쓰고 나면 내년 일정을 새로 만들어요'
+            : repeat === 'monthly'
+              ? '달마다 돌아와요. 쓰고 나면 다음 달 일정을 새로 만들어요'
+              : '한 번만 있는 일정이에요'}
+        </span>
+      </div>
+
+      {repeat === 'yearly' ? (
+        <div className={styles.group2}>
+          <span className="label">날짜 기준</span>
+          <SegmentedControl options={CALENDAR_OPTIONS} value={calendar} onChange={changeCalendar} ariaLabel="양력 또는 음력" />
+          {calendar === 'lunar' ? (
+            <div className={shared.annualMonthDay}>
+              <Select
+                value={lunarMd.month}
+                onChange={(v) => changeLunar({ ...lunarMd, month: v })}
+                options={LUNAR_MONTH_OPTIONS}
+                placeholder="음력 월"
+                aria-label="음력 월"
+                disabled={busy}
+              />
+              <Select
+                value={lunarMd.day}
+                onChange={(v) => changeLunar({ ...lunarMd, day: v })}
+                options={LUNAR_DAY_OPTIONS}
+                placeholder="음력 일"
+                aria-label="음력 일"
+                disabled={busy}
+              />
+            </div>
+          ) : null}
+          <span className={styles.groupHint} aria-live="polite" data-testid="event-calendar-hint">
+            {calendar === 'lunar' ? lunarHint : '해마다 같은 양력 날짜예요'}
+          </span>
+        </div>
+      ) : null}
+
+      <Field label="메모" optional id={`${ids}-memo`}>
+        <Textarea
+          value={memo}
+          onChange={(e) => setMemo(e.target.value)}
+          rows={2}
+          maxLength={MEMO_MAX}
+          placeholder="예: 축의금, 꽃 보내기"
+        />
+      </Field>
+    </form>
+  );
+
+  if (inline) {
+    return (
+      <section ref={panelRef} className={styles.inline} aria-label={title}>
+        <Card title={title}>
+          <p className={styles.groupHint}>{description}</p>
+          {fields}
+          <div className={styles.inlineActions}>
+            <Button type="submit" form={formId} loading={saving}>
+              추가하기
+            </Button>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              닫기
+            </Button>
+          </div>
+        </Card>
+      </section>
+    );
+  }
+
   return (
     <Dialog
       open
       onClose={busy ? () => {} : onClose}
       dismissible={!busy}
-      title={editing ? '일정 고치기' : '일정 추가'}
-      description={editing ? undefined : '고정비가 아닌 큰 지출을 미리 넣어 두면 모자라는 달을 알려 드려요'}
+      title={title}
+      description={description}
       wide
       actions={
         <>
@@ -257,102 +388,7 @@ export function EventDialog({ event, preset, onClose, onComplete, onCancelEvent,
         </>
       }
     >
-      <form id={formId} className={shared.form} onSubmit={submit} noValidate>
-        <div className={styles.formRow}>
-          <Field label="이름" required error={errors.name} id={`${ids}-name`}>
-            <TextInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="예: 민수 결혼식"
-              maxLength={NAME_MAX + 10}
-              autoComplete="off"
-              enterKeyHint="next"
-              data-autofocus=""
-            />
-          </Field>
-          <Field label="날짜" required error={errors.date} hint={errors.date ? undefined : dateHint} id={`${ids}-date`}>
-            <DateInput value={date} onChange={changeDate} />
-          </Field>
-        </div>
-
-        <Field label="예상 금액" required error={errors.amount} id={`${ids}-amount`}>
-          <MoneyInput value={amount} onChange={setAmount} placeholder="예: 200,000" />
-        </Field>
-
-        {shownCategories.length > 0 ? (
-          <div className={styles.group2} role="group" aria-labelledby={`${ids}-cat`}>
-            <span id={`${ids}-cat`} className="label">
-              카테고리<span className="opt-text">(선택)</span>
-            </span>
-            <ChipGroup>
-              {shownCategories.map((c) => (
-                <Chip
-                  key={c.id}
-                  icon={isIconName(c.icon) ? c.icon : 'dots'}
-                  selected={categoryId === c.id}
-                  onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
-                >
-                  {c.name}
-                </Chip>
-              ))}
-            </ChipGroup>
-          </div>
-        ) : null}
-
-        <div className={styles.group2}>
-          <span id={`${ids}-repeat`} className="label">
-            반복
-          </span>
-          <SegmentedControl options={REPEAT_OPTIONS} value={repeat} onChange={setRepeat} ariaLabel="반복" />
-          <span className={styles.groupHint}>
-            {repeat === 'yearly'
-              ? '생일 · 명절 · 기념일처럼 해마다 돌아와요. 쓰고 나면 내년 일정을 새로 만들어요'
-              : repeat === 'monthly'
-                ? '달마다 돌아와요. 쓰고 나면 다음 달 일정을 새로 만들어요'
-                : '한 번만 있는 일정이에요'}
-          </span>
-        </div>
-
-        {repeat === 'yearly' ? (
-          <div className={styles.group2}>
-            <span className="label">날짜 기준</span>
-            <SegmentedControl options={CALENDAR_OPTIONS} value={calendar} onChange={changeCalendar} ariaLabel="양력 또는 음력" />
-            {calendar === 'lunar' ? (
-              <div className={shared.annualMonthDay}>
-                <Select
-                  value={lunarMd.month}
-                  onChange={(v) => changeLunar({ ...lunarMd, month: v })}
-                  options={LUNAR_MONTH_OPTIONS}
-                  placeholder="음력 월"
-                  aria-label="음력 월"
-                  disabled={busy}
-                />
-                <Select
-                  value={lunarMd.day}
-                  onChange={(v) => changeLunar({ ...lunarMd, day: v })}
-                  options={LUNAR_DAY_OPTIONS}
-                  placeholder="음력 일"
-                  aria-label="음력 일"
-                  disabled={busy}
-                />
-              </div>
-            ) : null}
-            <span className={styles.groupHint} aria-live="polite" data-testid="event-calendar-hint">
-              {calendar === 'lunar' ? lunarHint : '해마다 같은 양력 날짜예요'}
-            </span>
-          </div>
-        ) : null}
-
-        <Field label="메모" optional id={`${ids}-memo`}>
-          <Textarea
-            value={memo}
-            onChange={(e) => setMemo(e.target.value)}
-            rows={2}
-            maxLength={MEMO_MAX}
-            placeholder="예: 축의금, 꽃 보내기"
-          />
-        </Field>
-      </form>
+      {fields}
 
       {event && event.status === 'planned' && (onComplete || onCancelEvent) ? (
         <div className={styles.statusBox}>

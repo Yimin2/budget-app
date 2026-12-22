@@ -4,6 +4,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   addMonths,
+  budgetPlanSpend,
   budgetVsActual,
   categoryDonutSlices,
   clampStatsMonth,
@@ -26,6 +27,7 @@ import {
   type DonutSlice,
   type EventYearReview,
   type LedgerData,
+  type PlanSpend,
   type TrendMonth,
   type Won,
   type YearMonth,
@@ -147,14 +149,14 @@ function stateText(r: Pick<BudgetActualRow, 'state' | 'spent' | 'budget' | 'rati
   return `${pct(r.ratio)} 썼어요`;
 }
 
-function BudgetRow({ name, budget, spent, state, ratio }: { name: string; budget: Won; spent: Won; state: BudgetState; ratio: number }) {
-  const text = stateText({ state, spent, budget, ratio });
+function BudgetRow({ name, budget, spent, state, ratio, note }: { name: string; budget: Won; spent: Won; state: BudgetState; ratio: number; note?: string }) {
+  const text = note ?? stateText({ state, spent, budget, ratio });
   return (
     <li className={styles.budgetRow} data-state={state}>
       <div className={styles.budgetLine}>
         <span className={styles.budgetName}>{name}</span>
         <span className={styles.budgetAmt}>
-          {man(spent)}
+          {note ? '-' : man(spent)}
           {budget > 0 ? <span className={styles.muted}> / {man(budget)}</span> : null}
         </span>
       </div>
@@ -169,6 +171,24 @@ function BudgetRow({ name, budget, spent, state, ratio }: { name: string; budget
   );
 }
 
+function StateBadges({ over, warning }: { over: number; warning: number }) {
+  if (over === 0 && warning === 0) return null;
+  return (
+    <div className={styles.badges}>
+      {over > 0 ? (
+        <Badge tone="danger" variant="soft" size="sm">
+          넘은 항목 {over}개
+        </Badge>
+      ) : null}
+      {warning > 0 ? (
+        <Badge tone="warning" variant="soft" size="sm">
+          90% 넘게 쓴 항목 {warning}개
+        </Badge>
+      ) : null}
+    </div>
+  );
+}
+
 function budgetSummary(b: BudgetActual): ReactNode {
   if (b.rows.length === 0) return <p className={styles.summaryText}>이 달은 생활비 예산과 지출이 없어요</p>;
   return (
@@ -176,25 +196,58 @@ function budgetSummary(b: BudgetActual): ReactNode {
       <p className={styles.summaryText}>
         생활비 예산 <strong>{man(b.budget)}</strong> 중 <strong>{man(b.spent)}</strong> 썼어요
       </p>
-      {b.overCount > 0 || b.warningCount > 0 ? (
-        <div className={styles.badges}>
-          {b.overCount > 0 ? (
-            <Badge tone="danger" variant="soft" size="sm">
-              넘은 항목 {b.overCount}개
-            </Badge>
-          ) : null}
-          {b.warningCount > 0 ? (
-            <Badge tone="warning" variant="soft" size="sm">
-              90% 넘게 쓴 항목 {b.warningCount}개
-            </Badge>
-          ) : null}
-        </div>
-      ) : null}
+      <StateBadges over={b.overCount} warning={b.warningCount} />
     </>
   );
 }
 
+/** 예산표가 있으면 [예산] 화면의 금액 그대로, 없으면 예전 생활비 예산 */
 function BudgetSection({ data, today, month }: { data: LedgerData; today: string; month: YearMonth }) {
+  const plan = useMemo(() => budgetPlanSpend(data, month), [data, month]);
+  return plan ? <PlanBudgetSection plan={plan} month={month} /> : <LivingBudgetSection data={data} today={today} month={month} />;
+}
+
+function PlanBudgetSection({ plan, month }: { plan: PlanSpend; month: YearMonth }) {
+  return (
+    <StatSection
+      id="stats-budget"
+      title="달별 예산 대비 실제"
+      summary={
+        <>
+          <p className={styles.summaryText}>
+            {plan.budget > 0 ? (
+              <>
+                쓰기로 한 돈 <strong>{man(plan.budget)}</strong> 중 <strong>{man(plan.spent)}</strong> 썼어요
+              </>
+            ) : (
+              <>
+                이 달은 예산을 적지 않았어요 · 쓴 돈 <strong>{man(plan.spent)}</strong>
+              </>
+            )}
+          </p>
+          <StateBadges over={plan.overCount} warning={plan.warningCount} />
+        </>
+      }
+    >
+      {() => (
+        <>
+          {plan.rows.length > 0 ? (
+            <ul className={styles.budgetList} aria-label={`${monthKo(month)} 예산 항목별 예산과 쓴 돈`}>
+              {plan.rows.map((r) => (
+                <BudgetRow key={r.key} name={r.name} budget={r.budget} spent={r.spent} state={r.state} ratio={r.ratio} note={r.matched ? undefined : '이름이 같은 카테고리가 없어 쓴 돈을 못 세요'} />
+              ))}
+            </ul>
+          ) : null}
+          <p className={styles.note}>
+            예산은 [예산] 화면에 적은 금액이에요. 쓴 돈은 카테고리 이름이 예산 항목과 같은 것끼리 세고, 나머지는 &lsquo;그 밖&rsquo;에 모아요. 이벤트와 저축은 빼고 셈해요.
+          </p>
+        </>
+      )}
+    </StatSection>
+  );
+}
+
+function LivingBudgetSection({ data, today, month }: { data: LedgerData; today: string; month: YearMonth }) {
   const b = useMemo(() => budgetVsActual(data, month, today), [data, month, today]);
   return (
     <StatSection id="stats-budget" title="달별 예산 대비 실제" summary={budgetSummary(b)}>
@@ -444,9 +497,7 @@ function TrendDetails({ data, trend, month }: { data: LedgerData; trend: TrendMo
   );
 }
 
-/* ───────── ④ 이벤트통장 1년 회고 ───────── */
-
-const signed = (n: Won) => (n > 0 ? `+${man(n)}` : n < 0 ? `−${man(-n)}` : '0원');
+/* ───────── ④ 이벤트 1년 회고 (통장 잔액은 앱이 몰라서 쓴 돈만) ───────── */
 
 function EventSection({ data, today, month }: { data: LedgerData; today: string; month: YearMonth }) {
   const r = useMemo(() => eventYearReview(data, month, today), [data, month, today]);
@@ -454,11 +505,12 @@ function EventSection({ data, today, month }: { data: LedgerData; today: string;
   return (
     <StatSection
       id="stats-event"
-      title="이벤트통장 1년 회고"
+      title="이벤트 1년 회고"
       summary={
         <>
           <p className={styles.summaryText}>
-            적립 <strong>{man(r.contributed)}</strong> · 쓴 돈 <strong>{man(r.spent)}</strong> · 잔액 <strong>{signed(r.net)}</strong>
+            1년 동안 쓴 돈 <strong>{man(r.spent)}</strong> · {r.spentCount}건
+            {r.claimSpent > 0 ? ` · 개인 돈으로 낸 ${man(r.claimSpent)} 포함` : ''}
           </p>
           <p className={styles.note}>
             {monthKo(r.from)} ~ {monthKo(r.to)}
@@ -475,42 +527,6 @@ function EventDetails({ r }: { r: EventYearReview }) {
   const maxCat = Math.max(1, ...r.byCategory.map((c) => c.amount));
   return (
     <>
-      <dl className={styles.facts}>
-        <div>
-          <dt>들어온 적립</dt>
-          <dd>{man(r.contributed)}</dd>
-        </div>
-        <div>
-          <dt>쓴 돈</dt>
-          <dd>
-            {man(r.spent)} <span className={styles.muted}>· {r.spentCount}건{r.claimSpent > 0 ? ` · 개인 돈으로 낸 ${man(r.claimSpent)} 포함` : ''}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>잔액 변화</dt>
-          <dd>
-            {signed(r.net)}{' '}
-            <span className={styles.muted}>
-              ({man(r.startBalance)} → {man(r.endBalance)})
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>저수지에서 빌린 돈</dt>
-          <dd>{man(r.borrowed)}</dd>
-        </div>
-        <div>
-          <dt>저수지에 갚은 돈</dt>
-          <dd>{man(r.repaid)}</dd>
-        </div>
-        {r.movedOut > 0 ? (
-          <div>
-            <dt>다른 통장으로 옮긴 돈</dt>
-            <dd>{man(r.movedOut)}</dd>
-          </div>
-        ) : null}
-      </dl>
-
       <div className={styles.block}>
         <h3 className={styles.blockTitle}>가장 큰 일정 · 여행</h3>
         {r.topEvents.length > 0 ? (
@@ -536,7 +552,7 @@ function EventDetails({ r }: { r: EventYearReview }) {
       <div className={styles.block}>
         <h3 className={styles.blockTitle}>카테고리별 쓴 돈</h3>
         {r.byCategory.length > 0 ? (
-          <ul className={styles.catList} aria-label="이벤트통장 카테고리별 쓴 돈">
+          <ul className={styles.catList} aria-label="이벤트 카테고리별 쓴 돈">
             {r.byCategory.map((c) => (
               <li key={c.key}>
                 <div className={styles.budgetLine}>
@@ -556,7 +572,7 @@ function EventDetails({ r }: { r: EventYearReview }) {
         )}
       </div>
       <p className={styles.note}>
-        개인 돈으로 낸 지출(돌려받을 돈)은 돌려준 날이 아니라 쓴 날짜로 셌어요. 잔액 변화는 실제로 돌려준 날 줄어서 쓴 돈과 다를 수 있어요.
+        개인 돈으로 낸 지출(돌려받을 돈)은 돌려준 날이 아니라 쓴 날짜로 셌어요.
       </p>
     </>
   );

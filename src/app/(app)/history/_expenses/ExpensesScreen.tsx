@@ -5,16 +5,17 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type React
 import { addMonths, compareMonth, formatDateKo, formatWon, monthOf, withSubject, type ExpenseSpender } from '@/domain';
 import type { Account, Category, Expense, Id, YearMonth } from '@/domain/types';
 import {
-  Avatar, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, Money, PageHeader, Skeleton, cx, presenceClass, useChanged, usePresence,
+  Avatar, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, Money, PageHeader, Skeleton, cx, presenceClass, useChanged, useMediaQuery, usePresence,
 } from '@/ui';
 import { useLedger } from '@/state';
 import { RequireLedger, isLedgerReady, type ReadyLedger } from '../../_components/RequireLedger';
 import { CategoryIcon, ExpenseDialog, categoryIcon } from './ExpenseDialog';
 import {
-  activeFilterCount, applyFilter, EMPTY_FILTER, expenseBadgeReader, groupByDate, monthBounds, monthExpenses, monthLabel,
+  activeFilterCount, applyFilter, EMPTY_FILTER, expenseBadgeReader, groupByDate, matchesText, monthBounds, monthExpenses, monthLabel,
   parseMonthParam, SPLIT_KEYS, SPLIT_LABEL, spenderFilterOptions, spendersById, splitTotals,
   type ExpenseBadge, type ExpenseFilter, type SplitKey,
 } from './selectors';
+import { personTone } from '../../_components/personTone';
 import styles from './expenses.module.css';
 import { ownerLabel } from '../../settings/helpers';
 import { BankImportPanel } from '../_import/BankImportPanel';
@@ -161,6 +162,10 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
       initialCategory === 'none' || (initialCategory && data.categories.some((c) => c.id === initialCategory)) ? initialCategory : null,
   }));
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+  const phone = useMediaQuery('(max-width: 767px)');
+  const [allCategories, setAllCategories] = useState(false);
   const panelId = `xf${useId().replace(/:/g, '')}`;
 
   const bounds = useMemo(() => monthBounds(data, today), [data, today]);
@@ -169,15 +174,19 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
   const all = useMemo(() => monthExpenses(data, month), [data, month]);
   // 실제로 쓴 사람 (청구의 낸 사람 → 개인 통장 주인 → 기록한 사람)
   const spenders = useMemo(() => spendersById(data, all), [data, all]);
+  const categoriesById = useMemo(() => new Map(data.categories.map((c) => [c.id, c] as const)), [data.categories]);
   const list = useMemo(
-    () => applyFilter(all, filter, (e) => spenders.get(e.id)?.key ?? e.author.toLowerCase()),
-    [all, filter, spenders],
+    () =>
+      applyFilter(all, filter, (e) => spenders.get(e.id)?.key ?? e.author.toLowerCase()).filter((e) =>
+        matchesText(e, e.categoryId ? categoriesById.get(e.categoryId)?.name : undefined, query),
+      ),
+    [all, filter, spenders, categoriesById, query],
   );
   const badgesOf = useMemo(() => expenseBadgeReader(data), [data]);
   const totals = useMemo(() => splitTotals(data, list, month), [data, list, month]);
   const allGroups = useMemo(() => groupByDate(list), [list]);
   // 긴 달은 나눠 그려요 (한 달에 수백 건이면 한꺼번에 그리느라 느려요). 달 · 필터가 바뀌면 처음부터
-  const pageKey = `${month}|${filter.accountId ?? ''}|${filter.categoryId ?? ''}|${filter.spender ?? ''}`;
+  const pageKey = `${month}|${filter.accountId ?? ''}|${filter.categoryId ?? ''}|${filter.spender ?? ''}|${query.trim()}`;
   const [page, setPage] = useState({ key: pageKey, rows: PAGE_ROWS });
   const rowLimit = page.key === pageKey ? page.rows : PAGE_ROWS;
   const groups = useMemo(() => {
@@ -211,11 +220,6 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
   const spenderOf = (e: Expense) => spenders.get(e.id)?.name ?? ledger.displayName(e.author);
 
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a] as const)), [data.accounts]);
-  const categoriesById = useMemo(() => new Map(data.categories.map((c) => [c.id, c] as const)), [data.categories]);
-  const memberIndex = useMemo(
-    () => new Map(data.members.map((m, i) => [m.email.toLowerCase(), i] as const)),
-    [data.members],
-  );
 
   // 필터에 보일 선택지: 지금 쓰는 통장·카테고리 + 이달 지출에 쓰인 것 (지운 것 포함)
   const accountOptions = useMemo(() => {
@@ -229,6 +233,13 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
     const used = new Set(all.map((e) => e.categoryId));
     return data.categories.filter((c) => !c.deleted || used.has(c.id)).sort((a, b) => a.order - b.order);
   }, [data.categories, all]);
+  // 폰: 필터가 화면을 채우지 않게 이번 달에 쓴 카테고리만 먼저 (나머지는 [더 보기])
+  const shownCategories = useMemo(() => {
+    if (!phone || allCategories) return categoryOptions;
+    const used = new Set(all.map((e) => e.categoryId));
+    return categoryOptions.filter((c) => used.has(c.id) || c.id === filter.categoryId);
+  }, [phone, allCategories, categoryOptions, all, filter.categoryId]);
+  const hiddenCategories = categoryOptions.length - shownCategories.length;
   const hasUncategorized = all.some((e) => e.categoryId === null) || filter.categoryId === 'none';
   const spenderOptions = useMemo(() => spenderFilterOptions(data, spenders.values()), [data, spenders]);
   const showSpenders = data.settings.kind === 'shared' || spenderOptions.length > 1;
@@ -287,6 +298,24 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
         </Button>
       </div>
 
+      <div className={styles.search}>
+        <Icon name="search" size={20} />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={`${Number(month.slice(5))}월 지출에서 찾기 (예: 마트)`}
+          aria-label="지출 찾기"
+          autoComplete="off"
+          enterKeyHint="search"
+        />
+        {query ? (
+          <button type="button" aria-label="찾는 글 지우기" onClick={() => setQuery('')}>
+            <Icon name="x" size={18} />
+          </button>
+        ) : null}
+      </div>
+
       {filtersOpen ? (
         <Card as="section" padding="sm" id={panelId} className={styles.filters} aria-label="필터">
           {/* 통장 필터는 통장 관리를 빼면서 감췄어요 (PLAN 0장, 2026-12-12) */}
@@ -295,9 +324,16 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
             value={filter.categoryId}
             onChange={(v) => setFilter({ ...filter, categoryId: v })}
             options={[
-              ...categoryOptions.map((c) => ({ value: c.id, label: c.name, icon: categoryIcon(c) })),
+              ...shownCategories.map((c) => ({ value: c.id, label: c.name, icon: categoryIcon(c) })),
               ...(hasUncategorized ? [{ value: 'none', label: '카테고리 없음' }] : []),
             ]}
+            more={
+              hiddenCategories > 0 ? (
+                <Button variant="ghost" iconRight="chevron-down" onClick={() => setAllCategories(true)}>
+                  {hiddenCategories}개 더 보기
+                </Button>
+              ) : null
+            }
           />
           {showSpenders ? (
             <FilterGroup
@@ -337,7 +373,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
 
       <Card as="section" className={styles.totalCard} aria-label={`${label} 지출 합계`}>
         <div className={styles.totalMain}>
-          <span className={styles.totalLabel}>{filterCount > 0 ? `${label} 지출 (필터 적용)` : `${label} 지출`}</span>
+          <span className={styles.totalLabel}>{searching ? `${label} ‘${query.trim()}’ 지출` : filterCount > 0 ? `${label} 지출 (필터 적용)` : `${label} 지출`}</span>
           <div className={styles.totalLine}>
             <Money amount={totals.total} className={styles.totalValue} />
             <span className={styles.count}>{totals.count}건</span>
@@ -363,10 +399,16 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                 icon="search"
                 headingLevel={3}
                 title="조건에 맞는 지출이 없어요"
-                description="필터를 바꾸거나 지워 보세요."
+                description={searching ? '찾는 글을 바꾸거나 다른 달을 골라 보세요.' : '필터를 바꾸거나 지워 보세요.'}
                 action={
-                  <Button variant="outline" onClick={() => setFilter(EMPTY_FILTER)}>
-                    필터 지우기
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setFilter(EMPTY_FILTER);
+                      setQuery('');
+                    }}
+                  >
+                    {searching ? '찾기 지우기' : '필터 지우기'}
                   </Button>
                 }
               />
@@ -425,7 +467,7 @@ function ExpensesView({ ledger, initialMonth, initialAccount, initialCategory, d
                           expense={e}
                           category={e.categoryId ? categoriesById.get(e.categoryId) : undefined}
                           spender={spenders.get(e.id) ?? fallbackSpender(e.author, ledger.displayName(e.author))}
-                          spenderAlt={(memberIndex.get(spenders.get(e.id)?.key ?? e.author.toLowerCase()) ?? 0) % 2 === 1}
+                          spenderTone={personTone(spenderOf(e), ledger.claimPayers)}
                           badges={badgesOf(e)}
                           onOpen={() => setDialog({ mode: 'edit', expense: e })}
                         />
@@ -471,8 +513,8 @@ interface FilterOption {
 }
 
 function FilterGroup({
-  label, value, options, onChange,
-}: { label: string; value: string | null; options: FilterOption[]; onChange: (v: string | null) => void }) {
+  label, value, options, onChange, more,
+}: { label: string; value: string | null; options: FilterOption[]; onChange: (v: string | null) => void; more?: ReactNode }) {
   const id = `fg${useId().replace(/:/g, '')}`;
   return (
     <div className={styles.filterGroup} role="group" aria-labelledby={id}>
@@ -488,6 +530,7 @@ function FilterGroup({
             {o.label}
           </Chip>
         ))}
+        {more}
       </ChipGroup>
     </div>
   );
@@ -498,7 +541,8 @@ interface RowProps {
   category: Category | undefined;
   /** 실제로 쓴 사람 (기록한 사람이 다르면 '○○가 기록') */
   spender: ExpenseSpender;
-  spenderAlt: boolean;
+  /** 사람 색 (예산 · 청구와 같은 색) */
+  spenderTone: '0' | '1' | undefined;
   /** 청구 상태 · 예외 · 자동 · 일정 (expenseBadges) */
   badges: ExpenseBadge[];
   onOpen: () => void;
@@ -526,7 +570,7 @@ function fallbackSpender(author: string, name: string): ExpenseSpender {
 /** 청구 상태 배지만 바뀔 때 제자리에 놓이듯 나타나요 */
 const CLAIM_KINDS = new Set<ExpenseBadge['kind']>(['claim-pending', 'claim-settled', 'claim-reservoir']);
 
-function ExpenseRow({ expense, category, spender, spenderAlt, badges, onOpen }: RowProps) {
+function ExpenseRow({ expense, category, spender, spenderTone, badges, onOpen }: RowProps) {
   const claimKind = badges.find((b) => CLAIM_KINDS.has(b.kind))?.kind ?? null;
   const claimChanged = useChanged(claimKind);
   const memo = expense.memo.trim();
@@ -572,7 +616,7 @@ function ExpenseRow({ expense, category, spender, spenderAlt, badges, onOpen }: 
         {badgeList}
       </span>
       <span className={styles.cWho}>
-        <Avatar name={spender.name} size="sm" alt={spenderAlt} />
+        <Avatar name={spender.name} size="sm" person={spenderTone} />
         <span className={styles.whoText}>
           <span className={styles.whoName} aria-hidden>
             {spender.name}

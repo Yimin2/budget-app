@@ -6,6 +6,7 @@ import { useLedger, useSession } from '@/state';
 import { AvatarGroup, PageHeader, SegmentedControl, WIDE_QUERY, cx, useMediaQuery } from '@/ui';
 import { LedgerSwitcher } from '../_components';
 import { HomeSkeleton, useLedgerFallback } from './LedgerGate';
+import { personTone } from '../_components/personTone';
 import styles from './home.module.css';
 import { MeChooser } from './MeChooser';
 import { LivingItemsCard, LivingSetupCard } from './LivingItemsCard';
@@ -47,7 +48,7 @@ export function HomeView() {
         }
         actions={
           people.length > 1 ? (
-            <AvatarGroup people={people.map((p) => ({ name: p.name }))} label={`함께 쓰는 사람 ${people.length}명`} />
+            <AvatarGroup people={people.map((p) => ({ name: p.name, person: personTone(p.name, ledger.claimPayers) }))} label={`함께 쓰는 사람 ${people.length}명`} />
           ) : undefined
         }
       />

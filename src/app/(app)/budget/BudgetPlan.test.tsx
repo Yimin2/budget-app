@@ -58,6 +58,20 @@ describe('예산 — 한 달 예산표', () => {
     expect(current(h).ledger.data!.budgetGroups!.find((g) => g.id === 'demo-bg-living')?.accounts).toEqual({ 민지: '예시은행 0099', 준호: '예시은행 000-000-000002' });
   });
 
+  it('[이체하기]: [복사]는 계좌번호만 복사하고, 월급날이 지났는데 안 보낸 돈은 며칠 지났는지 알려요', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const h = renderApp(<BudgetPage />, { couple: true, now: new Date(2026, 10, 22, 10, 0, 0) });
+    await startDemo(h);
+    const day21 = screen.getByRole('region', { name: /^21일\s*민지 월급날/ });
+    fireEvent.click(within(day21).getByRole('button', { name: '생활비 민지 계좌번호 복사' }));
+    await screen.findByText('계좌번호를 복사했어요');
+    expect(writeText).toHaveBeenCalledWith('000-000-000001');
+    expect(within(day21).getByText('하루 지났어요 · 5개 남았어요')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: /^25일/ })).getByText(/3일 남았어요/)).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
   it('[이번 달로]는 다른 달에서만 보이고, 누르면 이번 달로 돌아와요', async () => {
     const h = renderApp(<BudgetPage />, { couple: true });
     await startDemo(h);

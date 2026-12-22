@@ -244,6 +244,8 @@ export interface LedgerApi {
   saveSettleDay(day: number | null): Promise<void>;
   /** 쉬는 날 목록 (회사 휴무 등). '공휴일 빼기' 생활비 항목은 이 날도 빼요 (PLAN 4-1) */
   saveDaysOff(days: ISODate[]): Promise<void>;
+  /** 청구를 돌려받을 계좌 (사람마다 한 줄, 빈 글이면 지워요) */
+  saveClaimAccount(who: string, text: string): Promise<void>;
   /** '매년 돌아오는 일' 제안 중 숨긴 키 목록 (설정 '숨긴매년제안', 가계부에 저장돼 함께 쓰는 사람도 같아요) */
   saveDismissedRecurring(keys: string[]): Promise<void>;
 

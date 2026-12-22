@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { autoSettleDay, createDemoLedger, formatDateKo, localDateOf, monthOf, toISODate } from '@/domain';
-import { DEMO_LEDGER_ID, useSession } from '@/state';
+import { DEMO_LEDGER_ID, useLedger, useSession } from '@/state';
 import { LocalBackend } from '@/storage/local';
 import { ThemeToggle } from '@/theme';
 import { Avatar, Button, Card, ConfirmDialog, Field, Select, TextInput, focusFirstInvalid } from '@/ui';
 import { LedgerKindBadge } from '../../_components/LedgerKindBadge';
 import { LedgerSwitcher } from '../../_components/LedgerSwitcher';
+import { personTone } from '../../_components/personTone';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { spreadsheetUrl } from '../helpers';
 import { useRunner } from '../useRunner';
@@ -82,12 +83,13 @@ function SettleDayField({ ledger }: { ledger: ReadyLedger }) {
 /** 계정: 사용자 · 가계부 바꾸기 · 로그아웃 */
 export function AccountCard() {
   const session = useSession();
+  const ledger = useLedger();
   const user = session.user;
   return (
     <Card id="st-account" title="계정 · 가계부 바꾸기">
       {user ? (
         <div className="st-user">
-          <Avatar name={user.name || user.email} src={user.picture} />
+          <Avatar name={user.name || user.email} src={user.picture} person={personTone(ledger.displayName(user.email), ledger.claimPayers)} />
           <span className="txt">
             <strong>{user.name || user.email}</strong>
             <span>{session.mode === 'demo' ? '체험 모드 · 이 브라우저에만 저장돼요' : user.email}</span>

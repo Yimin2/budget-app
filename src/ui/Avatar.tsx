@@ -25,12 +25,14 @@ export interface AvatarProps {
   size?: 'sm' | 'md' | 'default' | 'lg';
   /** 회색 바탕 (두 번째 멤버 등) */
   alt?: boolean;
+  /** 사람 색: '0' 분홍 · '1' 파랑 (없으면 기본) */
+  person?: '0' | '1';
   className?: string;
 }
 
-export function Avatar({ name, src, size = 'default', alt, className }: AvatarProps) {
+export function Avatar({ name, src, size = 'default', alt, person, className }: AvatarProps) {
   return (
-    <span className={cx('av', size !== 'default' && size, alt && 'alt', className)} title={name}>
+    <span className={cx('av', size !== 'default' && size, alt && 'alt', className)} title={name} data-person={person}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" referrerPolicy="no-referrer" />
@@ -45,13 +47,13 @@ export function Avatar({ name, src, size = 'default', alt, className }: AvatarPr
 /** 겹친 아바타 묶음. max 를 넘으면 '+N' */
 export function AvatarGroup({
   people, max = 3, size = 'md', label,
-}: { people: { name: string; src?: string | null }[]; max?: number; size?: AvatarProps['size']; label?: string }): ReactNode {
+}: { people: { name: string; src?: string | null; person?: '0' | '1' }[]; max?: number; size?: AvatarProps['size']; label?: string }): ReactNode {
   const shown = people.slice(0, max);
   const rest = people.length - shown.length;
   return (
     <span className="avs" role="group" aria-label={label ?? `멤버 ${people.length}명`}>
       {shown.map((p, i) => (
-        <Avatar key={`${p.name}-${i}`} name={p.name} src={p.src} size={size} alt={i % 2 === 1} />
+        <Avatar key={`${p.name}-${i}`} name={p.name} src={p.src} size={size} alt={i % 2 === 1} person={p.person} />
       ))}
       {rest > 0 ? (
         <span className={cx('av more', size !== 'default' && size)} aria-label={`외 ${rest}명`}>

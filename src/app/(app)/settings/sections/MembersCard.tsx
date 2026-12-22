@@ -5,6 +5,7 @@ import { isSharedMember, MEMBER_ROLE_LABELS } from '@/domain';
 import type { Member } from '@/domain/types';
 import { buildInviteLink, useSession } from '@/state';
 import { Avatar, Badge, Banner, Button, Card, EmptyState, Field, ListRow, Select, TextInput, useToast } from '@/ui';
+import { personTone } from '../../_components/personTone';
 import { isEmail } from '@/app/start/new/wizard';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { spreadsheetUrl } from '../helpers';
@@ -62,6 +63,7 @@ function Members({ ledger }: { ledger: ReadyLedger }) {
                         name={name}
                         src={mine ? (session.user?.picture ?? null) : null}
                         alt={i % 2 === 1}
+                        person={personTone(name, ledger.claimPayers)}
                       />
                     }
                     title={name}

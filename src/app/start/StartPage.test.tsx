@@ -59,7 +59,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('/start', () => {
   it('로그인 전: 앱 약속 · 구글 설정이 없으면 버튼을 막고 이유를 보여 줘요 · 체험해 보기 → 홈', async () => {
     const h = renderApp(<StartPage />);
-    expect(await screen.findByRole('heading', { level: 1, name: '사기 전에 써도 되는지 알려주는 가계부' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: '둘이 같이 쓰는 이벤트 비용 가계부' })).toBeTruthy();
     const google = screen.getByRole('button', { name: '구글로 시작하기' }) as HTMLButtonElement;
     expect(google.disabled).toBe(true);
     expect(google.getAttribute('aria-describedby')).toBe('sp-google-off');
@@ -198,7 +198,7 @@ describe('/start?open=<id> 초대 링크', () => {
     expect(btn.disabled).toBe(true);
     expect(screen.getByText(/초대받은 가계부를 열 수 없어요/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '초대 없이 둘러보기' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '사기 전에 써도 되는지 알려주는 가계부' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: '둘이 같이 쓰는 이벤트 비용 가계부' })).toBeTruthy();
   });
 
   it('체험 모드에서는 구글 가계부에서만 된다고 알려요', async () => {

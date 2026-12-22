@@ -187,15 +187,16 @@ describe('이벤트 화면 머리 [+ 추가 ▾] 메뉴', () => {
     fireEvent.keyDown(add, { key: 'ArrowDown' });
     menu = screen.getByRole('menu');
     fireEvent.keyDown(document.activeElement!, { key: ' ' });
-    expect(await screen.findByRole('dialog', { name: '일정 추가' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: '일정 추가' })).toBeTruthy();
   });
 
-  it('새 일정 → 일정 추가 창, 여행 추가 → 여행 추가 창', async () => {
+  it('새 일정 → 그 자리에 일정 추가 칸, 여행 추가 → 여행 추가 창', async () => {
     const { card } = await renderCard();
     chooseScheduleAdd('새 일정');
-    expect(await screen.findByRole('dialog', { name: '일정 추가' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByRole('region', { name: '일정 추가' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(within(screen.getByRole('region', { name: '일정 추가' })).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '일정 추가' })).toBeNull());
     chooseScheduleAdd('여행 추가');
     expect(await screen.findByRole('dialog', { name: '여행 추가' })).toBeTruthy();
     expect(screen.queryByRole('menu')).toBeNull();

@@ -3,7 +3,7 @@ import { createDemoLedger, createDefaultLedger } from '@/domain';
 import type { Expense, LedgerData, Transfer } from '@/domain/types';
 import {
   accountForCategory, activeFilterCount, applyFilter, EMPTY_FILTER, expenseBadges, spenderFilterOptions, spendersById, groupByDate, isISODate, linkableEvents,
-  livingAccountIdFor, monthBounds, monthExpenses, monthLabel, parseMonthParam, splitTotals,
+  livingAccountIdFor, matchesText, monthBounds, monthExpenses, monthLabel, parseMonthParam, splitTotals,
 } from './selectors';
 
 const TODAY = '2026-11-20';
@@ -30,6 +30,17 @@ function expense(over: Partial<Expense>): Expense {
     ...over,
   };
 }
+
+describe('지출 찾기', () => {
+  it('내용 · 카테고리 · 소분류에서 띄어쓰기 없이 찾아요', () => {
+    const e = expense({ memo: '가짜 마트', subcategory: '장보기' });
+    expect(matchesText(e, '식비', '가짜마트')).toBe(true);
+    expect(matchesText(e, '식비', ' 식비 ')).toBe(true);
+    expect(matchesText(e, '식비', '장보')).toBe(true);
+    expect(matchesText(e, undefined, '카페')).toBe(false);
+    expect(matchesText(e, undefined, '')).toBe(true);
+  });
+});
 
 describe('monthExpenses · groupByDate', () => {
   it('그달 지출만, 최신순, 날짜별 합계', () => {

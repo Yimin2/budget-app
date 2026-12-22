@@ -1058,6 +1058,12 @@ input[type='date'].input::-webkit-date-and-time-value {
     bottom: var(--space-6);
   }
 }
+/* 아래에 고정 막대(고른 청구)가 있으면 알림을 그 위로 띄워요. 막대의 [보냈어요]를 가리지 않게 */
+@media (max-width: 1023px) {
+  body:has([data-bottom-bar]) .toast-region {
+    bottom: calc(var(--dock-height) + 172px + env(safe-area-inset-bottom, 0px));
+  }
+}
 /* 창(시트)이 열려 있으면 알림을 위로 올려요. 아래에 두면 시트의 [기록하기] 같은 버튼을 가려요 */
 body[data-scroll-lock] .toast-region {
   top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
@@ -1580,6 +1586,15 @@ button.lrow {
 .av.alt {
   background: var(--surface-subtle);
   color: var(--text);
+}
+/* 사람 색 (가계부 사람 순서: 첫째 분홍, 둘째 파랑) */
+.av[data-person='0'] {
+  background: var(--person-0-bg);
+  color: var(--person-0-text);
+}
+.av[data-person='1'] {
+  background: var(--person-1-bg);
+  color: var(--person-1-text);
 }
 .avs {
   display: flex;
