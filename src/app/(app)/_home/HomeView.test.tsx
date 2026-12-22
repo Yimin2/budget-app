@@ -52,6 +52,8 @@ describe('홈 — 이벤트 청구', () => {
     const h = await renderHome();
     const payer = await addClaim(h, '가짜 꽃다발', 20_000);
     const card = await screen.findByRole('button', { name: new RegExp(`^${payer}에게 .+ 정산하기$`) });
+    // 카드에서 무엇을 줄 돈인지 바로 보여요
+    expect(card.textContent).toContain('가짜 꽃다발');
     fireEvent.click(card);
     expect(card.getAttribute('aria-pressed')).toBe('true');
     const panel = screen.getByRole('region', { name: '정산' });

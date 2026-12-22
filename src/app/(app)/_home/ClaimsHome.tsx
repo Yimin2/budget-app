@@ -20,6 +20,8 @@ function monthText(m: YearMonth): string {
   return `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
 }
 
+/** 사람 카드에 미리 보여 줄 청구 수 (오래된 것부터) */
+const PEEK = 3;
 /** 지급 완료는 최근 몇 묶음씩 보여 줄지 ([더 보기]) */
 const PAID_LIMIT = 20;
 
@@ -476,7 +478,9 @@ export function ClaimsHome() {
           {people.length > 0 ? (
             <ul className={styles.people} aria-label="사람마다 줄 돈">
               {people.map((g) => {
-                const first = g.claims.reduce<ISODate | null>((m, c) => (m === null || c.expense.date < m ? c.expense.date : m), null);
+                const old = [...g.claims].sort((a, b) => (a.expense.date < b.expense.date ? -1 : a.expense.date > b.expense.date ? 1 : 0));
+                const first = old[0]?.expense.date;
+                const act = settling === g.name ? '정산하는 중' : '정산하기';
                 return (
                   <li key={g.name}>
                     <button
@@ -492,8 +496,21 @@ export function ClaimsHome() {
                       </span>
                       <strong className={styles.personAmt}>{formatWon(g.amount)}</strong>
                       <span className={styles.small}>
-                        {g.claims.length}건{first ? ` · ${formatShortDate(first)}부터` : ''} · {settling === g.name ? '정산하는 중' : '정산하기'}
+                        {g.claims.length}건{first ? ` · ${formatShortDate(first)}부터` : ''}
+                        <span className={styles.personActText}> · {act}</span>
                       </span>
+                      {/* 넓은 화면: 줄 돈 카드 옆 빈 자리에 오래된 청구부터 */}
+                      <span className={styles.personPeek}>
+                        {old.slice(0, PEEK).map((c) => (
+                          <span key={c.expense.id} className={styles.peekRow}>
+                            <span className={styles.meta}>{formatShortDate(c.expense.date)}</span>
+                            <span className={styles.peekMemo}>{c.expense.memo || '(내용 없음)'}</span>
+                            <span>{formatWon(c.amount)}</span>
+                          </span>
+                        ))}
+                        {old.length > PEEK ? <span className={styles.small}>외 {old.length - PEEK}건</span> : null}
+                      </span>
+                      <span className={styles.personAct}>{act}</span>
                     </button>
                   </li>
                 );
