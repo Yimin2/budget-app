@@ -432,17 +432,6 @@ export function checkSettlementSelection(data: LedgerData, s: Settlement, select
   };
 }
 
-/**
- * [지급했어요]로 이벤트통장에서 바로 지급할 수 있는지 (상태 계층이 쓰기 전에 본다). 안 되면 이유, 되면 null
- */
-export function settleRefusal(data: LedgerData, s: Settlement, expenseIds: Iterable<Id>): string | null {
-  const check = checkSettlementSelection(data, s, expenseIds);
-  if (check.fits) return null;
-  return s.payable > 0
-    ? `이벤트통장에서 줄 수 있는 돈은 ${formatWon(s.payable)}이에요. 넘는 ${formatWon(check.excess)}은 저수지에서 빌려 지급해 주세요`
-    : `이벤트통장에서 줄 수 있는 돈이 없어요. ${formatWon(check.excess)}은 저수지에서 빌려 지급해 주세요`;
-}
-
 export interface SettlePlan {
   /** 고른 청구 (오래된 순) */
   claims: PendingClaim[];

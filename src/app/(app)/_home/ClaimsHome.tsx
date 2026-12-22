@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { claimTransferId, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
+import { claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
 import { Avatar, Button, Chip, ChipGroup, EmptyState, Money, SegmentedControl, cx, useToast } from '@/ui';
@@ -67,7 +67,7 @@ type Tab = 'open' | 'paid';
 /**
  * 홈 '/' = 이벤트 청구 (PLAN 0장, 2026-12-13 시안). 앱의 중심이에요.
  * 맨 위: 이벤트통장에서 줄 돈 합계 + 사람 카드 → 사람 카드를 누르면 정산 칸(넓은 화면은 오른쪽, 폰은 카드 아래)이 열리고
- * 그 사람 청구를 오래된 것부터 한 번에 70만원까지 골라 둬요 → 은행 앱에서 보내고 [보냈어요].
+ * 그 사람 청구를 오래된 것부터 예산의 이벤트 금액까지 골라 둬요 → 은행 앱에서 보내고 [보냈어요].
  * 표 위의 종류(여행 · 카테고리)를 누르면 그 종류만 골라 보내요. 저수지 돈으로 보냈으면 정산 칸에서 [저수지]를 골라요.
  * 아래: [미지급 · 지급 완료] 두 칸. 미지급은 달별 표(고르기 · 전체 고르기), 지급 완료는 보낸 날 · 사람별 묶음([통째로 취소] · 줄마다 [취소]).
  * 이벤트통장 잔액은 앱이 계산하지 않아요. 보냈는지는 우리가 보고 체크해요
@@ -144,6 +144,11 @@ export function ClaimsHome() {
   }, [visible]);
   const paidShown = (person ? paid.filter((b) => b.payer === person) : paid).slice(0, PAID_LIMIT);
 
+  // 한 번에 보낼 한도 = 예산 화면의 이벤트 금액 (예산을 고치면 같이 바뀌어요)
+  const eventBudget = useMemo(() => eventBudgetAmount(data, monthOf(ledger.today)), [data, ledger.today]);
+  const cap = eventBudget ?? CLAIM_PICK_CAP;
+  const capName = eventBudget === null ? '한 번에' : '이벤트 예산';
+
   // 고르기: 표의 체크와 정산 칸은 같이 움직여요
   const [picked, setPicked] = useState<Set<Id>>(() => new Set());
   /** 사람 카드로 연 정산 칸 (그 사람 청구를 모두 보여 주고 체크로 넣고 빼요) */
@@ -171,11 +176,11 @@ export function ClaimsHome() {
   const chosen = pending.filter((c) => picked.has(c.expense.id));
   const chosenTotal = chosen.reduce((s, c) => s + c.amount, 0);
   const chosenPeople = groupByPerson(chosen).sort((a, b) => b.amount - a.amount);
-  /** 전체 · 달 · 사람 고르기: 밑(오래된 것)부터 한 번에 70만원까지 */
+  /** 전체 · 달 · 사람 고르기: 밑(오래된 것)부터 예산의 이벤트 금액까지 */
   const pickBottomUp = (list: PendingClaim[], from: ReadonlySet<Id>, fromTotal: number) => {
-    const next = pickFromBottom(list, from, fromTotal);
+    const next = pickFromBottom(list, from, fromTotal, cap);
     if (next.size === from.size && list.some((c) => !from.has(c.expense.id))) {
-      toast.show(`한 번에 ${formatWon(CLAIM_PICK_CAP)}까지만 골라요. 더 큰 건은 한 건씩 골라 주세요`);
+      toast.show(`${capName} ${formatWon(cap)}까지만 골라요. 더 큰 건은 한 건씩 골라 주세요`);
     }
     setSent(null);
     setPicked(next);
@@ -198,14 +203,14 @@ export function ClaimsHome() {
   const choose = (nextKind: string | null, nextPerson: string | null) => {
     const mine = pending.filter((c) => !nextPerson || c.payer === nextPerson);
     const list = nextKind ? mine.filter((c) => claimKind(data, c.expense).key === nextKind) : [];
-    const next = pickFromBottom(list, new Set(), 0);
+    const next = pickFromBottom(list, new Set(), 0, cap);
     setPerson(nextPerson);
     setKind(list.length > 0 ? nextKind : null);
     setSettling(null);
     setSent(null);
     setPicked(next);
     if (next.size < list.length) {
-      toast.show(`한 번에 ${formatWon(CLAIM_PICK_CAP)}까지라 ${list.length}건 중 ${next.size}건을 골랐어요`);
+      toast.show(`${capName} ${formatWon(cap)}까지라 ${list.length}건 중 ${next.size}건을 골랐어요`);
     }
   };
   const closePanel = () => {
@@ -288,7 +293,7 @@ export function ClaimsHome() {
   const panelOpen = settling !== null || chosen.length > 0;
   const panelTitle =
     chosenPeople.length === 1 ? `${chosenPeople[0]!.name}에게 보낼 돈` : settling ? `${settling}에게 보낼 돈` : '보낼 돈';
-  const overCap = chosenTotal > CLAIM_PICK_CAP;
+  const overCap = chosenTotal > cap;
 
   const panel = (
     <section ref={panelRef} className={styles.panel} aria-label="정산" data-open={panelOpen || sent ? 'true' : 'false'}>
@@ -316,17 +321,16 @@ export function ClaimsHome() {
               </span>
             </div>
             <span className={cx(styles.cap, overCap && styles.capOver)}>
-              {overCap ? `${formatWon(CLAIM_PICK_CAP)}이 넘어요` : `한 번에 ${formatWon(CLAIM_PICK_CAP)}까지`}
+              {overCap ? `${capName} ${formatWon(cap)}이 넘어요` : `${capName} ${formatWon(cap)}까지`}
             </span>
           </div>
-          {chosenPeople.length > 1 ? (
-            <p className={styles.payTo} data-testid="claims-pay-to">
-              {chosenPeople.map((g) => `${g.name}에게 ${formatWon(g.amount)}`).join(' · ')}
-            </p>
-          ) : null}
           {chosenPeople.map((g) => (
             <div key={g.name} className={styles.payAccount}>
-              {chosenPeople.length > 1 ? <span className={styles.small}>{g.name}</span> : null}
+              {chosenPeople.length > 1 ? (
+                <strong className={styles.payTo}>
+                  {g.name}에게 {formatWon(g.amount)}
+                </strong>
+              ) : null}
               <AccountLine text={data.settings.claimAccounts?.[g.name] ?? ''} label={g.name} onSave={(v) => ledger.saveClaimAccount(g.name, v)} />
             </div>
           ))}
@@ -351,6 +355,7 @@ export function ClaimsHome() {
               );
             })}
           </ul>
+          <div className={styles.panelFoot}>
           {hasReservoir ? (
             <fieldset className={styles.source}>
               <legend>어느 돈으로 보내요?</legend>
@@ -382,7 +387,8 @@ export function ClaimsHome() {
               {payLabel}
             </Button>
           </div>
-          <p className={styles.small}>은행 앱에서 보낸 다음 눌러요. 표에서 체크한 것과 이 칸은 같이 움직여요</p>
+          <p className={styles.small}>은행 앱에서 보낸 다음 눌러요</p>
+          </div>
         </>
       ) : sent ? null : (
         <p className={styles.panelEmpty}>사람 카드를 누르거나 표에서 청구를 고르면 여기서 정산해요</p>

@@ -189,6 +189,19 @@ export function budgetMonthPlan(data: LedgerData, month: YearMonth): BudgetPlanV
   };
 }
 
+/**
+ * 청구를 한 번에 보낼 한도: 예산 화면 이벤트 묶음 금액. 이달에 없으면(다음 달부터 적은 예산) 다음 달 금액, 그것도 없으면 null
+ */
+export function eventBudgetAmount(data: LedgerData, month: YearMonth): Won | null {
+  for (const m of [month, addMonths(month, 1)]) {
+    const sum = budgetMonthPlan(data, m)
+      .outs.filter((g) => !g.group.remainder && g.group.name.includes('이벤트'))
+      .reduce((s, g) => s + g.total, 0);
+    if (sum > 0) return sum;
+  }
+  return null;
+}
+
 /** 보냈어요 체크 id */
 export function budgetSentId(month: YearMonth, groupId: Id, who: string): Id {
   return `sent:${month}:${groupId}:${who}`;
