@@ -152,6 +152,12 @@ describe('예산 — 한 달 예산표', () => {
     ]);
     fireEvent.click(row[0]!);
     fireEvent.click(within(table).getByRole('button', { name: '준호 8만' }));
+    // 소계(고정비 + 쓸 돈)를 더하면 맨 아래 합계와 같아요. 사람마다도 같아요
+    const cells = (name: RegExp) =>
+      within(within(table).getByRole('row', { name })).getAllByRole('cell').slice(1).map((c) => Number(c.textContent!.replace(/[^\d.]/g, '') || 0));
+    const [fixed, spend, total] = [cells(/^고정비 /), cells(/^쓸 돈 /), cells(/^합계 /)];
+    expect(total).toEqual(fixed.map((n, k) => n + spend[k]!));
+    expect(total[3]).toBe(total[0]! + total[1]! + total[2]!);
     expect((within(screen.getByRole('form', { name: '통신비 고치기' })).getByLabelText('금액') as HTMLInputElement).value).toBe('80,000');
   });
 

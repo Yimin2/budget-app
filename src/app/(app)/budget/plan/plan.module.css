@@ -677,3 +677,14 @@
     padding-inline: var(--space-3);
   }
 }
+/* 합계 줄: 소계(회색 줄)와 맨 아래 전체 합계 */
+.tr.grp {
+  padding-block: 8px;
+}
+.tr.totalRow {
+  padding-block: 12px;
+  border-top: 2px solid var(--border-strong);
+  border-bottom: 0;
+  font-size: 15px;
+  font-weight: 700;
+}

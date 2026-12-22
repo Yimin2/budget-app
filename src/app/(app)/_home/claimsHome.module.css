@@ -647,3 +647,28 @@
     padding: var(--space-2) var(--space-3);
   }
 }
+/* 지급 완료 묶음: 어느 돈으로 보냈는지 */
+.batchName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.fromTag {
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fromTag:not([data-from='event']) {
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+}
+.batchEnd {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
