@@ -290,6 +290,25 @@ const tripItems: Codec = {
   },
 };
 
+/** 예산 묶음의 받는 통장 <-> JSON {"이름": "은행 계좌번호"}. JSON 이라 번호 앞 0 도 그대로 남아요. 빈 셀 · 읽을 수 없는 값은 {} */
+const accountTexts: Codec = {
+  enc: (v) => {
+    if (!v || typeof v !== 'object') return '';
+    const entries = Object.entries(v as Record<string, unknown>).filter(([, t]) => typeof t === 'string' && t.trim() !== '');
+    return entries.length > 0 ? JSON.stringify(Object.fromEntries(entries)) : '';
+  },
+  dec: (c) => {
+    if (isBlank(c) || typeof c !== 'string') return {};
+    try {
+      const parsed: unknown = JSON.parse(c);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      return Object.fromEntries(Object.entries(parsed).filter(([, t]) => typeof t === 'string' && t.trim() !== ''));
+    } catch {
+      return {};
+    }
+  },
+};
+
 /** 예산 항목의 이번 달만 금액 <-> JSON {"2026-12": 70000}. 빈 셀 · 읽을 수 없는 값은 {} */
 const monthAmounts: Codec = {
   enc: (v) => {
@@ -736,7 +755,7 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
     table: 'budgetGroups', tab: TAB_NAMES.budgetGroups, key: 'id',
     columns: [
       c('id', 'id', str), c('name', '이름', str), c('icon', '아이콘', str), c('kind', '종류', budgetKind),
-      c('day', '이체일', int, ['날짜']), c('payer', '월급', optStr), c('remainder', '남는돈', bool), c('saving', '저축', savingFlag),
+      c('day', '이체일', int, ['날짜']), c('payer', '월급', optStr), c('remainder', '남는돈', bool), c('saving', '저축', savingFlag), c('accounts', '받는통장', accountTexts),
       c('order', '순서', int), c('deleted', '삭제됨', bool, ['삭제']),
     ],
   },

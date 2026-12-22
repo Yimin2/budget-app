@@ -816,6 +816,7 @@ function demoBudgetPlan(M: YearMonth): Pick<LedgerData, 'budgetGroups' | 'budget
     // 생활비 · 이벤트는 민지 월급(21일), 용돈 · 투자는 준호 월급(25일)에서. 저수지는 월급마다 남는 돈을 받아요
     payer: key === 'living' || key === 'event' ? '민지' : key === 'allowance' || key === 'invest' ? '준호' : null,
     remainder: key === 'reservoir',
+    accounts: (key === 'living' ? { 민지: '예시은행 000-000-000001', 준호: '예시은행 000-000-000002' } : key === 'reservoir' ? { '': '예시증권 000-00-000003' } : {}) as Record<string, string>,
     order, deleted: false,
   }));
   const rows: [string, string, 'fixed' | 'spend', string, string, string, number][] = [

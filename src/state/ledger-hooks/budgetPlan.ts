@@ -33,7 +33,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     async (people, month) => {
       const have = (requireData().data.budgetGroups ?? []).filter((g) => !g.deleted);
       if (have.length > 0) return;
-      const groups: BudgetGroup[] = DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, payer: null, remainder: g.remainder ?? false, saving: null, id: newId(), deleted: false }));
+      const groups: BudgetGroup[] = DEFAULT_BUDGET_GROUPS.map((g) => ({ ...g, payer: null, remainder: g.remainder ?? false, saving: null, accounts: {}, id: newId(), deleted: false }));
       await save('budgetGroups', groups, '예산 묶음을 만들지 못했어요');
       const income = groups.find((g) => g.kind === 'in');
       if (!income) return;
@@ -60,6 +60,7 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
         payer: input.kind === 'out' && !input.remainder ? input.payer?.trim() || null : null,
         remainder: input.kind === 'out' ? input.remainder ?? false : false,
         saving: input.kind === 'out' && typeof input.saving === 'boolean' ? input.saving : null,
+        accounts: input.accounts ?? groups.find((g) => g.id === input.id)?.accounts ?? {},
         order: input.order ?? groups.reduce((m, g) => Math.max(m, g.order + 1), 0),
         deleted: input.deleted ?? false,
       };
@@ -133,6 +134,17 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     [requireData, save],
   );
 
+  const setBudgetAccount = useCallback<LedgerApi['setBudgetAccount']>(
+    async (groupId, who, text) => {
+      const group = (requireData().data.budgetGroups ?? []).find((g) => g.id === groupId);
+      if (!group) throw new Error('예산 묶음을 찾을 수 없어요');
+      const accounts = { ...group.accounts, [who ?? '']: text.trim() };
+      if (!text.trim()) delete accounts[who ?? ''];
+      await save('budgetGroups', [{ ...group, accounts }], '받는 통장을 저장하지 못했어요');
+    },
+    [requireData, save],
+  );
+
   const setBudgetSent = useCallback<LedgerApi['setBudgetSent']>(
     async ({ month, groupId, who, amount, sent }) => {
       const id = budgetSentId(month, groupId, who ?? '');
@@ -142,5 +154,5 @@ export function useBudgetPlanActions(ctx: SettleRecordActionsCtx) {
     [nowIso, save],
   );
 
-  return { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, setBudgetSent };
+  return { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, setBudgetAccount, setBudgetSent };
 }

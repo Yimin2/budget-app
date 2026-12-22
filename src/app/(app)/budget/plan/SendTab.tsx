@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { BUDGET_TOGETHER, budgetGroupView, budgetMonthPlan, budgetSalaries, formatMan, monthOf } from '@/domain';
 import type { TransferDay, TransferRow } from '@/domain';
 import type { YearMonth } from '@/domain/types';
-import { Button, Card, EmptyState, Field, Icon, ProgressBar, Select, cx, useToast } from '@/ui';
+import { Button, Card, EmptyState, Field, Icon, ProgressBar, Select, TextInput, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { personTone } from './labels';
 import styles from './plan.module.css';
@@ -197,6 +197,7 @@ function SendRow({ ledger, month, row, remainder = false }: { ledger: ReadyLedge
         </button>
         )}
       </div>
+      <AccountLine ledger={ledger} groupId={row.groupId} who={remainder ? null : row.who} text={row.group.accounts?.[remainder ? '' : (row.who ?? '')] ?? ''} label={label} />
       {open ? (
         <div id={listId} className={styles.inner}>
           {lines.map(({ line, amount }) => (
@@ -225,5 +226,61 @@ function SendRow({ ledger, month, row, remainder = false }: { ledger: ReadyLedge
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** 받는 통장 (은행 · 계좌번호): 누르면 그 자리에서 고쳐요 */
+function AccountLine({ ledger, groupId, who, text, label }: { ledger: ReadyLedger; groupId: string; who: string | null; text: string; label: string }) {
+  const toast = useToast();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className={cx(styles.account, !text && styles.accountEmpty)}
+        aria-label={text ? `${label} 받는 통장 ${text} 고치기` : `${label} 받는 통장 적기`}
+        onClick={() => setDraft(text)}
+      >
+        {text || '+ 계좌번호 적기'}
+      </button>
+    );
+  }
+
+  async function save(value: string) {
+    setBusy(true);
+    try {
+      await ledger.setBudgetAccount(groupId, who, value);
+      toast.success(value.trim() ? '받는 통장을 저장했어요' : '받는 통장을 지웠어요');
+      setDraft(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : '저장하지 못했어요');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className={styles.accountForm}
+      aria-label={`${label} 받는 통장`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(draft);
+      }}
+    >
+      <Field label="은행 · 계좌번호">
+        <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={60} placeholder="예: ○○은행 123-456-7890" autoComplete="off" autoFocus />
+      </Field>
+      <div className={styles.formActions}>
+        <Button type="submit" icon="check" loading={busy}>
+          저장
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={busy}>
+          취소
+        </Button>
+      </div>
+    </form>
   );
 }
