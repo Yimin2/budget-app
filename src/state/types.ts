@@ -293,6 +293,8 @@ export interface LedgerApi {
   setBudgetLineAmount(lineId: Id, amount: Won, month: YearMonth, mode: 'month' | 'monthly'): Promise<void>;
   /** 예산 항목 지우기 (그 달부터) */
   deleteBudgetLine(lineId: Id, month: YearMonth): Promise<void>;
+  /** 지우기 되돌리기: 지우기 전 항목을 그대로 다시 써요 */
+  restoreBudgetLine(line: BudgetLine): Promise<void>;
   /** [이체하기] 받는 통장 적기 · 고치기 (빈 글이면 지워요). who 는 나눠 보내는 사람, 나누지 않으면 null */
   setBudgetAccount(groupId: Id, who: string | null, text: string): Promise<void>;
   /** [이체하기] 보냈어요 체크 · 풀기 */

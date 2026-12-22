@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
-import { Avatar, Button, Chip, ChipGroup, EmptyState, Money, SegmentedControl, cx, useToast } from '@/ui';
+import { Avatar, Button, Chip, ChipGroup, EmptyState, Icon, Money, SegmentedControl, cx, useToast } from '@/ui';
 import { AccountLine } from '../_components/AccountLine';
 import { personTone } from '../_components/personTone';
 import { useSettleActions } from '../_components/SettlementCard';
@@ -155,8 +155,8 @@ export function ClaimsHome() {
   const [settling, setSettling] = useState<string | null>(null);
   /** 어느 돈으로 보냈는지 (저수지면 '저수지에 갚을 돈'에 쌓여요). 보내거나 닫으면 이벤트통장으로 돌아가요 */
   const [source, setSource] = useState<'event' | 'reservoir'>('event');
-  /** 방금 보낸 것 (정산 칸에 '✓ ○○에게 ○원 보냈어요') */
-  const [sent, setSent] = useState<{ text: string } | null>(null);
+  /** 방금 보낸 것 (정산 칸에 사람마다 보낸 금액) */
+  const [sent, setSent] = useState<{ people: { name: string; amount: number }[]; borrowed: boolean } | null>(null);
   // 폰: 사람 카드를 누르면 정산 칸이 카드 아래에 열려 안 보일 수 있어요 → 그 칸으로 화면을 옮겨요
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -235,7 +235,7 @@ export function ClaimsHome() {
         setPicked(new Set());
         setSettling(null);
         setSource('event');
-        setSent({ text });
+        setSent({ people: groupByPerson(list), borrowed: false });
       },
       () => ledger.unsettleClaims(ids),
       text,
@@ -266,7 +266,7 @@ export function ClaimsHome() {
         setPicked(new Set());
         setSettling(null);
         setSource('event');
-        setSent({ text });
+        setSent({ people: groupByPerson(list), borrowed: true });
       },
       async () => {
         if (moveIn.length > 0) await ledger.undoReservoirClaims(moveIn, 'borrowed');
@@ -296,11 +296,29 @@ export function ClaimsHome() {
   const overCap = chosenTotal > cap;
 
   const panel = (
-    <section ref={panelRef} className={styles.panel} aria-label="정산" data-open={panelOpen || sent ? 'true' : 'false'}>
+    <section ref={panelRef} className={styles.panel} aria-label="정산" data-open={panelOpen ? 'true' : 'false'}>
       {sent && !panelOpen ? (
-        <p className={styles.sent} role="status">
-          ✓ {sent.text}
-        </p>
+        <>
+          <div className={styles.panelHead}>
+            <h2 className={cx(styles.panelTitle, styles.sentTitle)} role="status">
+              <Icon name="check" size={20} /> 보냈다고 기록했어요
+            </h2>
+            <Button variant="ghost" plain icon="x" onClick={closePanel} aria-label="정산 닫기">
+              닫기
+            </Button>
+          </div>
+          <ul className={styles.sentList}>
+            {sent.people.map((g) => (
+              <li key={g.name}>
+                <span className={styles.whoTag} data-person={personTone(g.name, ledger.claimPayers)}>
+                  {g.name}
+                </span>
+                <strong className={styles.amount}>{formatWon(g.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.small}>{sent.borrowed ? '저수지에서 빌려 보냈어요. ' : ''}[지급 완료]에서 보거나 취소할 수 있어요</p>
+        </>
       ) : null}
       {panelOpen ? (
         <>

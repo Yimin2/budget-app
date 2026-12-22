@@ -65,7 +65,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const importFilePart = useImportActions(c15);
   const c16 = { ...c15, ...importFilePart };
   const { saveBankImportPrefs, addImportedIncomes, deleteImportedIncomes, saveAssetSnapshot } = useBankImportActions(c16);
-  const { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, setBudgetAccount, setBudgetSent } = useBudgetPlanActions(c16);
+  const { seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, restoreBudgetLine, setBudgetAccount, setBudgetSent } = useBudgetPlanActions(c16);
   const {
     deps, ref, savingCount, loadingCount, notice, today, sharingRef, status, data, error, needsReconnect, syncedAt, fromCache, offline,
     loadAll, activeAccounts, activeCategories, pickableCategories, categoryScores, accountByRole, incomeAccounts, living, myLivingId,
@@ -217,7 +217,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       saveBudgetGroup,
       saveBudgetLine,
       setBudgetLineAmount,
-      deleteBudgetLine,
+      deleteBudgetLine, restoreBudgetLine,
       setBudgetAccount, setBudgetSent,
     }),
     [
@@ -233,7 +233,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       changeRuleAmount, changeFixedAmount, endFixedSeries, saveLivingItem, setLivingOverride, saveFixed, addFixed, prepareNextMonth, resetNextMonth, splitForNextMonth, saveCategory, moveCategory, moveCategoryTo, addCategory, setCategoriesHidden, mergeCategory, undoCategoryMerge,
       decideMonthEnd, inviteMember, linkMemberAccount, refreshSharing, renameLedger, displayName, previewImport, importFile,
       saveBankImportPrefs, addImportedIncomes, deleteImportedIncomes, saveAssetSnapshot,
-      seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, setBudgetAccount, setBudgetSent,
+      seedBudgetGroups, saveBudgetGroup, saveBudgetLine, setBudgetLineAmount, deleteBudgetLine, restoreBudgetLine, setBudgetAccount, setBudgetSent,
     ],
   );
 

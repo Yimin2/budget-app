@@ -62,7 +62,7 @@ describe('홈 — 이벤트 청구', () => {
     });
     const list = screen.getByRole('region', { name: '청구할 것' });
     await waitFor(() => expect(within(list).queryByText('가짜 꽃다발')).toBeNull());
-    expect(within(panel).getByRole('status').textContent).toContain('보냈어요');
+    expect(within(panel).getByRole('status').textContent).toContain('보냈다고 기록했어요');
 
     fireEvent.click(screen.getByRole('radio', { name: /^지급 완료/ }));
     const paid = screen.getByRole('region', { name: '지급 완료' });
@@ -188,7 +188,7 @@ describe('홈 — 이벤트 청구', () => {
     await act(async () => {
       fireEvent.click(within(panel).getByRole('button', { name: '저수지 돈으로 보냈어요' }));
     });
-    await waitFor(() => expect(within(panel).getByRole('status').textContent).toContain('저수지에서 빌림'));
+    await waitFor(() => expect(panel.textContent).toContain('저수지에서 빌려 보냈어요'));
     const line = await screen.findByRole('region', { name: '저수지에 갚을 돈' });
     expect(Number(within(line).getByTestId('loan-balance').textContent!.replace(/\D/g, ''))).toBeGreaterThanOrEqual(50_000);
 

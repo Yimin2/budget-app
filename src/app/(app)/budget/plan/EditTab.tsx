@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState, type CSSProperties, type FormEvent } from 'react';
+import { Fragment, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { BUDGET_TOGETHER, addMonths, budgetItemRows, lineAmount, lineCut, monthOf, upcomingLines, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
 import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
@@ -12,6 +12,31 @@ import styles from './plan.module.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
+/** 지운 뒤 알림의 [되돌리기] (지우기 전에 묻지 않고, 잘못 눌렀으면 되돌려요) */
+function undoAction(toast: ReturnType<typeof useToast>, undo: () => Promise<unknown>, done: string) {
+  return {
+    label: '되돌리기',
+    onClick: () => {
+      undo().then(
+        () => toast.show(done),
+        (e: unknown) => toast.error(errText(e, '되돌리지 못했어요')),
+      );
+    },
+  };
+}
+
+
+/** 고르기 한 묶음: 제목을 눈에 보이게 붙여 무엇을 고르는지 알 수 있어요 */
+function Options({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.opt}>
+      <span className={styles.optLabel} aria-hidden>
+        {label}
+      </span>
+      <ChipGroup label={label}>{children}</ChipGroup>
+    </div>
+  );
+}
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 /** 나가는 날 고르기: 정하지 않음 · 1~31일 · 말일 (예전에 글로 적은 값이 있으면 그대로 남겨 둬요) */
@@ -230,13 +255,13 @@ function GroupCard({
                   <div role="cell">
                     {row.lines.length > 1 ? (
                       <div className={styles.pickLine}>
-                        <ChipGroup label="누구 것을 고칠까요">
+                        <Options label="누구 것을 고칠까요">
                           {row.lines.map((l) => (
                             <Chip key={l.line.id} selected={l.line.id === editing} onClick={() => setEditing(l.line.id)}>
                               {l.line.who} {formatMan(l.amount)}
                             </Chip>
                           ))}
-                        </ChipGroup>
+                        </Options>
                       </div>
                     ) : null}
                     <LineForm key={open.line.id} ledger={ledger} month={month} group={group} people={people} salaries={salaries} line={open.line} amount={open.amount} onDone={() => setEditing(null)} />
@@ -360,13 +385,14 @@ function LineForm({
   const [cuttable, setCuttable] = useState(typeof line?.cutTo === 'number');
   const [cutTo, setCutTo] = useState<number | null>(line?.cutTo ?? null);
   const cutGap = amount !== null && cutTo !== null ? amount - cutTo : 0;
+  // 만원 단위로 잘못 적기 쉬워요 (20 → 20원)
+  const tiny = amount !== null && amount > 0 && amount < 1000;
   const [mode, setMode] = useState<'month' | 'monthly'>('monthly');
   // 새 항목: 묶음 이체일(월급날) 전이면 이번 달, 지났으면 다음 달 이체부터 (그 자리에서 바꿀 수 있어요)
   const payday = group.kind === 'in' ? 1 : budgetGroupDay(group, salaries);
   const [start, setStart] = useState<YearMonth>(() => (group.kind === 'in' ? month : firstBudgetMonth(ledger.today, month, payday)));
   const baseYear = Number(ledger.today.slice(0, 4));
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const amountChanged = !!line && amount !== null && amount !== startAmount;
   const whoOptions = people.includes(who) ? people : [...people, who];
 
@@ -404,7 +430,9 @@ function LineForm({
     setBusy(true);
     try {
       await ledger.deleteBudgetLine(line.id, month);
-      toast.success(`${line.name} 지웠어요 (지난 달 기록은 그대로)`);
+      toast.success(`${line.name} 지웠어요 (지난 달 기록은 그대로)`, {
+        action: undoAction(toast, () => ledger.restoreBudgetLine(line), `${line.name} 되돌렸어요`),
+      });
       onDone();
     } catch (err) {
       toast.error(errText(err, '지우지 못했어요'));
@@ -415,6 +443,7 @@ function LineForm({
 
   return (
     <form className={styles.form} onSubmit={(e) => void submit(e)} aria-label={line ? `${line.name} 고치기` : `${group.name}에 항목 추가`}>
+      <h3 className={styles.formTitle}>{line ? `${line.name} 고치기` : '새 항목'}</h3>
       <div className={styles.formGrid}>
         <Field label="항목">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="예: 통신비" autoFocus />
@@ -435,33 +464,43 @@ function LineForm({
           <TextInput value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={60} />
         </Field>
       </div>
-      <ChipGroup label="누구 몫">
+      {tiny ? (
+        <p className={styles.tiny}>
+          지금은 {amount}원이에요. {amount}만원인가요?
+          <Button type="button" variant="secondary" onClick={() => setAmount(amount! * 10_000)}>
+            {amount}만원으로 바꾸기
+          </Button>
+        </p>
+      ) : null}
+      <div className={styles.opts}>
+      <Options label="누구 몫">
         {whoOptions.map((p) => (
           <Chip key={p} selected={who === p} onClick={() => setWho(p)}>
             {p}
           </Chip>
         ))}
-      </ChipGroup>
+      </Options>
       {group.kind === 'out' ? (
-        <ChipGroup label="구분">
+        <Options label="구분">
           <Chip selected={section === 'fixed'} onClick={() => setSection('fixed')}>
             고정비
           </Chip>
           <Chip selected={section === 'spend'} onClick={() => setSection('spend')}>
             쓸 돈
           </Chip>
-        </ChipGroup>
+        </Options>
       ) : null}
       {canCut ? (
-        <ChipGroup label="줄일 수 있어요?">
+        <Options label="줄일 수 있어요?">
           <Chip selected={!cuttable} onClick={() => setCuttable(false)}>
             꼭 나가요
           </Chip>
           <Chip selected={cuttable} onClick={() => setCuttable(true)}>
             줄일 수 있어요
           </Chip>
-        </ChipGroup>
+        </Options>
       ) : null}
+      </div>
       {canCut && cuttable ? (
         <div className={styles.formGrid}>
           <Field label="얼마까지 줄일 수 있어요?" hint={cutGap > 0 ? `한 달 ${formatMan(cutGap)} · 1년 ${formatMan(cutGap * 12)} 줄어요` : '지금 금액보다 적게 적어요'}>
@@ -470,6 +509,8 @@ function LineForm({
         </div>
       ) : null}
       {!line && group.kind === 'out' ? (
+        <div className={styles.opt}>
+        <span className={styles.optLabel} aria-hidden>언제부터 넣을까요</span>
         <SegmentedControl<YearMonth>
           ariaLabel="언제 이체부터"
           value={start}
@@ -479,8 +520,11 @@ function LineForm({
             { value: addMonths(month, 1), label: `${formatMonthKo(addMonths(month, 1), baseYear)} ${payday}일 이체부터` },
           ]}
         />
+        </div>
       ) : null}
       {amountChanged ? (
+        <div className={styles.opt}>
+        <span className={styles.optLabel} aria-hidden>바꾼 금액은 언제까지 쓸까요</span>
         <SegmentedControl<'month' | 'monthly'>
           ariaLabel="바꾼 금액을 언제까지"
           value={mode}
@@ -490,6 +534,7 @@ function LineForm({
             { value: 'monthly', label: '이 달부터 매달' },
           ]}
         />
+        </div>
       ) : null}
       <div className={styles.formActions}>
         <Button type="submit" icon="check" loading={busy}>
@@ -499,15 +544,9 @@ function LineForm({
           취소
         </Button>
         {line ? (
-          confirmDelete ? (
-            <Button type="button" variant="ghost" className={styles.del} onClick={() => void remove()} disabled={busy}>
-              정말 지우기
-            </Button>
-          ) : (
-            <Button type="button" variant="ghost" className={styles.del} onClick={() => setConfirmDelete(true)} disabled={busy}>
-              지우기
-            </Button>
-          )
+          <Button type="button" variant="ghost" className={styles.del} onClick={() => void remove()} disabled={busy}>
+            지우기
+          </Button>
         ) : null}
       </div>
     </form>
@@ -525,13 +564,16 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
   const [saving, setSaving] = useState(group ? isSavingGroup(group) : false);
   const payerOptions = payer && !salaries.some((s) => s.who === payer) ? [...salaries.map((s) => s.who), payer] : salaries.map((s) => s.who);
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   async function save(deleted = false) {
     setBusy(true);
     try {
       await ledger.saveBudgetGroup({ id: group?.id, order: group?.order, name, icon, kind, day: Number(day) || 1, payer: payer || null, remainder, saving, deleted });
-      toast.success(deleted ? `${group?.name ?? '묶음'} 지웠어요` : group ? '묶음을 고쳤어요' : '묶음을 추가했어요');
+      if (deleted && group) {
+        toast.success(`${group.name} 묶음을 지웠어요 (안의 항목도 안 보여요)`, {
+          action: undoAction(toast, () => ledger.saveBudgetGroup({ ...group, deleted: false }), `${group.name} 묶음을 되돌렸어요`),
+        });
+      } else toast.success(group ? '묶음을 고쳤어요' : '묶음을 추가했어요');
       onDone();
     } catch (err) {
       toast.error(errText(err, '저장하지 못했어요'));
@@ -563,27 +605,27 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
         ) : null}
       </div>
       {kind === 'out' ? (
-        <ChipGroup label="지출 · 저축">
+        <Options label="지출 · 저축">
           <Chip selected={!saving} onClick={() => setSaving(false)}>
             지출
           </Chip>
           <Chip selected={saving} onClick={() => setSaving(true)}>
             저축
           </Chip>
-        </ChipGroup>
+        </Options>
       ) : null}
       {kind === 'out' ? (
-        <ChipGroup label="남는 돈">
+        <Options label="남는 돈">
           <Chip selected={!remainder} onClick={() => setRemainder(false)}>
             항목대로 보내요
           </Chip>
           <Chip selected={remainder} onClick={() => setRemainder(true)}>
             월급마다 남는 돈을 받아요
           </Chip>
-        </ChipGroup>
+        </Options>
       ) : null}
       {kind === 'out' && !remainder ? (
-        <ChipGroup label="어느 월급에서 보내요">
+        <Options label="어느 월급에서 보내요">
           {payerOptions.map((w) => {
             const d = salaries.find((s) => s.who === w)?.day;
             return (
@@ -595,7 +637,7 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
           <Chip selected={!payer} onClick={() => setPayer('')}>
             날짜로 정하기
           </Chip>
-        </ChipGroup>
+        </Options>
       ) : null}
       <SegmentedControl<BudgetGroup['kind']>
         ariaLabel="묶음 종류"
@@ -614,15 +656,9 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
           취소
         </Button>
         {group ? (
-          confirmDelete ? (
-            <Button type="button" variant="ghost" className={styles.del} onClick={() => void save(true)} disabled={busy}>
-              정말 지우기 (항목도 안 보여요)
-            </Button>
-          ) : (
-            <Button type="button" variant="ghost" className={styles.del} onClick={() => setConfirmDelete(true)} disabled={busy}>
-              묶음 지우기
-            </Button>
-          )
+          <Button type="button" variant="ghost" className={styles.del} onClick={() => void save(true)} disabled={busy}>
+            묶음 지우기
+          </Button>
         ) : null}
       </div>
     </form>
