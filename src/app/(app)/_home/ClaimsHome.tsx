@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, monthOf, type PendingClaim } from '@/domain';
+import { claimLoanTransferId, claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, localDateOf, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
+import type { RowSnapshot } from '@/state/types';
 import { Avatar, Button, Chip, ChipGroup, EmptyState, Icon, Money, SegmentedControl, cx, useToast } from '@/ui';
 import { AccountLine } from '../_components/AccountLine';
 import { personTone } from '../_components/personTone';
@@ -19,7 +20,7 @@ function monthText(m: YearMonth): string {
   return `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
 }
 
-/** 지급 완료는 최근 몇 묶음까지 보여 줄지 */
+/** 지급 완료는 최근 몇 묶음씩 보여 줄지 ([더 보기]) */
 const PAID_LIMIT = 20;
 
 /** 청구가 무엇에 쓴 돈인지: 여행 · 일정 이름, 없으면 카테고리 */
@@ -53,14 +54,30 @@ interface KindSum {
 
 const byDateDesc = (a: { date: ISODate }, b: { date: ISODate }) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
-/** 보낸 묶음: 같은 날 같은 사람에게 보낸 청구 */
+/** 어느 돈으로 보냈는지 */
+type PaidFrom = 'event' | 'borrowed' | 'reservoir';
+const PAID_FROM: Record<PaidFrom, string> = { event: '이벤트통장', borrowed: '저수지에서 빌림', reservoir: '저수지에서 지급' };
+
+/** 보낸 묶음: [보냈어요]를 한 번 누른 것끼리 (같은 날이라도 따로 보냈으면 다른 묶음), 사람마다 */
 interface PaidBatch {
   key: string;
   date: ISODate;
+  /** 누른 시각 (같은 날 묶음을 가르는 값. 옛 기록은 빈 글일 수 있어요) */
+  at: string;
+  from: PaidFrom;
   payer: string;
   items: Expense[];
   total: number;
 }
+
+/** 누른 시각 '14:05'. 보낸 날과 다른 날에 적은 기록이면 빈 글 */
+function paidTime(b: PaidBatch): string {
+  const t = new Date(b.at);
+  if (!b.at || Number.isNaN(t.getTime()) || localDateOf(b.at) !== b.date) return '';
+  return `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+}
+
+const batchLabel = (b: PaidBatch) => [formatShortDate(b.date), paidTime(b), PAID_FROM[b.from], b.payer].filter(Boolean).join(' ');
 
 type Tab = 'open' | 'paid';
 
@@ -69,7 +86,7 @@ type Tab = 'open' | 'paid';
  * 맨 위: 이벤트통장에서 줄 돈 합계 + 사람 카드 → 사람 카드를 누르면 정산 칸(넓은 화면은 오른쪽, 폰은 카드 아래)이 열리고
  * 그 사람 청구를 오래된 것부터 예산의 이벤트 금액까지 골라 둬요 → 은행 앱에서 보내고 [보냈어요].
  * 표 위의 종류(여행 · 카테고리)를 누르면 그 종류만 골라 보내요. 저수지 돈으로 보냈으면 정산 칸에서 [저수지]를 골라요.
- * 아래: [미지급 · 지급 완료] 두 칸. 미지급은 달별 표(고르기 · 전체 고르기), 지급 완료는 보낸 날 · 사람별 묶음([통째로 취소] · 줄마다 [취소]).
+ * 아래: [미지급 · 지급 완료] 두 칸. 미지급은 달별 표(고르기 · 전체 고르기), 지급 완료는 한 번에 보낸 것끼리 사람별 묶음([통째로 취소] · 줄마다 [취소]).
  * 이벤트통장 잔액은 앱이 계산하지 않아요. 보냈는지는 우리가 보고 체크해요
  */
 export function ClaimsHome() {
@@ -88,20 +105,24 @@ export function ClaimsHome() {
   const oldest = pending[pending.length - 1]?.expense.date;
   const upload = lastBankUpload(data, ledger.mySpenderKey) ?? lastBankUpload(data);
 
-  // 지급 완료: 보낸 날 · 사람별 묶음 (최근 것부터)
+  // 지급 완료: 한 번에 보낸 것끼리 (최근 것부터)
   const paid = useMemo<PaidBatch[]>(() => {
-    const sentOn = new Map(data.transfers.filter((t) => !t.deleted && t.status === 'done').map((t) => [t.id, t.date]));
+    const done = new Map(data.transfers.filter((t) => !t.deleted && t.status === 'done').map((t) => [t.id, t]));
+    const reservoirs = new Set(data.accounts.filter((a) => a.role === 'reservoir').map((a) => a.id));
     const map = new Map<string, PaidBatch>();
     for (const e of data.expenses) {
       if (e.deleted || !e.paidBy || !isClaimSettled(data, e.id)) continue;
-      const date = sentOn.get(claimTransferId(e.id)) ?? e.date;
-      const key = `${date}|${e.paidBy}`;
-      const b = map.get(key) ?? { key, date, payer: e.paidBy, items: [], total: 0 };
+      const t = done.get(claimTransferId(e.id));
+      const date = t?.date ?? e.date;
+      const at = t?.createdAt ?? '';
+      const from: PaidFrom = done.has(claimLoanTransferId(e.id)) ? 'borrowed' : t?.fromAccountId && reservoirs.has(t.fromAccountId) ? 'reservoir' : 'event';
+      const key = `${date}|${at}|${from}|${e.paidBy}`;
+      const b = map.get(key) ?? { key, date, at, from, payer: e.paidBy, items: [], total: 0 };
       b.items.push(e);
       b.total += e.amount;
       map.set(key, b);
     }
-    const out = [...map.values()].sort(byDateDesc);
+    const out = [...map.values()].sort((a, b) => byDateDesc(a, b) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
     for (const b of out) b.items.sort((x, y) => -byDateDesc(x, y));
     return out;
   }, [data]);
@@ -142,7 +163,9 @@ export function ClaimsHome() {
     }
     return out;
   }, [visible]);
-  const paidShown = (person ? paid.filter((b) => b.payer === person) : paid).slice(0, PAID_LIMIT);
+  const [paidLimit, setPaidLimit] = useState(PAID_LIMIT);
+  const paidAll = person ? paid.filter((b) => b.payer === person) : paid;
+  const paidShown = paidAll.slice(0, paidLimit);
 
   // 한 번에 보낼 한도 = 예산 화면의 이벤트 금액 (예산을 고치면 같이 바뀌어요)
   const eventBudget = useMemo(() => eventBudgetAmount(data, monthOf(ledger.today)), [data, ledger.today]);
@@ -280,13 +303,20 @@ export function ClaimsHome() {
   const pay = fromReservoir ? borrowPay : send;
   const paying = busy === 'send' || busy === 'borrow';
   const payLabel = fromReservoir ? '저수지 돈으로 보냈어요' : '보냈어요';
-  const unsettle = (items: Expense[], message: string) =>
+  // 취소: 빌려 보낸 것은 빌린 기록도 함께 취소하고, 되돌리면 취소하기 전 기록(누른 시각 · 빌린 돈) 그대로 돌아와요
+  const unsettle = (items: Expense[], message: string) => {
+    let before: RowSnapshot | null = null;
     void run(
       `undo:${items[0]?.id ?? ''}`,
-      () => ledger.unsettleClaims(items.map((e) => e.id)),
-      () => ledger.settleClaims(items.map((e) => e.id), ledger.today),
+      async () => {
+        before = await ledger.undoClaimPayments(items.map((e) => e.id));
+      },
+      async () => {
+        if (before) await ledger.restoreRows(before);
+      },
       message,
     );
+  };
 
   // 정산 칸에 보일 줄: 사람 카드로 열었으면 그 사람 청구 모두(오래된 것부터), 아니면 고른 것
   const panelRows = (settling ? pending.filter((c) => c.payer === settling) : chosen).slice().reverse();
@@ -613,8 +643,11 @@ export function ClaimsHome() {
                   {paidShown.map((b) => (
                     <div key={b.key} className={styles.month} data-testid="paid-batch">
                       <div className={styles.monthHead}>
-                        <span>
-                          {formatShortDate(b.date)} · {b.payer} · {b.items.length}건
+                        <span className={styles.batchName}>
+                          {[formatShortDate(b.date), paidTime(b)].filter(Boolean).join(' ')} · {b.payer} · {b.items.length}건
+                          <span className={styles.fromTag} data-from={b.from}>
+                            {PAID_FROM[b.from]}
+                          </span>
                         </span>
                         <span className={styles.batchEnd}>
                           <span className={styles.monthSum}>{formatWon(b.total)}</span>
@@ -623,13 +656,13 @@ export function ClaimsHome() {
                             className={styles.linkBtn}
                             disabled={!!busy}
                             onClick={() => unsettle(b.items, `${b.payer}에게 보낸 ${b.items.length}건을 미지급으로 돌렸어요`)}
-                            aria-label={`${formatShortDate(b.date)} ${b.payer}에게 보낸 것 통째로 취소`}
+                            aria-label={`${batchLabel(b)} ${b.items.length}건 통째로 취소`}
                           >
                             통째로 취소
                           </button>
                         </span>
                       </div>
-                      <ul className={styles.rows} aria-label={`${formatShortDate(b.date)} ${b.payer}에게 보낸 청구`}>
+                      <ul className={styles.rows} aria-label={`${batchLabel(b)}에게 보낸 청구`}>
                         {b.items.map((e) => (
                           <li key={e.id} className={cx(styles.row, styles.paidRow)} data-testid="claim-done-row">
                             <span className={styles.cMemoText}>
@@ -652,6 +685,11 @@ export function ClaimsHome() {
                   ))}
                 </div>
               )}
+              {paidAll.length > paidShown.length ? (
+                <Button variant="ghost" onClick={() => setPaidLimit((n) => n + PAID_LIMIT)}>
+                  이전 묶음 더 보기 ({paidAll.length - paidShown.length}개)
+                </Button>
+              ) : null}
             </section>
           )}
         </div>

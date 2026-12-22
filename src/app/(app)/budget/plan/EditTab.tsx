@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { BUDGET_TOGETHER, addMonths, budgetItemRows, lineAmount, lineCut, monthOf, upcomingLines, isSavingGroup, budgetGroupDay, budgetGroupSalary, budgetSalaries, firstBudgetMonth, formatMan, formatMonthKo, transferDays } from '@/domain';
-import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
+import type { BudgetItemRow, BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/domain';
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
@@ -210,9 +210,13 @@ function GroupCard({
           return (
             <Fragment key={row.key}>
               {hasBoth && row.section !== rows[i - 1]?.section ? (
-                <div className={styles.grp} role="row">
-                  <span role="cell">{row.section === 'fixed' ? '고정비' : '쓸 돈'}</span>
-                </div>
+                <SumRow
+                  label={row.section === 'fixed' ? '고정비' : '쓸 돈'}
+                  rows={rows.filter((x) => x.section === row.section)}
+                  cols={cols}
+                  showSum={showSum}
+                  showCut={showCut}
+                />
               ) : null}
               <div role="row" className={styles.tr} data-open={open ? '' : undefined}>
                 <span role="cell" className={styles.name}>
@@ -271,6 +275,7 @@ function GroupCard({
             </Fragment>
           );
         })}
+        {rows.length > 1 ? <SumRow label="합계" total rows={rows} cols={cols} showSum={showSum} showCut={showCut} /> : null}
         {view.lines.length === 0 && upcoming.length === 0 && editing !== 'new' ? <p className={styles.muted}>아직 항목이 없어요.</p> : null}
         {editing === 'new' ? (
           <div role="row" className={styles.editRow}>
@@ -340,6 +345,36 @@ function UpcomingRow({ ledger, month, line, people, onEdit }: { ledger: ReadyLed
       <Button variant="secondary" loading={busy} onClick={() => void pull()} aria-label={`${line.name} ${formatMonthKo(month, baseYear)}부터 넣기`}>
         {formatMonthKo(month, baseYear)}부터 넣기
       </Button>
+    </div>
+  );
+}
+
+/** 합계 줄: 고정비 · 쓸 돈 소계(회색 줄)와 맨 아래 전체 합계. 사람마다 얼마인지 같은 열에 보여요 */
+function SumRow({ label, rows, cols, showSum, showCut, total }: { label: string; rows: BudgetItemRow[]; cols: string[]; showSum: boolean; showCut: boolean; total?: boolean }) {
+  const add = (ns: number[]) => ns.reduce((a, n) => a + n, 0);
+  const all = add(rows.map((r) => r.total));
+  const cut = add(rows.map((r) => r.cut));
+  return (
+    <div className={cx(styles.tr, total ? styles.totalRow : styles.grp)} role="row" aria-label={`${label} ${formatMan(all)}`}>
+      <span role="cell">{label}</span>
+      {cols.map((who) => {
+        const n = add(rows.flatMap((r) => r.lines.filter((l) => l.line.who === who).map((l) => l.amount)));
+        return (
+          <span key={who} role="cell" className={styles.r}>
+            {n > 0 ? formatMan(n) : <span className={styles.none}>-</span>}
+          </span>
+        );
+      })}
+      {showSum ? (
+        <span role="cell" className={styles.r}>
+          <strong>{formatMan(all)}</strong>
+        </span>
+      ) : null}
+      {showCut ? (
+        <span role="cell" className={cx(styles.r, styles.cutCol)}>
+          {cut > 0 ? <strong className={styles.good}>−{formatMan(cut)}</strong> : <span className={styles.none}>-</span>}
+        </span>
+      ) : null}
     </div>
   );
 }

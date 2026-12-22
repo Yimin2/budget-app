@@ -173,6 +173,34 @@ describe('홈 — 이벤트 청구', () => {
     expect(h.probe.ledger!.data!.settings.claimAccounts).toEqual({ [payer]: '예시은행 000-11-2222' });
   });
 
+  it('같은 날 따로 보낸 것은 지급 완료에서 다른 묶음이에요. 저수지에서 빌린 묶음만 취소하고 되돌릴 수 있어요', async () => {
+    const h = await renderHome();
+    const L = () => h.probe.ledger!;
+    await addClaim(h, '가짜 빌린 선물', 50_000);
+    await act(async () => {
+      await L().borrowAndSettleClaims(L().claims!.pending.filter((c) => c.expense.memo === '가짜 빌린 선물').map((c) => c.expense.id));
+    });
+    await addClaim(h, '가짜 그냥 선물', 40_000);
+    await act(async () => {
+      await L().settleClaims(L().claims!.pending.filter((c) => c.expense.memo === '가짜 그냥 선물').map((c) => c.expense.id), L().today);
+    });
+    fireEvent.click(screen.getByRole('radio', { name: /^지급 완료/ }));
+    const batch = (memo: string) => screen.getAllByTestId('paid-batch').find((b) => b.textContent!.includes(memo));
+    expect(batch('가짜 빌린 선물')!.textContent).toContain('저수지에서 빌림');
+    expect(batch('가짜 그냥 선물')!.textContent).toContain('이벤트통장');
+    expect(batch('가짜 그냥 선물')).not.toBe(batch('가짜 빌린 선물'));
+    const loan = L().settlement!.loan.balance;
+
+    fireEvent.click(within(batch('가짜 빌린 선물')!).getByRole('button', { name: /통째로 취소$/ }));
+    await waitFor(() => expect(batch('가짜 빌린 선물')).toBeUndefined());
+    expect(batch('가짜 그냥 선물')).toBeTruthy();
+    expect(L().settlement!.loan.balance).toBe(loan - 50_000);
+
+    fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(batch('가짜 빌린 선물')?.textContent).toContain('저수지에서 빌림'));
+    expect(L().settlement!.loan.balance).toBe(loan);
+  });
+
   it('저수지를 고르고 보내면 지급 완료로 넘어가고 저수지에 갚을 돈 줄에 쌓여요', async () => {
     const h = await renderHome();
     expect(h.probe.ledger!.settlement?.reservoirAccountId).toBeTruthy();
