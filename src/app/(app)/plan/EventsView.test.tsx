@@ -91,7 +91,7 @@ describe('EventsView — 체험 가계부', () => {
   it('일정 추가: 비우고 누르면 안내, 채우면 목록과 예측에 들어가요', async () => {
     const h = await renderEvents();
     chooseScheduleAdd('새 일정');
-    const dialog = await screen.findByRole('dialog', { name: '일정 추가' });
+    const dialog = await screen.findByRole('region', { name: '일정 추가' });
     fireEvent.click(within(dialog).getByRole('button', { name: '추가하기' }));
     expect(within(dialog).getByText('일정 이름을 입력해 주세요')).toBeTruthy();
     expect(within(dialog).getByText('예상 금액을 입력해 주세요')).toBeTruthy();
@@ -104,7 +104,7 @@ describe('EventsView — 체험 가계부', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '추가하기' }));
 
     await screen.findByText('‘지호 돌잔치’ 일정을 넣었어요');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '일정 추가' })).toBeNull());
     const added = h.probe.ledger!.data!.events.find((e) => e.name === '지호 돌잔치')!;
     expect(added).toMatchObject({
       date: '2026-12-12',
@@ -244,7 +244,7 @@ describe('EventsView — 체험 가계부', () => {
     // 다가오는 여행은 빈 상태 아래에 그대로 보여요
     expect(within(screen.getByRole('region', { name: /^연간 일정/ })).getByRole('link', { name: /제주 여행/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '명절' }));
-    const dialog = await screen.findByRole('dialog', { name: '일정 추가' });
+    const dialog = await screen.findByRole('region', { name: '일정 추가' });
     expect((within(dialog).getByLabelText(/이름/) as HTMLInputElement).value).toBe('설날');
     expect(within(dialog).getByRole('radio', { name: '매년' }).getAttribute('aria-checked')).toBe('true');
     expect(within(dialog).getByRole('button', { name: '경조/선물' }).getAttribute('aria-pressed')).toBe('true');

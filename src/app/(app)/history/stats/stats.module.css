@@ -287,43 +287,6 @@
 }
 
 /* ───────── ④ 이벤트통장 회고 ───────── */
-.facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-2);
-}
-@media (min-width: 768px) {
-  .facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-/* 두 줄 배치에서는 카드가 다시 좁아져서 한 줄씩 */
-@media (min-width: 1280px) {
-  .columns .facts {
-    grid-template-columns: 1fr;
-  }
-}
-.facts > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border);
-}
-.facts dt {
-  color: var(--text-muted);
-  font-size: 14px;
-  line-height: 22px;
-}
-.facts dd {
-  margin: 0;
-  text-align: right;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 .block {
   display: flex;
   flex-direction: column;

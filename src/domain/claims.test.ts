@@ -247,9 +247,8 @@ describe('낸 사람과 안내 문구', () => {
     expect(claimAccountFor(d, '친구')).toBeNull();
   });
 
-  it('오늘 돌려줄 때와 나중에 돌려받을 때', () => {
-    expect(claimMessage({ payer: '가람', amount: 50_000, due: TODAY }, TODAY)).toBe('가람에게 50,000원, 오늘 돌려주세요');
-    expect(claimMessage({ payer: '가람', amount: 50_000, due: '2026-11-21' }, TODAY)).toBe('가람이 11월 21일에 50,000원 돌려받아요');
+  it('기록한 뒤 안내는 한 가지로만 말해요 (날짜 없이)', () => {
+    expect(claimMessage({ payer: '가람', amount: 50_000 })).toBe('가람에게 50,000원 돌려줄 돈으로 적었어요');
     expect(withSubject('나래')).toBe('나래가');
   });
 
@@ -259,7 +258,7 @@ describe('낸 사람과 안내 문구', () => {
       expenses: [e],
       transfers: [transfer({ id: claimTransferId('c1'), date: TODAY, amount: 10_000, fromAccountId: 'fixed', toAccountId: 'inc-g' })],
     });
-    expect(claimMessageFor(d, e, TODAY)).toBe('가람에게 돌려줬어요');
-    expect(claimMessageFor(d, { ...e, paidBy: null }, TODAY)).toBeNull();
+    expect(claimMessageFor(d, e)).toBe('가람에게 돌려줬어요');
+    expect(claimMessageFor(d, { ...e, paidBy: null })).toBeNull();
   });
 });

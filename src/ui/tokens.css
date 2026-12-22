@@ -27,6 +27,11 @@
   --primary-text: #1b64da;
   --primary-subtle: #e8f3ff;
   --primary-subtle-text: #1b64da;
+  /* 사람 색: 첫째 분홍, 둘째 파랑 */
+  --person-0-bg: #fce7f3;
+  --person-0-text: #be185d;
+  --person-1-bg: #e8f3ff;
+  --person-1-text: #1b64da;
   --brand-surface: #e8f3ff;
   --track-on-brand: #ffffff;
   --decor-1: #c9e2ff;
@@ -97,6 +102,10 @@
   --primary-text: #a3c3fa;
   --primary-subtle: rgba(122, 167, 247, 0.16);
   --primary-subtle-text: #b5cdfa;
+  --person-0-bg: rgba(244, 114, 182, 0.2);
+  --person-0-text: #f9a8d4;
+  --person-1-bg: rgba(122, 167, 247, 0.16);
+  --person-1-text: #b5cdfa;
   --brand-surface: #141a26;
   --track-on-brand: rgba(255, 255, 255, 0.12);
   --decor-1: rgba(122, 167, 247, 0.28);
@@ -162,6 +171,10 @@
     --primary-text: #a3c3fa;
     --primary-subtle: rgba(122, 167, 247, 0.16);
     --primary-subtle-text: #b5cdfa;
+    --person-0-bg: rgba(244, 114, 182, 0.2);
+    --person-0-text: #f9a8d4;
+    --person-1-bg: rgba(122, 167, 247, 0.16);
+    --person-1-text: #b5cdfa;
     --brand-surface: #141a26;
     --track-on-brand: rgba(255, 255, 255, 0.12);
     --decor-1: rgba(122, 167, 247, 0.28);

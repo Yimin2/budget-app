@@ -96,6 +96,14 @@ describe('통계 화면', () => {
     expect(within(s).getByRole('list', { name: '2026년 11월 생활비 항목별 예산과 쓴 돈' })).toBeTruthy();
   });
 
+  it('예산표가 있으면 [예산] 화면에 적은 금액을 그대로 써요', async () => {
+    await open({ couple: true });
+    const list = within(section('stats-budget')).getByRole('list', { name: '2026년 11월 예산 항목별 예산과 쓴 돈' });
+    const food = within(list).getAllByRole('listitem').find((li) => li.textContent?.includes('식비 · 장보기'))!;
+    expect(food.textContent).toContain('/ 60만');
+    expect(list.textContent).not.toContain('주식');
+  });
+
   it('카테고리별 비율: 도넛(글 대체) + 범례, [전체 · 사람] 고르기', async () => {
     await open({ couple: true });
     const s = expand('stats-category');
@@ -132,13 +140,15 @@ describe('통계 화면', () => {
     expect(within(s).getByTestId('trend-breakdown').textContent).toContain('2026년 10월');
   });
 
-  it('이벤트통장 1년 회고: 적립 · 쓴 돈 · 잔액 변화 · 저수지 · 큰 일정 · 카테고리', async () => {
+  it('이벤트 1년 회고: 쓴 돈 · 큰 일정 · 카테고리', async () => {
     await open();
-    expect(section('stats-event').textContent).toMatch(/적립 .+ · 쓴 돈 .+ · 잔액/);
+    expect(section('stats-event').textContent).toMatch(/1년 동안 쓴 돈 .+ · \d+건/);
     expect(section('stats-event').textContent).toContain('2025년 12월 ~ 2026년 11월');
     const s = expand('stats-event');
-    for (const t of ['들어온 적립', '쓴 돈', '잔액 변화', '저수지에서 빌린 돈', '저수지에 갚은 돈', '가장 큰 일정 · 여행', '카테고리별 쓴 돈']) {
+    for (const t of ['가장 큰 일정 · 여행', '카테고리별 쓴 돈']) {
       expect(within(s).getAllByText(t).length).toBeGreaterThan(0);
     }
+    // 통장 잔액은 앱이 모르니 보여 주지 않아요
+    expect(s.textContent).not.toContain('잔액');
   });
 });

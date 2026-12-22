@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: '가계부',
     short_name: '가계부',
-    description: '사기 전에 써도 되는지 알려 주는 통장 쪼개기 가계부',
+    description: '둘이 같이 쓰는 이벤트 비용 · 한 달 예산 가계부',
     lang: 'ko',
     start_url: '/',
     scope: '/',

@@ -45,6 +45,10 @@ export function EventsView() {
 
   const openAdd = (preset?: EventPreset) => setOverlay({ kind: 'add', preset });
   const close = () => setOverlay(null);
+  const closeAdd = () => {
+    setOverlay(null);
+    addBtn.current?.focus();
+  };
   const openPanel = (p: Exclude<SchedulePanel, null>) => {
     setPanel(p);
     setFocusReq((n) => n + 1);
@@ -158,6 +162,8 @@ export function EventsView() {
           />
         }
       />
+      {/* 새 일정은 창 없이 목록 위에 펼쳐요 */}
+      {ready && overlay?.kind === 'add' ? <EventDialog key={overlay.preset?.name ?? 'new'} inline preset={overlay.preset} onClose={closeAdd} /> : null}
       <RequireLedger skeleton={<EventsSkeleton />}>
         {(l) => (
           <EventsBody
@@ -179,7 +185,6 @@ export function EventsView() {
 
       {ready && overlay?.kind === 'addTrip' ? <TripDialog onClose={close} /> : null}
 
-      {ready && overlay?.kind === 'add' ? <EventDialog preset={overlay.preset} onClose={close} /> : null}
       {ready && overlay?.kind === 'edit' ? (
         <EventDialog
           event={overlay.event}

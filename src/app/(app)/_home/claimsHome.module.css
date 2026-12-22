@@ -496,7 +496,7 @@
 
 /* 폰: 표에서 고르면 아래 막대로 바로 보내요 (넓은 화면은 오른쪽 정산 칸이라 숨겨요) */
 .barSpace {
-  height: 96px;
+  height: 148px;
 }
 .bar {
   position: fixed;
@@ -509,6 +509,9 @@
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow-md);
+}
+.barSource {
+  padding: var(--space-3) var(--space-4) 0;
 }
 .barInner {
   display: flex;
@@ -568,4 +571,36 @@
 }
 .loanForm > :first-child {
   width: 160px;
+}
+
+/* 보낼 돈 아래: 받는 계좌 + [복사] */
+.payAccount {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) 0;
+}
+.whoTag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.whoTag[data-person='0'] {
+  background: var(--person-0-bg);
+  color: var(--person-0-text);
+}
+.whoTag[data-person='1'] {
+  background: var(--person-1-bg);
+  color: var(--person-1-text);
+}
+.panel {
+  scroll-margin-top: 72px;
+}
+/* 폰: 어느 돈인지 고르기와 [보냈어요]는 아래 막대에만 (같은 버튼이 두 곳에 보이지 않게) */
+@media (max-width: 1023px) {
+  .source,
+  .panelPay {
+    display: none;
+  }
 }

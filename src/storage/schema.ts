@@ -966,6 +966,8 @@ export const SETTINGS_DEFS: SettingDef[] = [
     key: '엑셀가져오기',
     codec: { enc: (v) => encodeBankPrefs(v as never), dec: (c) => decodeBankPrefs(c) },
   },
+  // 청구를 돌려받을 계좌: 사람 이름 → 은행 · 계좌번호 글 (JSON 한 칸). 빈 값 = 없음
+  { field: 'claimAccounts', key: '청구받는계좌', codec: { enc: accountTexts.enc, dec: (c) => (isBlank(c) ? undefined : accountTexts.dec(c)) } },
   // 엑셀 내역 올리기: 가게 이름 → 카테고리 (줄마다 고친 카테고리를 기억, JSON 한 칸). 빈 값 = 없음
   {
     field: 'bankMerchants',

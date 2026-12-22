@@ -9,9 +9,10 @@ import { InAppNotice } from './EnvNotices';
 import { useBrowserEnv } from './useBrowserEnv';
 
 const FEATURES: { icon: IconName; title: string; desc: string }[] = [
+  { icon: 'receipt', title: '이벤트 비용 청구', desc: '내 돈으로 먼저 낸 경조사 · 여행 비용을 모아 두고, 이벤트통장에서 누구에게 얼마 돌려줄지 보여 드려요' },
+  { icon: 'wallet', title: '월급날 보낼 돈', desc: '한 달 예산을 정해 두면 월급날마다 어디로 얼마를 보낼지, 남는 돈은 얼마인지 나와요' },
+  { icon: 'calendar', title: '앞으로 나갈 일정', desc: '결혼식 · 명절 · 여행처럼 나갈 돈을 달마다 모아 보여 드려요' },
   { icon: 'upload', title: '뱅크샐러드 엑셀 그대로', desc: '카드 · 통장 지출은 엑셀을 올리면 항목별 생활비로 모여요' },
-  { icon: 'wallet', title: '통장 쪼개기 그대로', desc: '월급·이벤트·저수지 통장 잔액과 각자 생활비·용돈을 자동으로 계산해요' },
-  { icon: 'calendar', title: '모자라는 달을 미리', desc: '12개월 이벤트 일정을 보고 이벤트통장이 모자라는 달을 알려 드려요' },
 ];
 
 /**
@@ -54,9 +55,9 @@ export function Welcome({ onGoogleStart, onGoogleFail }: { onGoogleStart?: () =>
   return (
     <>
       <section className="sp-hero" aria-labelledby="sp-hero-title">
-        <h1 id="sp-hero-title">사기 전에 써도 되는지 알려주는 가계부</h1>
+        <h1 id="sp-hero-title">둘이 같이 쓰는 이벤트 비용 가계부</h1>
         <p className="lead">
-          기록만 하는 가계부가 아니에요. 통장 쪼개기를 그대로 옮겨서, 지금 사도 괜찮은지 먼저 알려 드려요.
+          이벤트 비용은 누구에게 얼마 돌려줄지, 월급날에는 어디로 얼마를 보낼지 한곳에서 봐요.
         </p>
       </section>
 

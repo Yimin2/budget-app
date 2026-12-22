@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { directionParticle, hasBatchim, mergeCountsText, objectParticle, planCategoryMerge, unusedCategories } from '@/domain';
 import type { AccountRole, Category } from '@/domain/types';
-import { Button, Card, Chip, ChipGroup, ConfirmDialog, Dialog, EmptyState, Field, Icon, ListRow, Select, TextInput, cx, focusFirstInvalid, isIconName, useToast } from '@/ui';
+import { Button, Card, Chip, ChipGroup, ConfirmDialog, Dialog, EmptyState, Field, Icon, ListRow, Select, TextInput, cx, focusFirstInvalid, isIconName, useMediaQuery, useToast } from '@/ui';
+import { ExpandButton } from '../../_components/ExpandButton';
 import type { ReadyLedger } from '../../_components/RequireLedger';
 import { useRunner } from '../useRunner';
 import { IconPicker } from './IconPicker';
@@ -73,6 +74,12 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
   const categories = ledger.pickableCategories;
   const hidden = ledger.activeCategories.filter((c) => c.hidden === true);
   const unused = unusedCategories(ledger.data, ledger.today);
+  // PC: 길어서 접어 두고 [펼치기]로 봐요 (폰은 '기록 도우미' 묶음이 이미 접혀 있어요)
+  const wide = useMediaQuery('(min-width: 768px)');
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const open = !wide || (picked ?? false);
+  const bodyId = `${useId()}-cats`;
+  const countText = `${categories.length}개${hidden.length > 0 ? ` · 숨김 ${hidden.length}개` : ''}`;
   const unusedIds = new Set(unused.map((c) => c.id));
   const [tidy, setTidy] = useState<Tidy | null>(null);
   const [showHidden, setShowHidden] = useState(false);
@@ -412,7 +419,17 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
   }
 
   return (
-    <Card id="st-categories" title="카테고리" aside={<span className="muted">{categories.length}개{hidden.length > 0 ? ` · 숨김 ${hidden.length}개` : ''}</span>}>
+    <Card
+      id="st-categories"
+      title="카테고리"
+      aside={
+        <span className="row gap-2">
+          <span className="muted">{countText}</span>
+          {wide ? <ExpandButton open={open} onToggle={() => setPicked(!open)} controls={bodyId} openLabel="펼치기" label="카테고리" /> : null}
+        </span>
+      }
+    >
+      <div id={bodyId} className="st-cat-body" hidden={!open}>
       <p className="st-desc">
         손잡이를 끌어 정한 순서를 기록 · 내역 · 생활비 항목이 모두 따라요.
       </p>
@@ -532,6 +549,7 @@ export function CategoriesCard({ ledger }: { ledger: ReadyLedger }) {
         </div>
       ) : null}
 
+      </div>
       <Dialog
         open={draft !== null}
         onClose={() => (busy ? undefined : setDraft(null))}

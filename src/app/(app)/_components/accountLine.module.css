@@ -1,0 +1,61 @@
+/* 받는 통장 한 줄: 은행 · 계좌번호 (누르면 고치기) + [복사] */
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.account {
+  min-width: 0;
+  min-height: 36px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.account:hover {
+  text-decoration: underline;
+}
+.empty {
+  color: var(--primary-text);
+}
+.copy {
+  flex: none;
+  position: relative;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+/* 손가락으로 누르기 쉽게 누르는 곳을 위아래로 넓혀요 */
+.copy::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

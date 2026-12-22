@@ -60,6 +60,18 @@ describe('설정 묶음 접기', () => {
     await waitFor(() => expect(toggle(/기록 도우미/).getAttribute('aria-expanded')).toBe('true'));
   });
 
+  it('PC: 카테고리는 접혀 있고 [펼치기]로 봐요. 화면과 계정은 왼쪽 위', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width: 768px'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    await startDemo(renderApp(<SettingsPage />));
+    const btn = screen.getByRole('button', { name: '카테고리 펼치기' });
+    const body = document.getElementById(btn.getAttribute('aria-controls')!)!;
+    expect(body.hidden).toBe(true);
+    fireEvent.click(btn);
+    expect(body.hidden).toBe(false);
+    const heads = screen.getAllByRole('heading', { level: 2 }).map((x) => x.textContent);
+    expect(heads.indexOf('화면과 계정')).toBeLessThan(heads.indexOf('멤버 · 공유'));
+  });
+
   it('태블릿 · 데스크톱: 접는 버튼 없이 모두 펼쳐 있어요', async () => {
     fakeMatchMedia(false);
     await startDemo(renderApp(<SettingsPage />));

@@ -193,12 +193,12 @@
 }
 /* 사람마다 색: 가계부 사람 순서대로 첫째 분홍, 둘째 파랑 (함께는 회색 그대로) */
 .who[data-person='0'] {
-  background: rgba(236, 72, 153, 0.14);
-  color: #db2777;
+  background: var(--person-0-bg);
+  color: var(--person-0-text);
 }
 .who[data-person='1'] {
-  background: var(--primary-subtle);
-  color: var(--primary-text);
+  background: var(--person-1-bg);
+  color: var(--person-1-text);
 }
 .payDays {
   display: flex;
@@ -302,27 +302,53 @@
   margin: var(--space-1) 0;
 }
 @media (max-width: 767px) {
-  .th {
-    display: none;
-  }
+  /* 한 줄: 이름 · 누구 · 나가는 날 ........ 금액 */
   .tr {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name amt' 'meta amt';
+    display: flex;
+    min-height: 44px;
   }
-  .tr > :nth-child(1) {
-    grid-area: name;
-  }
-  .tr > :nth-child(5) {
-    grid-area: amt;
+  .tr.th {
+    display: none;
   }
   .tr > :nth-child(2),
-  .tr > :nth-child(3),
+  .tr > :nth-child(3) {
+    flex: none;
+  }
+  .tr > :nth-child(3):empty,
   .tr > :nth-child(4) {
-    grid-area: meta;
     display: none;
   }
-  .tr > :nth-child(2) {
-    display: block;
+  .tr > :nth-child(5) {
+    flex: none;
+    margin-left: auto;
+  }
+  .tr .who {
+    margin-left: 0;
+  }
+  /* 묶음 제목 두 줄: 이름 · 금액 / 월급날 · 퍼센트 */
+  .groupHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name total menu' 'day pct menu';
+    row-gap: var(--space-1);
+  }
+  .groupHead > h2 {
+    grid-area: name;
+  }
+  .groupHead > .pill {
+    grid-area: day;
+    justify-self: start;
+  }
+  .groupHead > .cardTotal {
+    grid-area: total;
+  }
+  .groupHead > .pct {
+    grid-area: pct;
+    justify-self: end;
+  }
+  .groupHead > button {
+    grid-area: menu;
+    align-self: center;
   }
 }
 
@@ -340,9 +366,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-.danger {
-  color: var(--danger-text);
 }
 
 .foot {
@@ -464,37 +487,29 @@
   color: #047857;
 }
 
-/* 이체하기: 받는 통장 (은행 · 계좌번호) */
-.account {
-  display: block;
-  max-width: calc(100% - 22px - var(--space-3));
-  min-height: 32px;
+/* 이체하기: 받는 통장 줄은 체크 칸만큼 들여 써요 */
+.accountBox {
   margin-left: calc(22px + var(--space-3));
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-  cursor: pointer;
 }
-.account:hover {
-  text-decoration: underline;
-}
-.accountEmpty {
-  color: var(--primary-text);
-}
-.accountForm {
+/* 보내는 날이 지났는데 안 보낸 돈이 있어요 */
+.late {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: var(--space-1) 0 var(--space-2) calc(22px + var(--space-3));
-  padding: var(--space-3);
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--danger-subtle);
+  color: var(--danger-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* [지우기]는 [취소]와 떨어뜨려 오른쪽 끝에 빨간색으로 */
+.del:global(.btn) {
+  margin-left: auto;
+}
+.del:global(.btn.ghost) {
+  color: var(--danger-text);
 }
 
 /* 휴대폰: 좁은 칸은 글자가 잘리므로 색만 보여요 (퍼센트는 묶음 카드에 있어요) */

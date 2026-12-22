@@ -226,7 +226,7 @@ describe('이번 달 정산', () => {
     expect(s2.loan.balance).toBe(120_000);
     expect(s2.loan.entries.map((e) => [e.kind, e.expenseId])).toEqual([['claim', 'c3']]);
     expect(isClaimPaidFromReservoir(borrowed, 'c3')).toBe(true);
-    expect(claimMessageFor(borrowed, borrowed.expenses.find((e) => e.id === 'c3')!, TODAY)).toBe('가람에게 저수지에서 돌려줬어요');
+    expect(claimMessageFor(borrowed, borrowed.expenses.find((e) => e.id === 'c3')!)).toBe('가람에게 저수지에서 돌려줬어요');
     // 예측: 돌려준 청구가 빠지고, 빌린 돈은 이체로 한 번만
     const p1 = projectEventAccount(d, TODAY).months[0]!;
     const p2 = projectEventAccount(borrowed, TODAY).months[0]!;

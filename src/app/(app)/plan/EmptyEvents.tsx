@@ -22,7 +22,7 @@ export function EmptyEvents({ categories, onAdd }: { categories: Category[]; onA
       <EmptyState
         icon="calendar"
         title="아직 넣은 일정이 없어요"
-        description="결혼식, 명절, 여행처럼 고정비가 아닌 큰 지출을 미리 넣어 두세요. 모자라는 달이 생기면 미리 알려 드려요."
+        description="결혼식, 명절, 여행처럼 고정비가 아닌 큰 지출을 미리 넣어 두세요. 나갈 돈을 달마다 모아 보여 드려요."
         action={
           <div className={styles.examples}>
             <Button icon="plus" onClick={() => onAdd()}>

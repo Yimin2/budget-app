@@ -25,7 +25,7 @@ export interface ClaimFieldsProps {
 }
 
 /**
- * '개인 돈으로 냈어요' 선택 + 낸 사람 + 언제 돌려주는지 미리보기 (PLAN 4-9).
+ * '개인 돈으로 냈어요' 선택 + 낸 사람 (PLAN 4-9).
  * 개인 돈으로 낸 지출은 늘 이벤트통장 지출이고 이벤트통장에서 돌려줘요 (2026-12): 켜면 부르는 쪽이 통장을 이벤트로 잠가요.
  * 이벤트통장이 없으면 보이지 않아요. 이미 낸 사람이 있는 지출(예전 생활비 · 저수지 청구)은 보여서 끌 수 있어요
  */
@@ -68,7 +68,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
         <span>
           <strong>개인 돈으로 냈어요</strong>
           <span id={`${uid}-hint`} className={styles.checkHint}>
-            {settled ? '이미 돌려줬어요' : '정산일에 돌려받아요'}
+            {settled ? '이미 돌려줬어요' : '이번 정산 때 이벤트통장에서 돌려받아요'}
           </span>
         </span>
       </label>
@@ -89,12 +89,6 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
               <TextInput value={paidBy ?? ''} maxLength={20} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder="이름" />
             </Field>
           )}
-          {name && due !== null && amount !== null && amount > 0 ? (
-            <p className={styles.notice} aria-live="polite">
-              <Icon name="info" size={20} />
-              <span>{claimMessage({ payer: name, amount, due }, ledger.today)}</span>
-            </p>
-          ) : null}
           {due === null ? (
             <p className={styles.notice}>
               <Icon name="info" size={20} />
@@ -108,7 +102,7 @@ export function ClaimFields({ accountId, amount, paidBy, onChange, expense, sett
 }
 
 /** 기록 직후 알림 문구에 붙일 청구 안내 (청구가 아니면 '') */
-export function claimToastSuffix(expense: Expense, today: ISODate): string {
+export function claimToastSuffix(expense: Expense): string {
   if (!expense.paidBy || !expense.claimDue) return '';
-  return ` · ${claimMessage({ payer: expense.paidBy, amount: expense.amount, due: expense.claimDue }, today)}`;
+  return ` · ${claimMessage({ payer: expense.paidBy, amount: expense.amount })}`;
 }

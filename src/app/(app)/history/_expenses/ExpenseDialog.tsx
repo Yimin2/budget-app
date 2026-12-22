@@ -255,7 +255,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
         }
       }
       const label = `${expenseTitle(created, selectedCategory)} ${formatWon(value)}`;
-      const claimNote = claimToastSuffix(created, ledger.today);
+      const claimNote = claimToastSuffix(created);
       if (completed) {
         toast.success(`${label} 기록하고 일정을 완료했어요${claimNote}`);
       } else {

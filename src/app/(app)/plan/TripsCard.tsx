@@ -89,7 +89,7 @@ export function TripsCard({ ledger, onAddTrip }: { ledger: ReadyLedger; onAddTri
           const pend = pendingByTrip.get(s.trip.id);
           const over = s.remaining < 0;
           return (
-            <li key={s.trip.id}>
+            <li key={s.trip.id} className={styles.tripItem}>
               <button
                 type="button"
                 className={cx(styles.trip, on && styles.tripOn, s.phase === 'past' && styles.tripPast)}
@@ -117,12 +117,15 @@ export function TripsCard({ ledger, onAddTrip }: { ledger: ReadyLedger; onAddTri
                   </span>
                   <strong className={over ? styles.overText : undefined}>{over ? `${formatManShort(-s.remaining)} 넘음` : `남은 ${formatManShort(s.remaining)}`}</strong>
                 </span>
-                {pend ? (
-                  <span className={styles.warn}>
+              </button>
+              {pend ? (
+                <Link href="/" className={styles.warn}>
+                  <span>
                     청구 {pend.count}건 미지급 ({[...pend.who].map(([n, a]) => `${n} ${formatManShort(a)}`).join(' · ')})
                   </span>
-                ) : null}
-              </button>
+                  <Icon name="chevron-right" size={16} />
+                </Link>
+              ) : null}
             </li>
           );
         })}

@@ -28,6 +28,11 @@ export default function SettingsPage() {
               <SettingsGroup id="sg-ledger" title="가계부 정보" hint="가계부 이름" startOpen>
                 <LedgerNameCard key={`name-${ledger.ref.id}`} ledger={ledger} />
               </SettingsGroup>
+              <SettingsGroup id="sg-app" title="화면과 계정" hint="테마 · 가계부 바꾸기 · 로그아웃">
+                <DisplayCard />
+                <AccountCard />
+                <InfoCard ledger={ledger} />
+              </SettingsGroup>
               <SettingsGroup id="sg-members" title="멤버 · 공유" hint="함께 쓰는 사람 · 초대">
                 <MembersCards ledger={ledger} />
               </SettingsGroup>
@@ -37,11 +42,6 @@ export default function SettingsPage() {
                 <CategoriesCard ledger={ledger} />
                 <BankImportCard ledger={ledger} />
                 <ImportCard ledger={ledger} />
-              </SettingsGroup>
-              <SettingsGroup id="sg-app" title="화면과 계정" hint="테마 · 가계부 바꾸기 · 로그아웃">
-                <DisplayCard />
-                <AccountCard />
-                <InfoCard ledger={ledger} />
               </SettingsGroup>
             </div>
           </div>

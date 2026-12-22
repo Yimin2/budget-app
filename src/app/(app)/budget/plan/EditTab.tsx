@@ -6,7 +6,8 @@ import type { BudgetGroupView, BudgetPlanView, BudgetShare, Salary } from '@/dom
 import type { BudgetGroup, BudgetLine, YearMonth } from '@/domain/types';
 import { Button, Card, Chip, ChipGroup, Field, MoneyInput, SegmentedControl, Select, TextInput, cx, useToast } from '@/ui';
 import type { ReadyLedger } from '../../_components/RequireLedger';
-import { pctText, personTone } from './labels';
+import { personTone } from '../../_components/personTone';
+import { pctText } from './labels';
 import styles from './plan.module.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -338,11 +339,11 @@ function LineForm({
         </Button>
         {line ? (
           confirmDelete ? (
-            <Button type="button" variant="ghost" className={styles.danger} onClick={() => void remove()} disabled={busy}>
+            <Button type="button" variant="ghost" className={styles.del} onClick={() => void remove()} disabled={busy}>
               정말 지우기
             </Button>
           ) : (
-            <Button type="button" variant="ghost" onClick={() => setConfirmDelete(true)} disabled={busy}>
+            <Button type="button" variant="ghost" className={styles.del} onClick={() => setConfirmDelete(true)} disabled={busy}>
               지우기
             </Button>
           )
@@ -453,11 +454,11 @@ function GroupForm({ ledger, group, salaries, onDone }: { ledger: ReadyLedger; g
         </Button>
         {group ? (
           confirmDelete ? (
-            <Button type="button" variant="ghost" className={styles.danger} onClick={() => void save(true)} disabled={busy}>
+            <Button type="button" variant="ghost" className={styles.del} onClick={() => void save(true)} disabled={busy}>
               정말 지우기 (항목도 안 보여요)
             </Button>
           ) : (
-            <Button type="button" variant="ghost" onClick={() => setConfirmDelete(true)} disabled={busy}>
+            <Button type="button" variant="ghost" className={styles.del} onClick={() => setConfirmDelete(true)} disabled={busy}>
               묶음 지우기
             </Button>
           )

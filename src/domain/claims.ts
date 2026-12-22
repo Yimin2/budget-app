@@ -237,19 +237,17 @@ export const CLAIM_ACCOUNT_ERROR = '개인 돈으로 낸 지출은 이벤트통�
 export { withSubject } from './korean';
 
 /**
- * 기록 직후 · 목록에 보여 줄 한 줄.
- * 정산일이 오늘(또는 지남): "가람에게 50,000원, 오늘 돌려주세요" / 아니면 "가람이 11월 21일에 돌려받아요"
+ * 청구를 기록한 뒤 한 줄. 돌려주는 날은 정산하는 사람이 정하므로 날짜를 말하지 않아요
  */
-export function claimMessage(claim: { payer: string; amount: Won; due: ISODate }, today: ISODate): string {
-  if (claim.due <= today) return `${claim.payer}에게 ${formatWon(claim.amount)}, 오늘 돌려주세요`;
-  return `${withSubject(claim.payer)} ${formatDateKo(claim.due, false)}에 ${formatWon(claim.amount)} 돌려받아요`;
+export function claimMessage(claim: { payer: string; amount: Won }): string {
+  return `${claim.payer}에게 ${formatWon(claim.amount)} 돌려줄 돈으로 적었어요`;
 }
 
 /** 지출 하나의 청구 안내 (청구가 아니면 null) */
-export function claimMessageFor(data: LedgerData, e: Expense, today: ISODate): string | null {
+export function claimMessageFor(data: LedgerData, e: Expense): string | null {
   if (!isClaimExpense(e)) return null;
   if (isClaimSettled(data, e.id)) {
     return isClaimPaidFromReservoir(data, e.id) ? `${payerOf(e)}에게 저수지에서 돌려줬어요` : `${payerOf(e)}에게 돌려줬어요`;
   }
-  return claimMessage({ payer: payerOf(e), amount: e.amount, due: claimDueOf(data, e) }, today);
+  return claimMessage({ payer: payerOf(e), amount: e.amount });
 }

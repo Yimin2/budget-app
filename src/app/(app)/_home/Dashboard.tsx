@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import {
   assetBreakdown, formatManShort, formatMonthKo, formatShortDate, FLOW_GROUP_LABEL, incomeSpendTrend, lastBankUpload, latestAssetSnapshot,
   ledgerPeople, leftoverForecast, monthOf, monthSpentSummary, type FlowGroup, type LivingStatus,
@@ -235,6 +235,16 @@ export function TrendCard({ className }: { className?: string }) {
 const ASSET_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-4)', 'var(--chart-6)'];
 
 /** detailLink: 자산 화면으로 가는 링크 (자산 화면 안에서는 꺼요) */
+/** '투자성' 아래에 붙는 설명 줄. 금액이 같으면 되풀이하지 않아요 */
+function InvestRow({ amount, same = false }: { amount: number; same?: boolean }) {
+  return (
+    <div className={styles.row}>
+      <dt className={styles.muted}>└ {same ? '평가금액 기준' : '그중 투자 (평가금액)'}</dt>
+      <dd className={cx(styles.num, styles.muted)}>{same ? '' : formatManShort(amount)}</dd>
+    </div>
+  );
+}
+
 export function AssetsCard({ className, detailLink = true }: { className?: string; detailLink?: boolean }) {
   const { data } = useLedger();
   const snap = useMemo(() => (data ? latestAssetSnapshot(data) : null), [data]);
@@ -251,6 +261,8 @@ export function AssetsCard({ className, detailLink = true }: { className?: strin
     );
   }
   const b = assetBreakdown(snap);
+  // 투자 평가금액은 '투자성' 줄에 이미 들어 있어요. 더할 돈처럼 보이지 않게 바로 아래에 붙여요
+  const investAt = b.assets.findIndex((l) => l.label.includes('투자'));
   const whole = snap.assets + snap.debts;
   const segments = [
     ...b.assets.map((l, i) => ({ key: `a-${l.label}`, amount: l.amount, color: ASSET_COLORS[i % ASSET_COLORS.length]! })),
@@ -267,7 +279,8 @@ export function AssetsCard({ className, detailLink = true }: { className?: strin
       ) : null}
       <dl className={styles.rows}>
         {b.assets.map((l, i) => (
-          <div key={l.label} className={styles.row}>
+          <Fragment key={l.label}>
+          <div className={styles.row}>
             <dt>
               <i className={styles.swatch} style={{ background: ASSET_COLORS[i % ASSET_COLORS.length] }} aria-hidden="true" />
               {l.label}
@@ -275,13 +288,10 @@ export function AssetsCard({ className, detailLink = true }: { className?: strin
             </dt>
             <dd className={styles.num}>{formatManShort(l.amount)}</dd>
           </div>
+          {i === investAt && b.investments > 0 ? <InvestRow amount={b.investments} same={b.investments === l.amount} /> : null}
+          </Fragment>
         ))}
-        {b.investments > 0 ? (
-          <div className={styles.row}>
-            <dt className={styles.muted}>그중 투자 (평가금액)</dt>
-            <dd className={cx(styles.num, styles.muted)}>{formatManShort(b.investments)}</dd>
-          </div>
-        ) : null}
+        {b.investments > 0 && investAt < 0 ? <InvestRow amount={b.investments} /> : null}
         {b.debts.map((l) => (
           <div key={l.label} className={styles.row}>
             <dt>

@@ -101,9 +101,9 @@ describe('지출 화면', () => {
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '반찬' } });
     fireEvent.change(within(dialog).getByLabelText(/누가 냈나요/), { target: { value: '준호' } });
     // 이벤트통장 잔액(750,000) − 다른 청구(324,000)가 넉넉해 오늘 돌려줘요
-    expect(within(dialog).getByText('준호에게 18,000원, 오늘 돌려주세요')).toBeTruthy();
+    expect(within(dialog).getByText('이번 정산 때 이벤트통장에서 돌려받아요')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '기록하기' }));
-    await screen.findByText('반찬 18,000원 기록했어요 · 준호에게 18,000원, 오늘 돌려주세요');
+    await screen.findByText('반찬 18,000원 기록했어요 · 준호에게 18,000원 돌려줄 돈으로 적었어요');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const added = current(h).ledger.data!.expenses.find((e) => e.memo === '반찬')!;
     expect(added).toMatchObject({ accountId: 'demo-acc-event', paidBy: '준호', claimDue: '2026-11-20', date: '2026-11-20' });

@@ -138,6 +138,20 @@ describe('홈 — 이벤트 청구', () => {
     expect(within(kinds).queryByRole('button', { name: /가짜 섬/ })).toBeNull();
   });
 
+  it('보낼 돈 아래에 그 사람의 받는 계좌를 적어 두면 계속 보이고 [복사]가 생겨요', async () => {
+    const h = await renderHome();
+    const payer = await addClaim(h, '가짜 꽃', 20_000);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${payer}에게 .+ 정산하기$`) }));
+    const panel = screen.getByRole('region', { name: '정산' });
+    fireEvent.click(within(panel).getByRole('button', { name: `${payer} 받는 통장 적기` }));
+    fireEvent.change(within(panel).getByLabelText('은행 · 계좌번호'), { target: { value: '예시은행 000-11-2222' } });
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+    });
+    expect(await within(panel).findByRole('button', { name: `${payer} 계좌번호 복사` })).toBeTruthy();
+    expect(h.probe.ledger!.data!.settings.claimAccounts).toEqual({ [payer]: '예시은행 000-11-2222' });
+  });
+
   it('저수지를 고르고 보내면 지급 완료로 넘어가고 저수지에 갚을 돈 줄에 쌓여요', async () => {
     const h = await renderHome();
     expect(h.probe.ledger!.settlement?.reservoirAccountId).toBeTruthy();
