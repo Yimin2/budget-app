@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { claimLoanTransferId, claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, localDateOf, monthOf, type PendingClaim } from '@/domain';
+import { claimPartText, claimLoanTransferId, claimTransferId, eventBudgetAmount, formatMan, formatShortDate, formatWon, groupByPerson, isClaimSettled, lastBankUpload, localDateOf, monthOf, type PendingClaim } from '@/domain';
 import type { Expense, Id, ISODate, LedgerData, YearMonth } from '@/domain/types';
 import { useLedger } from '@/state';
 import type { RowSnapshot } from '@/state/types';
 import { Avatar, Button, Chip, ChipGroup, EmptyState, Icon, Money, SegmentedControl, cx, useToast } from '@/ui';
+import type { ReadyLedger } from '../_components/RequireLedger';
 import { AccountLine } from '../_components/AccountLine';
 import { personTone } from '../_components/personTone';
 import { useSettleActions } from '../_components/SettlementCard';
@@ -13,6 +14,7 @@ import { CLAIM_PICK_CAP, pickFromBottom } from './claimPick';
 import { ExpenseDialog } from '../history/_expenses/ExpenseDialog';
 import { BankFilePickLink } from '../history/_import/BankFilePickLink';
 import styles from './claimsHome.module.css';
+import { InstallmentClaims } from './InstallmentClaims';
 import { MeChooser } from './MeChooser';
 import { ReservoirLine } from './ReservoirLine';
 
@@ -81,6 +83,23 @@ function paidTime(b: PaidBatch): string {
 
 const batchLabel = (b: PaidBatch) => [formatShortDate(b.date), paidTime(b), PAID_FROM[b.from], b.payer].filter(Boolean).join(' ');
 
+/** 할부 몇 번째 · 저수지에서 줄 청구인지 */
+function PlanTags({ e, reservoir = true }: { e: Expense; reservoir?: boolean }) {
+  const part = claimPartText(e);
+  return (
+    <>
+      {part ? <span className={styles.partTag}>할부 {part}</span> : null}
+      {reservoir && e.fromReservoir ? (
+        <span className={styles.partTag} data-kind="reservoir">
+          저수지
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** 어느 돈으로 보냈는지. asked = 기록할 때 청구마다 고른 대로 */
+type Source = 'event' | 'reservoir' | 'asked';
 type Tab = 'open' | 'paid';
 
 /**
@@ -178,10 +197,10 @@ export function ClaimsHome() {
   const [picked, setPicked] = useState<Set<Id>>(() => new Set());
   /** 사람 카드로 연 정산 칸 (그 사람 청구를 모두 보여 주고 체크로 넣고 빼요) */
   const [settling, setSettling] = useState<string | null>(null);
-  /** 어느 돈으로 보냈는지 (저수지면 '저수지에 갚을 돈'에 쌓여요). 보내거나 닫으면 이벤트통장으로 돌아가요 */
-  const [source, setSource] = useState<'event' | 'reservoir'>('event');
+  /** 어느 돈으로 보냈는지 (저수지면 '저수지에 갚을 돈'에 쌓여요). 안 골랐으면 기록할 때 고른 대로예요 */
+  const [pickedSource, setSource] = useState<Source | null>(null);
   /** 방금 보낸 것 (정산 칸에 사람마다 보낸 금액) */
-  const [sent, setSent] = useState<{ people: { name: string; amount: number }[]; borrowed: boolean } | null>(null);
+  const [sent, setSent] = useState<{ people: { name: string; amount: number }[]; borrowed: number } | null>(null);
   // 폰: 사람 카드를 누르면 정산 칸이 카드 아래에 열려 안 보일 수 있어요 → 그 칸으로 화면을 옮겨요
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -200,6 +219,22 @@ export function ClaimsHome() {
   };
   const chosen = pending.filter((c) => picked.has(c.expense.id));
   const chosenTotal = chosen.reduce((s, c) => s + c.amount, 0);
+  // 어느 돈으로: 기록할 때 저수지로 적은 청구가 섞여 있으면 '적은 대로'가 먼저예요
+  const settlement = ledger.settlement;
+  const hasReservoir = !!settlement?.reservoirAccountId;
+  const asked = chosen.filter((c) => c.expense.fromReservoir);
+  const askedTotal = asked.reduce((s, c) => s + c.amount, 0);
+  const mixed = hasReservoir && asked.length > 0 && asked.length < chosen.length;
+  const autoSource: Source = !hasReservoir || asked.length === 0 ? 'event' : mixed ? 'asked' : 'reservoir';
+  const source: Source = pickedSource && (pickedSource !== 'asked' || mixed) ? pickedSource : autoSource;
+  const borrowList = !hasReservoir || source === 'event' ? [] : source === 'reservoir' ? chosen : asked;
+  /** 이벤트 예산 한도로 세는 금액 (저수지에서 주기로 적은 청구는 빼요) */
+  const capTotal = source === 'event' ? chosenTotal : chosenTotal - askedTotal;
+  const sources: { value: Source; name: string; hint: string }[] = [
+    ...(mixed ? [{ value: 'asked' as const, name: '적은 대로', hint: `이벤트통장 ${formatWon(chosenTotal - askedTotal)} · 저수지 ${formatWon(askedTotal)}` }] : []),
+    { value: 'event', name: '이벤트통장', hint: '그냥 지급해요' },
+    { value: 'reservoir', name: '저수지', hint: '갚을 돈에 쌓여요' },
+  ];
   const chosenPeople = groupByPerson(chosen).sort((a, b) => b.amount - a.amount);
   /** 전체 · 달 · 사람 고르기: 밑(오래된 것)부터 예산의 이벤트 금액까지 */
   const pickBottomUp = (list: PendingClaim[], from: ReadonlySet<Id>, fromTotal: number) => {
@@ -240,7 +275,7 @@ export function ClaimsHome() {
   };
   const closePanel = () => {
     setSettling(null);
-    setSource('event');
+    setSource(null);
     setPicked(new Set());
     setSent(null);
   };
@@ -259,8 +294,8 @@ export function ClaimsHome() {
         await ledger.settleClaims(ids, ledger.today);
         setPicked(new Set());
         setSettling(null);
-        setSource('event');
-        setSent({ people: groupByPerson(list), borrowed: false });
+        setSource(null);
+        setSent({ people: groupByPerson(list), borrowed: 0 });
       },
       () => ledger.unsettleClaims(ids),
       text,
@@ -268,20 +303,20 @@ export function ClaimsHome() {
   };
   // 저수지에서 빌려 지급: 이벤트통장 청구는 빌린 이체 + 돌려준 이체, 저수지통장의 이벤트 청구는 이벤트통장으로 옮겨 빌려 지급,
   // 저수지통장의 이벤트 아닌 청구는 빌린 돈이 아니라 그냥 지급해요
-  const settlement = ledger.settlement;
-  const hasReservoir = !!settlement?.reservoirAccountId;
   // 통장 잔액은 앱이 모르니(PLAN 0장) '얼마 모자라요' 같은 잔액 안내는 하지 않아요. 어느 돈으로 보냈는지는 사람이 골라요
   const borrowPay = () => {
     const list = chosen;
     if (list.length === 0 || !settlement) return;
     const reservoirLoanIds = new Set(settlement.reservoirLoan.flatMap((g) => g.claims.map((c) => c.expense.id)));
-    const fromEvent = list.filter((c) => c.accountId === settlement.eventAccountId).map((c) => c.expense.id);
-    const moveIn = list.filter((c) => reservoirLoanIds.has(c.expense.id)).map((c) => c.expense.id);
+    const lend = new Set(borrowList.map((c) => c.expense.id));
+    const borrowed = borrowList.reduce((s, c) => s + c.amount, 0);
+    const fromEvent = list.filter((c) => lend.has(c.expense.id) && c.accountId === settlement.eventAccountId).map((c) => c.expense.id);
+    const moveIn = list.filter((c) => lend.has(c.expense.id) && reservoirLoanIds.has(c.expense.id)).map((c) => c.expense.id);
     const plain = list.filter((c) => !fromEvent.includes(c.expense.id) && !moveIn.includes(c.expense.id)).map((c) => c.expense.id);
     const who = groupByPerson(list)
       .map((g) => `${g.name}에게 ${formatWon(g.amount)}`)
       .join(' · ');
-    const text = `${who} 보냈어요 (저수지에서 빌림)`;
+    const text = `${who} 보냈어요 (${borrowList.length === list.length ? '저수지에서 빌림' : `${formatWon(borrowed)}은 저수지에서 빌림`})`;
     void run(
       'borrow',
       async () => {
@@ -290,8 +325,8 @@ export function ClaimsHome() {
         if (plain.length > 0) await ledger.settleClaims(plain, ledger.today);
         setPicked(new Set());
         setSettling(null);
-        setSource('event');
-        setSent({ people: groupByPerson(list), borrowed: true });
+        setSource(null);
+        setSent({ people: groupByPerson(list), borrowed });
       },
       async () => {
         if (moveIn.length > 0) await ledger.undoReservoirClaims(moveIn, 'borrowed');
@@ -301,10 +336,9 @@ export function ClaimsHome() {
       text,
     );
   };
-  const fromReservoir = hasReservoir && source === 'reservoir';
-  const pay = fromReservoir ? borrowPay : send;
+  const pay = borrowList.length > 0 ? borrowPay : send;
   const paying = busy === 'send' || busy === 'borrow';
-  const payLabel = fromReservoir ? '저수지 돈으로 보냈어요' : '보냈어요';
+  const payLabel = source === 'reservoir' ? '저수지 돈으로 보냈어요' : '보냈어요';
   // 취소: 빌려 보낸 것은 빌린 기록도 함께 취소하고, 되돌리면 취소하기 전 기록(누른 시각 · 빌린 돈) 그대로 돌아와요
   const unsettle = (items: Expense[], message: string) => {
     let before: RowSnapshot | null = null;
@@ -325,7 +359,21 @@ export function ClaimsHome() {
   const panelOpen = settling !== null || chosen.length > 0;
   const panelTitle =
     chosenPeople.length === 1 ? `${chosenPeople[0]!.name}에게 보낼 돈` : settling ? `${settling}에게 보낼 돈` : '보낼 돈';
-  const overCap = chosenTotal > cap;
+  const overCap = capTotal > cap;
+  // 할부의 남은 몫을 한 번에 주는 청구로
+  const merge = (baseId: Id, name: string) => {
+    let before: RowSnapshot | null = null;
+    void run(
+      `merge:${baseId}`,
+      async () => {
+        before = await ledger.mergeClaim(baseId);
+      },
+      async () => {
+        if (before) await ledger.restoreRows(before);
+      },
+      `${name}의 남은 금액을 한 번에 줄 돈으로 바꿨어요`,
+    );
+  };
 
   const panel = (
     <section ref={panelRef} className={styles.panel} aria-label="정산" data-open={panelOpen ? 'true' : 'false'}>
@@ -349,7 +397,7 @@ export function ClaimsHome() {
               </li>
             ))}
           </ul>
-          <p className={styles.small}>{sent.borrowed ? '저수지에서 빌려 보냈어요. ' : ''}[지급 완료]에서 보거나 취소할 수 있어요</p>
+          <p className={styles.small}>{sent.borrowed === 0 ? '' : sent.borrowed === sent.people.reduce((s, g) => s + g.amount, 0) ? '저수지에서 빌려 보냈어요. ' : `${formatWon(sent.borrowed)}은 저수지에서 빌렸어요. `}[지급 완료]에서 보거나 취소할 수 있어요</p>
         </>
       ) : null}
       {panelOpen ? (
@@ -399,6 +447,7 @@ export function ClaimsHome() {
                   />
                   <span className={styles.panelMemo}>
                     {formatShortDate(c.expense.date)} {c.expense.memo || '(내용 없음)'}
+                    <PlanTags e={c.expense} />
                   </span>
                   <span className={styles.amount}>{formatWon(c.amount)}</span>
                 </li>
@@ -407,14 +456,9 @@ export function ClaimsHome() {
           </ul>
           <div className={styles.panelFoot}>
           {hasReservoir ? (
-            <fieldset className={styles.source}>
+            <fieldset className={styles.source} data-three={mixed ? '' : undefined}>
               <legend>어느 돈으로 보내요?</legend>
-              {(
-                [
-                  ['event', '이벤트통장', '그냥 지급해요'],
-                  ['reservoir', '저수지', '갚을 돈에 쌓여요'],
-                ] as const
-              ).map(([value, name, hint]) => (
+              {sources.map(({ value, name, hint }) => (
                 <label key={value} className={styles.sourceOpt}>
                   <input
                     type="radio"
@@ -422,7 +466,7 @@ export function ClaimsHome() {
                     checked={source === value}
                     disabled={!!busy}
                     onChange={() => setSource(value)}
-                    aria-label={`${name}에서 보내기`}
+                    aria-label={value === 'asked' ? '적은 대로 보내기' : `${name}에서 보내기`}
                   />
                   <span>
                     <strong>{name}</strong>
@@ -603,7 +647,7 @@ export function ClaimsHome() {
                               type="checkbox"
                               checked={allOn}
                               onChange={(e) =>
-                                e.target.checked ? pickBottomUp(g.claims, picked, chosenTotal) : pickMany(g.claims.map((c) => c.expense.id), false)
+                                e.target.checked ? pickBottomUp(g.claims, picked, chosenTotal - askedTotal) : pickMany(g.claims.map((c) => c.expense.id), false)
                               }
                               aria-label={`${monthText(g.month)} 모두 고르기`}
                             />
@@ -628,7 +672,10 @@ export function ClaimsHome() {
                                 />
                                 <span className={styles.cDate}>{formatShortDate(c.expense.date)}</span>
                                 <button type="button" className={styles.cMemo} onClick={() => setEditing(c.expense)}>
-                                  {c.expense.memo || '(내용 없음)'}
+                                  <span>
+                                    {c.expense.memo || '(내용 없음)'}
+                                    <PlanTags e={c.expense} />
+                                  </span>
                                   <span className={styles.meta}>
                                     {formatShortDate(c.expense.date)} · {c.payer}
                                     {tag ? ` · ${tag}` : ''}
@@ -650,6 +697,7 @@ export function ClaimsHome() {
                   })}
                 </div>
               )}
+              <InstallmentClaims ledger={ledger as ReadyLedger} busy={!!busy} onMerge={merge} />
             </section>
           ) : (
             <section className={styles.list} aria-label="지급 완료">
@@ -683,7 +731,7 @@ export function ClaimsHome() {
                         {b.items.map((e) => (
                           <li key={e.id} className={cx(styles.row, styles.paidRow)} data-testid="claim-done-row">
                             <span className={styles.cMemoText}>
-                              {e.memo || '(내용 없음)'} <span className={styles.meta}>({formatShortDate(e.date)})</span>
+                              {e.memo || '(내용 없음)'} <PlanTags e={e} reservoir={false} /> <span className={styles.meta}>({formatShortDate(e.date)})</span>
                             </span>
                             <span className={styles.amount}>{formatWon(e.amount)}</span>
                             <button
@@ -719,14 +767,11 @@ export function ClaimsHome() {
           <div className={styles.bar} role="region" aria-label="고른 청구" data-bottom-bar>
             {hasReservoir ? (
               <div className={styles.barSource}>
-                <SegmentedControl<'event' | 'reservoir'>
+                <SegmentedControl<Source>
                   ariaLabel="어느 돈으로 보내요"
                   value={source}
                   onChange={setSource}
-                  options={[
-                    { value: 'event', label: '이벤트통장' },
-                    { value: 'reservoir', label: '저수지' },
-                  ]}
+                  options={sources.map((x) => ({ value: x.value, label: x.name }))}
                 />
               </div>
             ) : null}

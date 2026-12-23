@@ -547,3 +547,31 @@
   color: var(--warning-text);
   font-weight: 500;
 }
+
+/* 어떻게 돌려줄지 (한 번에 · 매달 나눠서 / 이벤트통장 · 저수지) */
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.planRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.planGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.planNote {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 14px;
+  line-height: 22px;
+}
+.planRow > p {
+  margin: 0;
+}

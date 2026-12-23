@@ -230,4 +230,96 @@ describe('홈 — 이벤트 청구', () => {
     });
     await waitFor(() => expect(within(line).getByRole('button', { name: /^이번 달 20,000원 갚은 기록 되돌리기$/ })).toBeTruthy());
   });
+
+  /** 청구 기록 창을 열어 매달 나눠서(3개월) 적어요 */
+  async function addSplit(opts: { reservoir?: boolean } = {}) {
+    fireEvent.click(screen.getByRole('button', { name: '청구 기록' }));
+    const dialog = await screen.findByRole('dialog', { name: '이벤트 청구 기록' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /금액/ }), { target: { value: '300000' } });
+    fireEvent.change(within(dialog).getAllByRole('textbox', { name: /내용|메모/ })[0]!, { target: { value: '가짜 숙소' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '매달 나눠서 (할부)' }));
+    fireEvent.change(within(dialog).getByLabelText('몇 개월로 나눌까요?'), { target: { value: '3' } });
+    expect(within(dialog).getByText(/씩 3번/).textContent).toContain('매달 100,000원씩 3번 · 2026년 11월 ~ 2027년 1월');
+    if (opts.reservoir) fireEvent.click(within(dialog).getByRole('button', { name: '저수지에서 빌려서' }));
+    await act(async () => {
+      fireEvent.click(within(dialog).getAllByRole('button', { name: /저장|기록/ }).at(-1)!);
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+  const splitRows = (h: ReturnType<typeof makeHarness>) => h.probe.ledger!.data!.expenses.filter((e) => !e.deleted && e.memo === '가짜 숙소');
+
+  it('매달 나눠서 적으면 이번 달 몫만 줄 돈에 나오고, 남은 것을 한 번에로 바꿨다가 되돌릴 수 있어요', async () => {
+    const h = await renderHome();
+    await addSplit();
+    expect(splitRows(h)).toHaveLength(3);
+    const mine = () => screen.getAllByTestId('claim-row').filter((r) => r.textContent?.includes('가짜 숙소'));
+    await waitFor(() => expect(mine()).toHaveLength(1));
+    expect(mine()[0]!.textContent).toContain('할부 1/3');
+    expect(mine()[0]!.textContent).toContain('100,000원');
+    const line = screen.getByTestId('claim-installment');
+    expect(line.textContent).toContain('3번 중 0번 줬어요');
+    expect(line.textContent).toContain('남은 300,000원');
+    await act(async () => {
+      fireEvent.click(within(line).getByRole('button', { name: '가짜 숙소 남은 것 한 번에 주기' }));
+    });
+    await waitFor(() => expect(mine()[0]!.textContent).toContain('300,000원'));
+    expect(screen.queryByTestId('claim-installment')).toBeNull();
+    await act(async () => {
+      const toast = await screen.findByText(/한 번에 줄 돈으로 바꿨어요/);
+      fireEvent.click(within(toast.parentElement!).getByRole('button', { name: '되돌리기' }));
+    });
+    await waitFor(() => expect(mine()[0]!.textContent).toContain('할부 1/3'));
+    expect(splitRows(h)).toHaveLength(3);
+  });
+
+  it('저수지에서 주기로 적은 청구는 [적은 대로] 보내면 그것만 갚을 돈에 쌓여요', async () => {
+    const h = await renderHome();
+    await addClaim(h, '가짜 케이크', 35_000);
+    await addSplit({ reservoir: true });
+    fireEvent.click(await screen.findByRole('checkbox', { name: '가짜 케이크 고르기' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '가짜 숙소 고르기' }));
+    const panel = screen.getByRole('region', { name: '정산' });
+    expect((within(panel).getByRole('radio', { name: '적은 대로 보내기' }) as HTMLInputElement).checked).toBe(true);
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: '보냈어요' }));
+    });
+    await waitFor(() => expect(panel.textContent).toContain('100,000원은 저수지에서 빌렸어요'));
+    const loans = h.probe.ledger!.data!.transfers.filter((t) => !t.deleted && t.id.startsWith('loan:claim:'));
+    expect(loans.map((t) => t.amount)).toEqual([100_000]);
+    expect(screen.getByTestId('claim-installment').textContent).toContain('3번 중 1번 줬어요');
+  });
+
+  it('나눈 청구를 지우면 남은 몫이 모두 지워지고, 되돌리면 모두 돌아와요', async () => {
+    const h = await renderHome();
+    await addSplit();
+    fireEvent.click(await screen.findByRole('button', { name: /^가짜 숙소할부 1\/3|^가짜 숙소 ?할부/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '지우기' }));
+    const confirm = await screen.findByRole('dialog', { name: '이 지출을 지울까요?' });
+    expect(confirm.textContent).toContain('아직 안 준 3번 300,000원을 모두 지워요');
+    await act(async () => {
+      fireEvent.click(within(confirm).getByRole('button', { name: '지우기' }));
+    });
+    await waitFor(() => expect(splitRows(h)).toHaveLength(0));
+    await act(async () => {
+      const toast = await screen.findByText('지출을 지웠어요');
+      fireEvent.click(within(toast.parentElement!).getByRole('button', { name: '되돌리기' }));
+    });
+    await waitFor(() => expect(splitRows(h)).toHaveLength(3));
+  });
+
+  it('이미 적은 청구도 나눌 수 있고 되돌리면 원래대로예요', async () => {
+    const h = await renderHome();
+    await addClaim(h, '가짜 숙소', 300_000);
+    fireEvent.click(await screen.findByRole('button', { name: /^가짜 숙소/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '매달 나눠서 (할부)' }));
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: /저장/ }));
+    });
+    await waitFor(() => expect(splitRows(h)).toHaveLength(12));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+    });
+    await waitFor(() => expect(splitRows(h).map((e) => e.amount)).toEqual([300_000]));
+  });
 });

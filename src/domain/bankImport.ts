@@ -7,6 +7,7 @@
  *   (1.고객정보 · 2.현금흐름 · 4.보험은 읽지 않아요 — 이름 · 나이 · 신용점수는 저장하지 않아요)
  * - 줄마다 정해진 id: imp:banksalad:<날짜>T<시간>:<금액>:<내용+결제수단 짧은 해시> — 다시 올려도 두 번 들어가지 않아요
  */
+import { claimPartBase } from './claimInstallments';
 import { formatNumber } from './money';
 import { addMonths, compareMonth, monthOf } from './dates';
 import { defaultRecordChoice, type RecordAccounts, type RecordChoice } from './accountModel';
@@ -667,7 +668,12 @@ export function bankRowStatuses(
   data: Pick<LedgerData, 'expenses' | 'transfers'>,
 ): Map<Id, BankRowState> {
   const live = new Set<string>();
-  for (const e of data.expenses) if (!e.deleted && e.id.startsWith(BANK_ID_PREFIX)) live.add(e.id);
+  for (const e of data.expenses) {
+    if (e.deleted) continue;
+    // 매달 나눈 청구는 원래 줄 대신 있는 것이라, 다시 올려도 원래 줄을 새로 넣지 않아요
+    const id = claimPartBase(e.id) ?? e.id;
+    if (id.startsWith(BANK_ID_PREFIX)) live.add(id);
+  }
   for (const t of data.transfers) if (!t.deleted && t.id.startsWith(BANK_ID_PREFIX)) live.add(t.id);
   interface Cand { id: Id; memo: string; date: ISODate; amount: Won; day: number; fixed: boolean }
   const manual = new Map<string, Cand[]>();

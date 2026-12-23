@@ -9,6 +9,7 @@
  */
 import { accountBalance, isClaimExpense } from './balances';
 import { addMonths, dateInMonth, formatDateKo, isMonthActive, isValidDate, monthOf } from './dates';
+import { isFutureClaimPart } from './claimInstallments';
 import { activeAccountsSorted } from './internal';
 import { withSubject } from './korean';
 import { formatWon } from './money';
@@ -135,6 +136,8 @@ export function pendingClaims(data: LedgerData, today: ISODate): PendingClaim[] 
   for (const e of data.expenses) {
     if (e.deleted || !isClaimExpense(e) || !(e.amount > 0)) continue;
     if (settled.has(claimTransferId(e.id))) continue;
+    // 매달 나눠서 주는 청구는 그달 몫만 (앞으로 올 달은 아직 줄 돈이 아니에요)
+    if (isFutureClaimPart(e, today)) continue;
     const due = claimDueOf(data, e);
     out.push({
       expense: e,

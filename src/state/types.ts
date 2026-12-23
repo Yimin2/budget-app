@@ -9,6 +9,7 @@ import type {
 } from '@/domain/types';
 import type { TripInput } from '@/domain/trips';
 import type { MonthEndOverChoice } from '@/domain/monthEnd';
+import type { ClaimSplit } from '@/domain/claimInstallments';
 import type { InstallmentInput, InstallmentPatch } from '@/domain/installments';
 import type { ImportFile, ImportPlan } from '@/domain/importFile';
 import type { AssetItem } from '@/domain/bankImport';
@@ -85,6 +86,11 @@ export interface NewExpense {
   excluded?: boolean;
   /** 뱅크샐러드 소분류 (카테고리 안의 갈래). 비우면 없음 */
   subcategory?: string;
+  /** 매달 나눠서 돌려줄 때 몇 번째 몫 · 모두 몇 번 (claimParts) */
+  installmentNo?: number | null;
+  installmentCount?: number | null;
+  /** 청구: 저수지에서 빌려서 돌려주기 */
+  fromReservoir?: boolean;
 }
 /** 새 여행 · 여행 고치기 (PLAN 4-11): 이름 · 떠나는 날 · 돌아오는 날 · 총예산 · 항목 예산(선택) */
 export type NewTrip = TripInput;
@@ -232,6 +238,10 @@ export interface LedgerApi {
   updateLoanAmount(transferId: Id, amount: Won): Promise<RowSnapshot>;
   /** 위 고치기 · 취소 되돌리기: 바꾸기 전 행을 다시 써요 */
   restoreRows(snapshot: RowSnapshot): Promise<void>;
+  /** 이미 있는 청구를 매달 나눠서 (원래 줄은 지운 표시). expense = 고친 값까지 담은 청구. 바꾸기 전 행을 돌려줘요 */
+  splitClaim(expense: Expense, split: ClaimSplit): Promise<RowSnapshot>;
+  /** 나눠서 주던 청구의 남은 몫을 한 번에 주는 청구로. 바꾸기 전 행을 돌려줘요 */
+  mergeClaim(baseId: Id): Promise<RowSnapshot>;
   /** 저수지에 갚았어요: 이번 달 이체 loanpay:<월> (이벤트통장 → 저수지) */
   repayLoan(amount: Won): Promise<void>;
   /** 이번 달 갚은 기록 되돌리기 */

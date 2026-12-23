@@ -10,6 +10,7 @@ export * from './eventRecords';
 export * from './eventMonths';
 export * from './usual';
 export * from './claims';
+export * from './claimInstallments';
 export * from './people';
 export * from './members';
 export * from './categories';

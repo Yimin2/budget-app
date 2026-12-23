@@ -286,6 +286,11 @@ export interface Expense {
   excluded?: boolean;
   /** 뱅크샐러드 소분류 (식비 › 배달의 '배달'). 카테고리(대분류) 안의 갈래. 빈 칸 = 없음 */
   subcategory?: string;
+  /** 청구를 매달 나눠서 돌려줄 때 (claimInstallments.ts): 몇 번째 몫인지 · 모두 몇 번. 빈 칸 = 나누지 않은 지출 */
+  installmentNo?: number | null;
+  installmentCount?: number | null;
+  /** 청구: 저수지에서 빌려서 돌려주기로 적어 둔 것. 빈 칸 = 이벤트통장에서. 보낼 때 바꿀 수 있어요 */
+  fromReservoir?: boolean;
   author: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
