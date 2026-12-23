@@ -3,13 +3,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CLAIM_ACCOUNT_ERROR, TRIP_ITEMS, TRIP_ITEM_ICONS, TRIP_ITEM_LABELS, canClaimOnAccount, formatDateKo, recordChoiceOf, formatShortDate, formatWon,
-  isAutoFixedRecord, isClaimSettled, knownSubcategories, linkableTrips, tripItemForCategory, tripPeriodText,
+  claimInstallments, claimPartBase, claimPartText, claimParts, claimSplitError, isAutoFixedRecord, isClaimSettled, monthOf, newId, type ClaimSplit, knownSubcategories, linkableTrips, tripItemForCategory, tripPeriodText,
 } from '@/domain';
 import type { Category, Expense, Id, ISODate, TripItem } from '@/domain/types';
 import { useLedger, useSession } from '@/state';
 import {
   Badge, Banner, Button, Chip, ChipGroup, DateInput, Dialog, Field, Icon, isIconName, MoneyInput, Select, TextInput, useToast, focusFirstInvalid,
 } from '@/ui';
+import { ClaimPlanFields } from '../../_components/ClaimPlanFields';
 import { ClaimFields, claimToastSuffix } from '../../_components/ClaimFields';
 import { CategoryPicker } from '../../_components/CategoryPicker';
 import { spenderKeyForAccount } from '@/domain';
@@ -30,7 +31,7 @@ export interface ExpenseDialogProps {
   returnFocus?: () => HTMLElement | null | undefined;
 }
 
-type Errors = Partial<Record<'amount' | 'date' | 'account' | 'payer', string>>;
+type Errors = Partial<Record<'amount' | 'date' | 'account' | 'payer' | 'split', string>>;
 
 /** 카테고리 아이콘 이름 (모르는 이름이면 dots) */
 export function categoryIcon(category: Pick<Category, 'icon'> | null | undefined) {
@@ -110,6 +111,11 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   const [tripItemTouched, setTripItemTouched] = useState(editing || !!initial?.tripItem);
   const [excluded, setExcluded] = useState<boolean>(expense?.excluded === true);
   const [paidBy, setPaidBy] = useState<string | null>(expense ? (expense.paidBy?.trim() ? expense.paidBy.trim() : null) : defaultPayer);
+  /** 매달 나눠서 돌려주기 (null = 한 번에 전부) */
+  const [split, setSplit] = useState<ClaimSplit | null>(null);
+  const [fromReservoir, setFromReservoir] = useState(expense?.fromReservoir === true);
+  /** 나눈 줄 id 의 바탕: 저장에 실패해 다시 눌러도 같은 줄이라 두 번 들어가지 않아요 */
+  const [splitBase] = useState(() => newId());
   /** 일정 · 여행은 자주 안 써서 접어 둬요 (개인 돈은 늘 보여요). 고칠 때 · 여행에서 열었을 때는 펼쳐요 */
   const [moreOpen, setMoreOpen] = useState(editing || !!initial?.tripId);
   const claimSettled = !!expense && !!data && isClaimSettled(data, expense.id);
@@ -142,6 +148,12 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   const keepClaimAccount = expense?.paidBy?.trim() ? expense.accountId : null;
   const claimOnWrongAccount =
     !claimSettled && paidBy !== null && !!accountId && !!data && !canClaimOnAccount(data, accountId, keepClaimAccount);
+  const hasReservoir = !!ledger.accountByRole('reservoir');
+  const planOpen = effectivePaidBy !== null && !claimSettled;
+  // 첫 달이 낸 달보다 앞이면(날짜를 바꿈) 낸 달부터
+  const claimSplit: ClaimSplit | null =
+    planOpen && split && isISODate(date) ? { ...split, firstMonth: split.firstMonth < monthOf(date) ? monthOf(date) : split.firstMonth } : null;
+  const reservoirPay = planOpen && hasReservoir && fromReservoir;
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState<'save' | 'delete' | null>(null);
   const [step, setStep] = useState<'form' | 'confirm'>('form');
@@ -200,6 +212,10 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
     if (!accountId) next.account = choicePath ? '어느 돈으로 썼는지 골라 주세요' : '어느 통장에서 나갔는지 골라 주세요';
     else if (claimOnWrongAccount) next.account = CLAIM_ACCOUNT_ERROR;
     if (effectivePaidBy !== null && !effectivePaidBy) next.payer = '누가 냈는지 골라 주세요';
+    if (claimSplit && amount) {
+      const e = claimSplitError(amount, claimSplit);
+      if (e) next.split = e;
+    }
     setErrors(next);
     if (Object.keys(next).length > 0) focusFirstInvalid();
     return Object.keys(next).length === 0;
@@ -225,14 +241,32 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
           tripItem: tripId ? tripItem : null,
           excluded: excluded ? true : undefined,
           subcategory: subcategory.trim() || undefined,
+          fromReservoir: (claimSettled ? expense.fromReservoir : reservoirPay) || undefined,
         };
+        if (claimSplit) {
+          const before = await ledger.splitClaim(next, claimSplit);
+          toast.success(`${memo.trim() || '청구'}를 ${claimSplit.months}개월로 나눴어요`, {
+            action: {
+              label: '되돌리기',
+              onClick: () => {
+                ledger.restoreRows(before).then(
+                  () => toast.show('나누기 전으로 되돌렸어요'),
+                  (err: unknown) => toast.error(errorText(err, '되돌리지 못했어요')),
+                );
+              },
+            },
+          });
+          onDone?.(next, 'updated');
+          onClose();
+          return;
+        }
         await ledger.updateExpense(next);
         toast.success('지출을 고쳤어요');
         onDone?.(next, 'updated');
         onClose();
         return;
       }
-      const created = await ledger.addExpense({
+      const input = {
         date,
         amount: value,
         accountId,
@@ -244,7 +278,12 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
         tripItem: tripId ? tripItem : null,
         ...(excluded ? { excluded: true } : {}),
         ...(subcategory.trim() ? { subcategory: subcategory.trim() } : {}),
-      });
+        ...(reservoirPay ? { fromReservoir: true } : {}),
+      };
+      const rows = claimSplit
+        ? await ledger.addExpenses(claimParts({ id: splitBase, date, amount: value }, claimSplit).map((p) => ({ ...input, ...p })))
+        : [await ledger.addExpense(input)];
+      const created = rows[0]!;
       let completed = false;
       if (eventId && !tripId && markDone) {
         try {
@@ -255,7 +294,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
         }
       }
       const label = `${expenseTitle(created, selectedCategory)} ${formatWon(value)}`;
-      const claimNote = claimToastSuffix(created);
+      const claimNote = claimSplit ? ` · 매달 나눠서 ${claimSplit.months}번 돌려줘요` : claimToastSuffix(created);
       if (completed) {
         toast.success(`${label} 기록하고 일정을 완료했어요${claimNote}`);
       } else {
@@ -263,7 +302,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
           action: {
             label: '되돌리기',
             onClick: () => {
-              ledger.deleteExpense(created.id).then(
+              ledger.deleteExpenses(rows.map((r) => r.id)).then(
                 () => toast.show('기록을 되돌렸어요'),
                 (err: unknown) => toast.error(errorText(err, '되돌리지 못했어요')),
               );
@@ -279,16 +318,21 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
     }
   }
 
+  /** 나눠서 주는 청구를 지우면 아직 안 준 몫을 모두 지워요 (한 달치만 지우면 다음 달 몫이 계속 나와요). 이미 준 것은 남아요 */
+  const plan = ledger.data && expense?.installmentNo && !claimSettled ? claimInstallments(ledger.data).find((x) => x.baseId === claimPartBase(expense.id)) : undefined;
+
   async function remove() {
     if (!expense || saving) return;
     setSaving('delete');
     try {
-      await ledger.deleteExpense(expense.id);
+      const gone = plan?.left ?? [];
+      if (gone.length > 0) await ledger.deleteExpenses(gone.map((e) => e.id));
+      else await ledger.deleteExpense(expense.id);
       toast.success('지출을 지웠어요', {
         action: {
           label: '되돌리기',
           onClick: () => {
-            ledger.updateExpense({ ...expense, deleted: false }).then(
+            (gone.length > 0 ? ledger.restoreRows({ expenses: gone, transfers: [] }) : ledger.updateExpense({ ...expense, deleted: false })).then(
               () => toast.show('지출을 되살렸어요'),
               (err: unknown) => toast.error(errorText(err, '되돌리지 못했어요')),
             );
@@ -334,7 +378,11 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
           </>
         }
       >
-        {isAutoFixedRecord(expense) ? (
+        {plan ? (
+          <p className={styles.note}>
+            매달 나눠서 주는 청구예요. 아직 안 준 {plan.left.length}번 {formatWon(plan.leftTotal)}을 모두 지워요. 이미 준 것은 그대로 남아요.
+          </p>
+        ) : isAutoFixedRecord(expense) ? (
           <p className={styles.note}>매달 자동으로 기록된 고정 지출이에요. 지워도 다음 달 기록은 그대로 생겨요.</p>
         ) : (
           <p className={styles.note}>지운 기록은 잔액과 생활비 계산에서 빠져요.</p>
@@ -367,6 +415,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
   );
   const claimField = !expense?.fixedExpenseId ? (
     <ClaimFields
+      hint={claimSplit || reservoirPay ? `${claimSplit ? '매달 나눠서' : '이번 정산 때'} ${reservoirPay ? '저수지에서 빌려' : '이벤트통장에서'} 돌려받아요` : undefined}
       accountId={accountId}
       amount={amount}
       paidBy={claimSettled ? (expense?.paidBy ?? null) : paidBy}
@@ -383,6 +432,24 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
       settled={claimSettled}
       disabled={!!saving}
       error={errors.payer}
+    />
+  ) : null;
+  const planField = planOpen ? (
+    <ClaimPlanFields
+      amount={amount}
+      date={isISODate(date) ? date : ledger.today}
+      today={ledger.today}
+      split={claimSplit}
+      onSplit={(v) => {
+        setSplit(v);
+        if (errors.split) setErrors((x) => ({ ...x, split: undefined }));
+      }}
+      fromReservoir={reservoirPay}
+      onFromReservoir={setFromReservoir}
+      hasReservoir={hasReservoir}
+      partText={expense ? claimPartText(expense) : ''}
+      disabled={!!saving}
+      error={errors.split}
     />
   ) : null;
   const tripFields = (
@@ -454,6 +521,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
       </Field>
 
       {editing ? claimField : null}
+      {editing ? planField : null}
 
       {moreOpen || moreLabels.length === 0 ? (
         <>
@@ -549,6 +617,7 @@ export function ExpenseDialog({ expense, initial, onClose, onDone, returnFocus }
         {amountField}
 
         {editing ? null : claimField}
+        {editing ? null : planField}
 
         {/* 새 청구 기록에는 카테고리 칸이 없어요 (2026-12-13 — 카테고리는 엑셀이 정해요). 고칠 때 · 개인 돈이 아닌 지출에만 보여요 */}
         {editing || paidBy === null ? (

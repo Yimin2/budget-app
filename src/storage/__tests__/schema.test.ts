@@ -322,8 +322,8 @@ describe('schema', () => {
     ]);
     expect(rows.map((r) => r.excluded)).toEqual([true, undefined, true, true, undefined]);
     const headers = canonicalHeaders('expenses');
-    expect(headers[headers.length - 2]).toBe('예외');
-    expect(headers[headers.length - 1]).toBe('소분류');
+    // 나중에 더한 열은 늘 맨 뒤에 차례로
+    expect(headers.slice(-5)).toEqual(['예외', '소분류', '할부회차', '할부개월', '저수지에서']);
     const ex = sampleLedger().expenses[0]!;
     expect(encodeRow('expenses', { ...ex, excluded: true })[headers.indexOf('예외')]).toBe('예');
     expect(encodeRow('expenses', ex)[headers.indexOf('예외')]).toBe('');

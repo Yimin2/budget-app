@@ -2,10 +2,10 @@ import { useCallback } from 'react';
 import {
   claimTransferId, claimLoanTransferId, claimLoanMemo,
   isReservoirEventExpense, expenseLoanTransferId, loanCandidates as loanCandidatesDomain, loanRepayId,
-  monthOf, pendingClaims, 
+  monthOf, pendingClaims, claimParts, claimSplitError, isClaimExpense, isClaimSettled, mergeClaimParts,
 } from '@/domain';
 import type { Expense, Id, Transfer } from '@/domain/types';
-import type { LedgerApi } from '../types';
+import type { LedgerApi, RowSnapshot } from '../types';
 import { upsertIn, claimWhat } from './helpers';
 import type { ExpenseActionsCtx } from './expenses';
 
@@ -167,7 +167,7 @@ export function useClaimActions(ctx: ExpenseActionsCtx) {
         }),
         async (repo) => {
           const writeE = async () => {
-            for (const e of expenses) await repo.upsert('expenses', e);
+            if (expenses.length > 0) await repo.upsertMany('expenses', expenses);
           };
           const writeT = async () => {
             for (const t of transfers) await repo.upsert('transfers', t);
@@ -348,8 +348,49 @@ export function useClaimActions(ctx: ExpenseActionsCtx) {
     [requireData, nowIso, writeExpensesAndTransfers],
   );
 
+  /** 지출 여러 줄을 한 번에 쓰고, 되돌릴 수 있게 바꾸기 전 행을 돌려줘요 (새로 생긴 줄은 지운 표시로) */
+  const swapExpenses = useCallback(
+    async (rows: Expense[], failMessage: string): Promise<RowSnapshot> => {
+      const { data: d } = requireData();
+      const before = rows.map((r) => d.expenses.find((e) => e.id === r.id) ?? { ...r, deleted: true });
+      await mutate(
+        (x) => ({ ...x, expenses: rows.reduce((list, r) => upsertIn(list, r), x.expenses) }),
+        (repo) => repo.upsertMany('expenses', rows),
+        failMessage,
+      );
+      return { expenses: before, transfers: [] };
+    },
+    [requireData, mutate],
+  );
+
+  const splitClaim = useCallback<LedgerApi['splitClaim']>(
+    async (expense, split) => {
+      const { data: d } = requireData();
+      if (!isClaimExpense(expense) || isClaimSettled(d, expense.id)) throw new Error('아직 안 준 청구만 나눌 수 있어요');
+      if (expense.installmentNo) throw new Error('이미 나눈 청구예요');
+      const error = claimSplitError(expense.amount, split);
+      if (error) throw new Error(error);
+      const s = stamp();
+      const original = d.expenses.find((e) => e.id === expense.id) ?? expense;
+      const parts = claimParts(expense, split).map((p): Expense => ({ ...expense, ...p, ...s, author: expense.author, claimDue: p.date }));
+      return swapExpenses([...parts, { ...original, deleted: true, updatedAt: s.updatedAt }], '매달 나누지 못했어요');
+    },
+    [requireData, stamp, swapExpenses],
+  );
+
+  const mergeClaim = useCallback<LedgerApi['mergeClaim']>(
+    async (baseId) => {
+      const { data: d } = requireData();
+      const updatedAt = nowIso();
+      const rows = mergeClaimParts(d, baseId, todayRef.current).map((e) => ({ ...e, updatedAt }));
+      if (rows.length === 0) return { expenses: [], transfers: [] };
+      return swapExpenses(rows, '한 번에 주는 청구로 바꾸지 못했어요');
+    },
+    [requireData, nowIso, todayRef, swapExpenses],
+  );
+
   return {
-    settleClaims, unsettleClaims, upsertTransfers, borrowAndSettleClaims, repayLoan, undoRepayLoan, writeExpensesAndTransfers,
+    splitClaim, mergeClaim, settleClaims, unsettleClaims, upsertTransfers, borrowAndSettleClaims, repayLoan, undoRepayLoan, writeExpensesAndTransfers,
     convertToLoan, unconvertLoan, borrowReservoirClaims, convertSettledReservoirClaims, undoReservoirClaims,
   };
 }

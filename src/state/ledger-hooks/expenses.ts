@@ -68,6 +68,8 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
         ...trip,
         ...(input.excluded ? { excluded: true } : {}),
         ...(input.subcategory?.trim() ? { subcategory: input.subcategory.trim() } : {}),
+        ...(payer && input.fromReservoir ? { fromReservoir: true } : {}),
+        ...(payer && input.installmentNo ? { installmentNo: input.installmentNo, installmentCount: input.installmentCount } : {}),
       };
       try {
         await insertRows('expenses', [row], '지출을 기록하지 못했어요');
@@ -127,6 +129,8 @@ export function useExpenseActions(ctx: LedgerDerivedCtx) {
           ...trip,
           ...(input.excluded ? { excluded: true } : {}),
           ...(input.subcategory?.trim() ? { subcategory: input.subcategory.trim() } : {}),
+          ...(payer && input.fromReservoir ? { fromReservoir: true } : {}),
+          ...(payer && input.installmentNo ? { installmentNo: input.installmentNo, installmentCount: input.installmentCount } : {}),
         };
         rows.push(row);
         if (payer) work = { ...work, expenses: [...work.expenses, row] };

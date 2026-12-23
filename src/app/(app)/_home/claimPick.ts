@@ -4,7 +4,8 @@ import type { Id } from '@/domain/types';
 export const CLAIM_PICK_CAP = 700_000;
 
 interface Pickable {
-  expense: { id: Id };
+  /** fromReservoir = 저수지에서 줄 청구 (이벤트 예산 한도에 넣지 않아요) */
+  expense: { id: Id; fromReservoir?: boolean };
   amount: number;
 }
 
@@ -18,6 +19,10 @@ export function pickFromBottom<T extends Pickable>(list: T[], picked: ReadonlySe
   for (let i = list.length - 1; i >= 0; i--) {
     const c = list[i]!;
     if (next.has(c.expense.id)) continue;
+    if (c.expense.fromReservoir) {
+      next.add(c.expense.id);
+      continue;
+    }
     if (total + c.amount > cap) continue;
     next.add(c.expense.id);
     total += c.amount;

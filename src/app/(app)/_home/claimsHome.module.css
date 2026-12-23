@@ -742,3 +742,64 @@
     display: inline;
   }
 }
+/* 매달 나눠서 주는 청구 */
+.inst {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.instTitle {
+  margin: 0 0 var(--space-1);
+  font-size: 15px;
+  font-weight: 700;
+}
+.sentList .instRow {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  padding-block: var(--space-2);
+}
+.instMain {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  min-width: 0;
+}
+.instName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.instEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+.partTag {
+  flex: none;
+  margin-left: var(--space-1);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--primary-subtle);
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.partTag[data-kind='reservoir'] {
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+}
+/* 나눠 낼 때 고르는 칸이 셋이면 한 줄에 하나씩 */
+.source[data-three] {
+  grid-template-columns: 1fr;
+}
+/* 폰 아래 막대: '적은 대로'가 두 줄로 꺾이지 않게 */
+.barSource button {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}

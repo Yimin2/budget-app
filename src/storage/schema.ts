@@ -142,6 +142,8 @@ const optInt: Codec = {
   enc: (v) => (typeof v === 'number' && Number.isFinite(v) ? v : ''),
   dec: (c) => toNumber(c),
 };
+/** 나중에 더한 숫자 칸: 빈 칸은 없음(undefined) */
+const addedInt: Codec = { enc: optInt.enc, dec: (c) => toNumber(c) ?? undefined };
 const bool: Codec = { enc: (v) => v === true, dec: toBool };
 /** '예' 또는 빈 칸인 표시 칸 (나중에 더한 열). 빈 칸 · 모르는 값은 없음(undefined), 쓸 때는 true 만 '예' */
 const yesFlag: Codec = {
@@ -664,6 +666,9 @@ export const SCHEMAS: { [T in TableName]: TableSchema } = {
       c('excluded', '예외', yesFlag),
       // 뱅크샐러드 소분류 (2026-12-09). 나중에 더한 열이라 빈 칸 = 소분류 없음
       c('subcategory', '소분류', optText),
+      // 청구를 매달 나눠서 돌려주기 · 저수지에서 돌려주기 (2026-12-23). 나중에 더한 열이라 빈 칸 = 한 번에 · 이벤트통장에서
+      c('installmentNo', '할부회차', addedInt), c('installmentCount', '할부개월', addedInt),
+      c('fromReservoir', '저수지에서', yesFlag),
     ],
   },
   monthEnds: {
